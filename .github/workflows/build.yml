@@ -31,9 +31,11 @@ jobs:
           import re, sys, textwrap
           t = sys.stdin.read().replace("\r", "")
           m = re.search(r"-----BEGIN ([A-Z ]+)-----(.*?)-----END \1-----", t, re.S)
-          if not m: sys.exit("APK_SIGN_KEY_PEM: no PEM block (copy from -----BEGIN to END-----)")
-          body = re.sub(r"[^A-Za-z0-9+/=]", "", m.group(2))
-          print("-----BEGIN %s-----" % m.group(1)); print("\n".join(textwrap.wrap(body, 64))); print("-----END %s-----" % m.group(1))
+          # 머리·꼬리 줄 없이 base64 한 줄만 넣어도 됩니다 (PKCS#8 개인 키로 봅니다).
+          kind, raw = (m.group(1), m.group(2)) if m else ("PRIVATE KEY", t)
+          body = re.sub(r"[^A-Za-z0-9+/=]", "", raw)
+          sys.stderr.write("secret: %d chars, PEM header %s, key body %d chars\n" % (len(t), "yes" if m else "no", len(body)))
+          print("-----BEGIN %s-----" % kind); print("\n".join(textwrap.wrap(body, 64))); print("-----END %s-----" % kind)
           ' > "$RUNNER_TEMP/sign-key.pem"
           openssl pkey -in "$RUNNER_TEMP/sign-key.pem" -noout || { echo "APK_SIGN_KEY_PEM is not a valid private key"; exit 1; }
           echo "SIGN_KEY=$RUNNER_TEMP/sign-key.pem" >> "$GITHUB_ENV"
