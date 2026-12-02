@@ -59,13 +59,15 @@ jobs:
           path: |
             out/palisade-aawidget-usb.zip
             out/palisade-aawidget-shortcut-usb.zip
-      - name: Publish release (tags v*)
-        if: startsWith(github.ref, 'refs/tags/v')
+      # 릴리즈: main 에 올린 커밋 메시지에 [release] 가 있으면 package/NEMESIS.data 의 버전으로 v<버전> 릴리즈를 만듭니다.
+      - name: Publish release ([release] in commit message)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          v="${GITHUB_REF_NAME#v}"
+          v=$(sed -n 's/^package-version=//p' package/NEMESIS.data)
+          if gh release view "v$v" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "v$v already released"; exit 0; fi
           cp out/palisade-aawidget-usb.zip "out/palisade-aawidget-usb-$v.zip"
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" \
+          gh release create "v$v" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "v$v" \
             --notes-file docs/release-notes.md \
             "out/palisade-aawidget-usb-$v.zip" "out/palisade-aawidget-shortcut-usb.zip"
