@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit;
  */
 public class Main {
 
-    static final String VERSION = "0.1.8";
+    static final String VERSION = "0.1.9";
     static final int DIAG_PORT = 47821;
     static final int EVENT_PORT = 47822; // 설정 화면의 "이벤트 기록": 순정 서비스 알림을 3분 동안 기록
     static final int PORT = 47820;
@@ -170,6 +170,10 @@ public class Main {
 
     /** 각 서비스에 붙고 메서드를 찾습니다. 없는 것은 건너뜁니다. */
     static void bind() {
+        try { // 알림으로만 오는 값 (Live). 안드로이드 클래스를 써서 PC 시험에서는 없습니다.
+            Class.forName("com.palisade.aawidget.collector.Live").getDeclaredMethod("ensure").invoke(null);
+        } catch (Throwable ignored) {
+        }
         Map<String, Object> proxies = new HashMap<String, Object>();
         Map<String, Class<?>> ifaces = new HashMap<String, Class<?>>();
         if (reads.isEmpty()) {
@@ -250,6 +254,11 @@ public class Main {
             if (r.value == null) continue;
             String v = r.value.replace(';', ',').replace('=', ':').replace('\n', ' ');
             sb.append(';').append(r.key).append('=').append(v);
+        }
+        try {
+            Class.forName("com.palisade.aawidget.collector.Live").getDeclaredMethod("append", StringBuilder.class, long.class)
+                    .invoke(null, sb, now);
+        } catch (Throwable ignored) {
         }
         return sb.toString();
     }

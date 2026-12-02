@@ -578,6 +578,7 @@ public class OverlayService extends Service {
         if (!hidden.contains("fuel") && fr >= 0) cb.append(cb.length() > 0 ? "  ·  " : "").append("연료 ").append(s.fuel(full));
         if (!hidden.contains("outside")) cb.append(cb.length() > 0 ? "  ·  " : "").append("에어컨 ").append(s.acTemp());
         if (!hidden.contains("battery")) cb.append(cb.length() > 0 ? "  ·  " : "").append("12V ").append(s.battery());
+        if (!hidden.contains("ambient") && s.ambient() != null) cb.append(cb.length() > 0 ? "  ·  " : "").append("외기 ").append(s.ambient());
         if (cb.length() == 0) cb.append(d.length() > 0 ? d : "차량 상태");
         String c = cb.toString();
         if (!w.isEmpty()) c += "  ·  ⚠ " + w.get(0);

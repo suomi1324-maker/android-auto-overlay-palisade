@@ -85,13 +85,27 @@ public final class VehicleState {
 
     /**
      * 에어컨 설정 온도 "22°". getTemperatureC(키 outC)는 이름과 달리 외기온이 아니라 설정 온도입니다
-     * (실차 확인, 2026-12-02). 이 차에서 읽히는 외기온 값은 찾지 못했습니다.
+     * (실차 확인, 2026-12-02). 실제 외기온은 ambient() 입니다.
      * 키 이름은 이전 수집기와 맞추려고 outC 그대로 둡니다.
      */
     public String acTemp() {
         Double c = d("outC");
         if (c == null || c < 14 || c > 33) return "--";
         return trim(c) + "°";
+    }
+
+    /** 실제 외기온 "14°" (공조 알림 DatcStatus.mAmbientTempC, 수집기 0.1.9 부터). 없으면 null */
+    public String ambient() {
+        Double c = d("ambient");
+        if (c == null || c < -40 || c > 60) return null;
+        return trim(c) + "°";
+    }
+
+    /** 냉각수 온도 "84°" (HSAdvancedACN.engineTemperature_value, 시동 중 5초마다). 없으면 null */
+    public String coolant() {
+        Double c = d("coolant");
+        if (c == null || c < -40 || c > 150) return null;
+        return Math.round(c) + "°";
     }
 
     /** 12V 충전률 "68%" */
@@ -230,7 +244,7 @@ public final class VehicleState {
     public static final String[][] ITEMS = {
             {"range", "주행가능거리", "on"}, {"fuel", "연료", "on"}, {"outside", "에어컨 설정 온도", "on"},
             {"battery", "12V 배터리", "on"}, {"gear", "기어 P·R·N·D", "on"}, {"drive", "속도", "on"},
-            {"epb", "주차브레이크", "on"},
+            {"epb", "주차브레이크", "on"}, {"ambient", "외기온", "on"}, {"coolant", "냉각수 온도", "on"},
             {"seats", "시트 열선·통풍", "on"}, {"odo", "누적주행거리", "on"}, {"warn", "경고", "on"}, {"urea", "요소수 경고", "on"},
             {"mediaInfo", "곡 제목·가수", "on"}, {"mediaButtons", "재생 버튼", "on"},
             {"fuelBar", "연료 막대", "on"}, {"labels", "값 아래 작은 이름", "on"},
@@ -306,6 +320,16 @@ public final class VehicleState {
         if (dr != null) {
             if (sb.length() > 0) sb.append(" · ");
             sb.append(dr);
+        }
+        String am = hidden.contains("ambient") ? null : ambient();
+        if (am != null) {
+            if (sb.length() > 0) sb.append(" · ");
+            sb.append("외기 ").append(am);
+        }
+        String co = hidden.contains("coolant") ? null : coolant();
+        if (co != null) {
+            if (sb.length() > 0) sb.append(" · ");
+            sb.append("냉각수 ").append(co);
         }
         if (!hidden.contains("epb") && epbOn()) {
             if (sb.length() > 0) sb.append(" · ");
