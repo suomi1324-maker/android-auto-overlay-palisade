@@ -1,7 +1,10 @@
-## 안드로이드 오토 상태 창 0.1.14
+## 안드로이드 오토 상태 창 0.1.15
+
+- 연료 막대가 보일 때 상태 창이 화면 전체 폭으로 커지던 문제를 고쳤습니다.
+- 선루프가 닫혀 있는데 "선루프 열림"이 뜨던 문제를 고쳤습니다.
 
 ### 설치
-1. `palisade-aawidget-usb-0.1.14.zip` 을 풀어 `NEMESIS.data` 와 `packages/` 를 FAT32 USB 루트에 복사합니다.
+1. `palisade-aawidget-usb-0.1.15.zip` 을 풀어 `NEMESIS.data` 와 `packages/` 를 FAT32 USB 루트에 복사합니다.
 2. 시동을 켠 채 USB 를 꽂으면 NEMESIS 가 설치합니다. 이전 버전 위에 그대로 업데이트됩니다.
 3. (선택) 순정 메뉴·별(★) 버튼 바로가기: HMG-API 가 설치되어 있으면 `palisade-aawidget-shortcut-usb-1.0.0.zip` 도 같은 방법으로 설치합니다.
 

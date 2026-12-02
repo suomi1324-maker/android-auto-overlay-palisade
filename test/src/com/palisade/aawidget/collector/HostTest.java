@@ -36,7 +36,8 @@ public class HostTest {
                 + ";bat12v=68;range=198;outC=24.5;acSet=21;drvBelt=0;speed=0.0;park=1;drvSeat=0;astSeat=0;wFl=3;wFr=3;wRl=3;wRr=3;sunroof=0;lowFuel=0;washer=0;epb=2;pgsP=true;pgsR=false;pgsN=false");
         eq("P · 주차브레이크", p.detailLine(), "주차 둘째 줄");
         eq("R · 3 km/h", VehicleState.parse("t=1;pgsP=false;pgsR=true;pgsN=false;speed=3").detailLine(), "후진");
-        eq("[선루프 열림]", VehicleState.parse("t=1;sunroof=3").warnings(), "선루프 3 = 열림");
+        eq("[]", VehicleState.parse("t=1;sunroof=3").warnings(), "선루프 3 = 닫힘 (실차)");
+        eq("[선루프 열림]", VehicleState.parse("t=1;sunroof=1").warnings(), "선루프 1 = 열림");
         eq("[]", VehicleState.parse("t=1;urea=0").warnings(), "요소수 0 = 정상");
         eq("[요소수 경고]", VehicleState.parse("t=1;urea=1").warnings(), "요소수 0 이 아니면 경고");
         eq("22°", VehicleState.parse("t=1;outC=22.0;acSet=16").acTemp(), "실차 12-02: 설정 22°");

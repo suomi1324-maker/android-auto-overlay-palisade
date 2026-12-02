@@ -65,7 +65,7 @@ public class Main {
             {"wFr", BCM, "getAstWdwOpenState"},
             {"wRl", BCM, "getRLWdwOpenState"},
             {"wRr", BCM, "getRRWdwOpenState"},
-            {"sunroof", BCM, "getSunRoofOpnSta"},               // 0 = 닫힘 (사용자 확인), 3 = 열림·틸트로 추정
+            {"sunroof", BCM, "getSunRoofOpnSta"},               // 0·3 = 닫힘 (실차), 1 = 열림
             {"epb", BCM, "getEpbStatus"},                       // 주차브레이크: 주행 1, 주차 2 (2 = 체결)
             // 기어: 단수는 읽히지 않습니다(getGearPosition 은 늘 0). P·R·N 만 있고, 셋 다 아니면 D 로 봅니다.
             {"pgsP", PGS, "getGearPStatus"},                    // true = P

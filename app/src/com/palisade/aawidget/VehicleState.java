@@ -219,7 +219,8 @@ public final class VehicleState {
         }
         if (open > 0) w.add("창문 " + open + "개 열림");
         Integer sr = i("sunroof");
-        if (sr != null && sr >= 1 && sr <= 3) w.add("선루프 열림"); // 0 = 닫힘 (사용자 확인)
+        // 0 = 닫힘. 3 도 닫힌 채로 나왔습니다(실차 0.1.14). 1 만 열림으로 봅니다.
+        if (sr != null && sr == 1) w.add("선루프 열림");
         return w;
     }
 
