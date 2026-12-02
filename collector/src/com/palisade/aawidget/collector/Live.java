@@ -27,10 +27,10 @@ final class Live {
     static final Map<String, String> values = new ConcurrentHashMap<String, String>();
     static final Map<String, Long> times = new ConcurrentHashMap<String, Long>();
 
-    /** {서비스, 등록 메서드, 알림 함수, 필드, 출력 키, 단위 필드(0 이면 °C) 또는 ""} */
+    /** {서비스, 등록 메서드, 알림 함수, "필드:출력키,...", 단위 필드(0 이면 °C) 또는 ""} */
     static final String[][] WATCH = {
-            {Main.HSCAN, "addAdvancedACNListener", "onChangedAdvancedAcn", "engineTemperature_value", "coolant", "engineTemperature_unit"},
-            {"com.hkmc.micom.datc", "registerDATCListener", "onDatcStatus", "mAmbientTempC", "ambient", ""},
+            {Main.HSCAN, "addAdvancedACNListener", "onChangedAdvancedAcn", "engineTemperature_value:coolant,rpm:rpm", "engineTemperature_unit"},
+            {"com.hkmc.micom.datc", "registerDATCListener", "onDatcStatus", "mAmbientTempC:ambient", ""},
     };
 
     static final Map<String, IBinder> registered = new HashMap<String, IBinder>();
@@ -138,14 +138,20 @@ final class Live {
         }
 
         void take(Object o) throws Exception {
-            if (w[5].length() > 0) {
-                Object unit = field(o, w[5]);
-                if (unit != null && !"0".equals(String.valueOf(unit))) return; // °F 면 버립니다
+            boolean celsius = true;
+            if (w[4].length() > 0) {
+                Object unit = field(o, w[4]);
+                celsius = unit == null || "0".equals(String.valueOf(unit)); // °F 면 온도는 버립니다
             }
-            Object v = field(o, w[3]);
-            if (v == null) return;
-            values.put(w[4], String.valueOf(v));
-            times.put(w[4], System.currentTimeMillis());
+            long now = System.currentTimeMillis();
+            for (String pair : w[3].split(",")) {
+                String[] fk = pair.split(":");
+                if (!celsius && fk[0].toLowerCase().contains("temp")) continue;
+                Object v = field(o, fk[0]);
+                if (v == null) continue;
+                values.put(fk[1], String.valueOf(v));
+                times.put(fk[1], now);
+            }
         }
     }
 
@@ -161,11 +167,11 @@ final class Live {
         return null;
     }
 
-    /** 수집기 한 줄에 붙일 값. 냉각수는 20초 넘게 안 오면(시동 꺼짐 등) 뺍니다. 외기온은 바뀔 때만 와서 그대로 둡니다. */
+    /** 수집기 한 줄에 붙일 값. 냉각수·회전수는 20초 넘게 안 오면(시동 꺼짐 등) 뺍니다. 외기온은 바뀔 때만 와서 그대로 둡니다. */
     static void append(StringBuilder sb, long now) {
         for (Map.Entry<String, String> e : values.entrySet()) {
             Long t = times.get(e.getKey());
-            if ("coolant".equals(e.getKey()) && (t == null || now - t > 20000L)) continue;
+            if (!"ambient".equals(e.getKey()) && (t == null || now - t > 20000L)) continue;
             sb.append(';').append(e.getKey()).append('=').append(e.getValue().replace(';', ',').replace('=', ':'));
         }
     }

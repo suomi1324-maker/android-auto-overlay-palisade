@@ -108,6 +108,13 @@ public final class VehicleState {
         return Math.round(c) + "°";
     }
 
+    /** 엔진 회전수 "790 rpm" (시동 중 5초마다). 없으면 null */
+    public String rpm() {
+        Integer r = i("rpm");
+        if (r == null || r < 0 || r > 9000) return null;
+        return r + " rpm";
+    }
+
     /** 12V 충전률 "68%" */
     public String battery() {
         Integer b = i("bat12v");
@@ -226,6 +233,18 @@ public final class VehicleState {
         Integer washer = i("washer");
         if (washer != null && washer == 1) w.add("워셔액 부족");
         if (batteryLow()) w.add("12V 배터리 낮음");
+        // 바퀴별 공기압 경고 (정상 차에서 넷 다 0). 0 이 아닌 바퀴만 이름을 붙입니다.
+        StringBuilder tp = new StringBuilder();
+        String[][] tires = {{"tpFl", "앞왼"}, {"tpFr", "앞오"}, {"tpRl", "뒤왼"}, {"tpRr", "뒤오"}};
+        for (String[] t : tires) {
+            Integer x = i(t[0]);
+            if (x != null && x != 0) tp.append(tp.length() > 0 ? "·" : "").append(t[1]);
+        }
+        if (tp.length() > 0) w.add("타이어 공기압 " + tp);
+        Integer tread = i("tread");
+        if (tread != null && tread != 0) w.add("타이어 점검");
+        Integer oil = i("engOil");
+        if (oil != null && oil != 0) w.add("엔진오일 경고");
         int open = 0;
         for (String k : new String[]{"wFl", "wFr", "wRl", "wRr"}) {
             Integer x = i(k);
@@ -244,7 +263,7 @@ public final class VehicleState {
     public static final String[][] ITEMS = {
             {"range", "주행가능거리", "on"}, {"fuel", "연료", "on"}, {"outside", "에어컨 설정 온도", "on"},
             {"battery", "12V 배터리", "on"}, {"gear", "기어 P·R·N·D", "on"}, {"drive", "속도", "on"},
-            {"epb", "주차브레이크", "on"}, {"ambient", "외기온", "on"}, {"coolant", "냉각수 온도", "on"},
+            {"epb", "주차브레이크", "on"}, {"ambient", "외기온", "on"}, {"coolant", "냉각수 온도", "on"}, {"rpm", "엔진 회전수", "on"},
             {"seats", "시트 열선·통풍", "on"}, {"odo", "누적주행거리", "on"}, {"warn", "경고", "on"}, {"urea", "요소수 경고", "on"},
             {"mediaInfo", "곡 제목·가수", "on"}, {"mediaButtons", "재생 버튼", "on"},
             {"fuelBar", "연료 막대", "on"}, {"labels", "값 아래 작은 이름", "on"},
@@ -330,6 +349,11 @@ public final class VehicleState {
         if (co != null) {
             if (sb.length() > 0) sb.append(" · ");
             sb.append("냉각수 ").append(co);
+        }
+        String rp = hidden.contains("rpm") ? null : rpm();
+        if (rp != null) {
+            if (sb.length() > 0) sb.append(" · ");
+            sb.append(rp);
         }
         if (!hidden.contains("epb") && epbOn()) {
             if (sb.length() > 0) sb.append(" · ");

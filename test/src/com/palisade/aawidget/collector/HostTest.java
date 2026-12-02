@@ -38,6 +38,9 @@ public class HostTest {
         eq("R · 3 km/h", VehicleState.parse("t=1;pgsP=false;pgsR=true;pgsN=false;speed=3").detailLine(), "후진");
         eq("P · 외기 14° · 냉각수 84° · 주차브레이크", VehicleState.parse("t=1;pgsP=true;epb=2;ambient=14.0;coolant=83.75").detailLine(), "외기온·냉각수");
         eq("D · 92 km/h", VehicleState.parse("t=1;pgsP=false;pgsR=false;pgsN=false;speed=92;ambient=65535").detailLine(), "외기온 이상값 빼기");
+        eq("[타이어 공기압 앞왼, 엔진오일 경고]", String.valueOf(VehicleState.parse("t=1;tpFl=1;tpFr=0;tpRl=0;tpRr=0;tread=0;engOil=1").warnings()), "타이어·엔진오일 경고");
+        eq("[]", String.valueOf(VehicleState.parse("t=1;tpFl=0;tpFr=0;tpRl=0;tpRr=0;tread=0;engOil=0").warnings()), "정상 차 경고 없음");
+        eq("D · 790 rpm", VehicleState.parse("t=1;pgsP=false;pgsR=false;pgsN=false;rpm=790").detailLine(), "회전수");
         eq("[]", VehicleState.parse("t=1;sunroof=3").warnings(), "선루프 3 = 닫힘 (실차)");
         eq("[선루프 열림]", VehicleState.parse("t=1;sunroof=1").warnings(), "선루프 1 = 열림");
         eq("[]", VehicleState.parse("t=1;urea=0").warnings(), "요소수 0 = 정상");

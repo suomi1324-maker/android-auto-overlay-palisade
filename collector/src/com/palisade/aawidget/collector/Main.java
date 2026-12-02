@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit;
  */
 public class Main {
 
-    static final String VERSION = "0.1.9";
+    static final String VERSION = "0.1.10";
     static final int DIAG_PORT = 47821;
     static final int EVENT_PORT = 47822; // 설정 화면의 "이벤트 기록": 순정 서비스 알림을 3분 동안 기록
     static final int PORT = 47820;
@@ -93,6 +93,13 @@ public class Main {
             {"curEco", HSCAN, "getCurrentFuelEconomy", "byte0"},// 순간 연비
             // 요소수: 잔량 % 가 아니라 경고 단계로 봅니다 (세 기록 모두 0 = 정상). 0 이 아니면 경고만 띄웁니다.
             {"urea", TMU, "getUrealTankInfo", "byte0"},
+            // 계기판 조사 0.1.1 (2026-12-03): 바퀴별 공기압 '경고' 칸 (kPa 아님, 정상 차에서 넷 다 0), 마모 경고, 엔진오일 경고 (0).
+            {"tpFl", HSCAN, "getFrontLeftTirePressureStatus"},
+            {"tpFr", HSCAN, "getFrontRightTirePressureStatus"},
+            {"tpRl", HSCAN, "getRearLeftTirePressureStatus"},
+            {"tpRr", HSCAN, "getRearRightTirePressureStatus"},
+            {"tread", HSCAN, "getTread_Warn"},
+            {"engOil", HSCAN, "getEngineOilStatus"},
     };
 
     static class Read {
