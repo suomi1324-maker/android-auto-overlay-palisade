@@ -57,6 +57,8 @@ public final class EventRecorder {
             this.service = service;
             this.iface = iface;
             this.descriptor = iface.getName();
+            // 4.4 의 Binder.queryLocalInterface 는 설명자가 null 이면 NPE 를 냅니다 (Stub.asInterface 실패).
+            attachInterface(null, descriptor);
             for (Field f : stub.getDeclaredFields()) {
                 if (!f.getName().startsWith("TRANSACTION_") || f.getType() != int.class) continue;
                 try {
