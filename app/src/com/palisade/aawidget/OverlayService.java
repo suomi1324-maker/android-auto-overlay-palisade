@@ -72,6 +72,8 @@ public class OverlayService extends Service {
     private LinearLayout fullBox;
     private FuelBar fuelBar;
     private View cRange, cOut, cBat, cFuel;
+    private LinearLayout cellRow1, cellRow2;
+    private String cellFlow;
     private LinearLayout mediaRow;
     private final java.util.List<TextView> cellLabels = new java.util.ArrayList<TextView>();
     private TextView mediaText, mediaPlay, mediaPrev, mediaNext;
@@ -253,11 +255,10 @@ public class OverlayService extends Service {
         return lp;
     }
 
-    /** 긴 줄은 자르지 않고 두 줄까지 접습니다. */
+    /** 여러 줄 글자. 줄은 정보 3개마다 직접 나누고(VehicleState.lines), 화면보다 길 때만 더 접힙니다. */
     private void wrap(TextView t) {
         t.setSingleLine(false);
-        t.setMaxLines(2);
-        t.setMaxWidth(px(560));
+        t.setMaxLines(8);
     }
 
     private LinearLayout cell(TextView value, String label) {
@@ -287,7 +288,7 @@ public class OverlayService extends Service {
         compactLine = text(22, Color.WHITE, true);
         // 화면보다 길면 자르지 않고 두 줄로 접습니다.
         compactLine.setSingleLine(false);
-        compactLine.setMaxLines(2);
+        compactLine.setMaxLines(4);
         box.addView(compactLine);
 
         fullBox = new LinearLayout(this);
@@ -300,16 +301,18 @@ public class OverlayService extends Service {
         vBat = text(30, Color.WHITE, true);
         vFuel = text(30, Color.WHITE, true);
         // 칸마다 자기 글자 폭만큼 차지합니다 (같은 폭으로 나누면 긴 값이 잘렸습니다).
-        LinearLayout.LayoutParams cp = cellParams();
         cRange = cell(vRange, "주행가능");
         cFuel = cell(vFuel, "연료(추정)");
         cOut = cell(vOut, "에어컨 설정");
         cBat = cell(vBat, "12V 배터리");
-        row.addView(cRange, cp);
-        row.addView(cFuel, cellParams());
-        row.addView(cOut, cellParams());
-        row.addView(cBat, cellParams());
-        fullBox.addView(row);
+        cellRow1 = row;
+        cellFlow = null;
+        cellRow2 = new LinearLayout(this);
+        cellRow2.setOrientation(LinearLayout.HORIZONTAL);
+        cellRow2.setGravity(Gravity.CENTER_HORIZONTAL);
+        cellRow2.setPadding(0, px(6), 0, 0);
+        fullBox.addView(cellRow1);
+        fullBox.addView(cellRow2);
         // 연료 게이지 막대
         fuelBar = new FuelBar(this);
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(10));
@@ -549,7 +552,25 @@ public class OverlayService extends Service {
         cBat.setVisibility(hidden.contains("battery") ? View.GONE : View.VISIBLE);
         boolean bigRow = !(hidden.contains("range") && hidden.contains("fuel")
                 && hidden.contains("outside") && hidden.contains("battery"));
-        ((View) cRange.getParent()).setVisibility(bigRow ? View.VISIBLE : View.GONE);
+        // 큰 칸도 한 줄에 3개까지: 보이는 칸을 순서대로 첫 줄에 3개, 나머지는 둘째 줄에 둡니다.
+        View[] cells = {cRange, cFuel, cOut, cBat};
+        StringBuilder flow = new StringBuilder();
+        for (View cv : cells) flow.append(cv.getVisibility() == View.VISIBLE ? '1' : '0');
+        int shownCells = 0;
+        for (View cv : cells) if (cv.getVisibility() == View.VISIBLE) shownCells++;
+        if (!flow.toString().equals(cellFlow)) { // 바뀔 때만 다시 놓습니다
+            cellFlow = flow.toString();
+            cellRow1.removeAllViews();
+            cellRow2.removeAllViews();
+            int k = 0;
+            for (View cv : cells) {
+                if (cv.getVisibility() != View.VISIBLE) continue;
+                (k < VehicleState.PER_LINE ? cellRow1 : cellRow2).addView(cv, cellParams());
+                k++;
+            }
+        }
+        cellRow1.setVisibility(bigRow ? View.VISIBLE : View.GONE);
+        cellRow2.setVisibility(shownCells > VehicleState.PER_LINE ? View.VISIBLE : View.GONE);
 
         vRange.setText(s.range());
         // 에어컨 켜짐/꺼짐 값(getAirConOnOffStatus)은 켜져 있어도 2 라서 표시하지 않습니다.
@@ -573,15 +594,14 @@ public class OverlayService extends Service {
         warn.setText(join(w));
         warn.setVisibility(w.isEmpty() ? View.GONE : View.VISIBLE);
 
-        StringBuilder cb = new StringBuilder();
-        if (!hidden.contains("range")) cb.append(s.range());
-        if (!hidden.contains("fuel") && fr >= 0) cb.append(cb.length() > 0 ? "  ·  " : "").append("연료 ").append(s.fuel(full));
-        if (!hidden.contains("outside")) cb.append(cb.length() > 0 ? "  ·  " : "").append("에어컨 ").append(s.acTemp());
-        if (!hidden.contains("battery")) cb.append(cb.length() > 0 ? "  ·  " : "").append("12V ").append(s.battery());
-        if (!hidden.contains("ambient") && s.ambient() != null) cb.append(cb.length() > 0 ? "  ·  " : "").append("외기 ").append(s.ambient());
-        if (cb.length() == 0) cb.append(d.length() > 0 ? d : "차량 상태");
-        String c = cb.toString();
-        if (!w.isEmpty()) c += "  ·  ⚠ " + w.get(0);
+        List<String> cp = new java.util.ArrayList<String>();
+        if (!hidden.contains("range")) cp.add(s.range());
+        if (!hidden.contains("fuel") && fr >= 0) cp.add("연료 " + s.fuel(full));
+        if (!hidden.contains("outside")) cp.add("에어컨 " + s.acTemp());
+        if (!hidden.contains("battery")) cp.add("12V " + s.battery());
+        if (!hidden.contains("ambient") && s.ambient() != null) cp.add("외기 " + s.ambient());
+        if (!w.isEmpty()) cp.add("⚠ " + w.get(0));
+        String c = cp.isEmpty() ? (d.length() > 0 ? d : "차량 상태") : VehicleState.lines(cp);
         compactLine.setText(c);
 
         for (TextView l : cellLabels) l.setVisibility(hidden.contains("labels") ? View.GONE : View.VISIBLE);
@@ -619,11 +639,8 @@ public class OverlayService extends Service {
     }
 
     static String join(List<String> w) {
-        StringBuilder sb = new StringBuilder();
-        for (String x : w) {
-            if (sb.length() > 0) sb.append(" · ");
-            sb.append("⚠ ").append(x);
-        }
-        return sb.toString();
+        List<String> parts = new java.util.ArrayList<String>();
+        for (String x : w) parts.add("⚠ " + x);
+        return VehicleState.lines(parts);
     }
 }

@@ -28,7 +28,7 @@ public class HostTest {
         eq("212 km", s.range(), "주행가능");
         eq("24.5°", s.acTemp(), "에어컨 설정 온도 (getTemperatureC)");
         eq("67%", s.battery(), "12V");
-        eq("D · 92 km/h · 운전석 열선2 · 누적 48,214 km", s.detailLine(), "둘째 줄");
+        eq("D · 92 km/h · 운전석 열선2\n누적 48,214 km", s.detailLine(), "둘째 줄 (한 줄에 3개)");
         eq("[창문 1개 열림]", s.warnings(), "경고 (창문 3=값 없음은 무시)");
 
         // 실차 주차 기록(0.1.5) 값
@@ -36,7 +36,7 @@ public class HostTest {
                 + ";bat12v=68;range=198;outC=24.5;acSet=21;drvBelt=0;speed=0.0;park=1;drvSeat=0;astSeat=0;wFl=3;wFr=3;wRl=3;wRr=3;sunroof=0;lowFuel=0;washer=0;epb=2;pgsP=true;pgsR=false;pgsN=false");
         eq("P · 주차브레이크", p.detailLine(), "주차 둘째 줄");
         eq("R · 3 km/h", VehicleState.parse("t=1;pgsP=false;pgsR=true;pgsN=false;speed=3").detailLine(), "후진");
-        eq("P · 외기 14° · 냉각수 84° · 주차브레이크", VehicleState.parse("t=1;pgsP=true;epb=2;ambient=14.0;coolant=83.75").detailLine(), "외기온·냉각수");
+        eq("P · 외기 14° · 냉각수 84°\n주차브레이크", VehicleState.parse("t=1;pgsP=true;epb=2;ambient=14.0;coolant=83.75").detailLine(), "외기온·냉각수");
         eq("D · 92 km/h", VehicleState.parse("t=1;pgsP=false;pgsR=false;pgsN=false;speed=92;ambient=65535").detailLine(), "외기온 이상값 빼기");
         eq("[타이어 공기압 앞왼, 엔진오일 경고]", String.valueOf(VehicleState.parse("t=1;tpFl=1;tpFr=0;tpRl=0;tpRr=0;tread=0;engOil=1").warnings()), "타이어·엔진오일 경고");
         eq("[]", String.valueOf(VehicleState.parse("t=1;tpFl=0;tpFr=0;tpRl=0;tpRr=0;tread=0;engOil=0").warnings()), "정상 차 경고 없음");

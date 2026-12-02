@@ -315,15 +315,10 @@ public final class VehicleState {
             Integer db = i("drvBelt"), ab = i("asstBelt");
             if (db != null || ab != null) {
                 parts.add("벨트 운전석 " + (db == null ? "--" : db == 1 ? "체결" : "풀림")
-                        + " · 조수석 " + (ab == null ? "--" : ab == 1 ? "체결" : "풀림"));
+                        + ", 조수석 " + (ab == null ? "--" : ab == 1 ? "체결" : "풀림"));
             }
         }
-        StringBuilder sb = new StringBuilder();
-        for (String p : parts) {
-            if (sb.length() > 0) sb.append(" · ");
-            sb.append(p);
-        }
-        return sb.toString();
+        return lines(parts);
     }
 
     public String detailLine() {
@@ -332,42 +327,34 @@ public final class VehicleState {
 
     /** hidden 에 든 항목(gear, drive, epb, seats, odo)은 빼고 만듭니다. */
     public String detailLine(java.util.Set<String> hidden) {
-        StringBuilder sb = new StringBuilder();
+        List<String> parts = new ArrayList<String>();
         String g = hidden.contains("gear") ? null : gear();
-        if (g != null) sb.append(g);
+        if (g != null) parts.add(g);
         String dr = hidden.contains("drive") ? null : drive();
-        if (dr != null) {
-            if (sb.length() > 0) sb.append(" · ");
-            sb.append(dr);
-        }
+        if (dr != null) parts.add(dr);
         String am = hidden.contains("ambient") ? null : ambient();
-        if (am != null) {
-            if (sb.length() > 0) sb.append(" · ");
-            sb.append("외기 ").append(am);
-        }
+        if (am != null) parts.add("외기 " + am);
         String co = hidden.contains("coolant") ? null : coolant();
-        if (co != null) {
-            if (sb.length() > 0) sb.append(" · ");
-            sb.append("냉각수 ").append(co);
-        }
+        if (co != null) parts.add("냉각수 " + co);
         String rp = hidden.contains("rpm") ? null : rpm();
-        if (rp != null) {
-            if (sb.length() > 0) sb.append(" · ");
-            sb.append(rp);
-        }
-        if (!hidden.contains("epb") && epbOn()) {
-            if (sb.length() > 0) sb.append(" · ");
-            sb.append("주차브레이크");
-        }
-        String s = hidden.contains("seats") ? null : seats();
-        if (s != null) {
-            if (sb.length() > 0) sb.append(" · ");
-            sb.append(s);
-        }
+        if (rp != null) parts.add(rp);
+        if (!hidden.contains("epb") && epbOn()) parts.add("주차브레이크");
+        String st = hidden.contains("seats") ? null : seats();
+        if (st != null) for (String x : st.split(" · ")) parts.add(x);
         String o = hidden.contains("odo") ? null : odometer();
-        if (o != null) {
-            if (sb.length() > 0) sb.append(" · ");
-            sb.append("누적 ").append(o);
+        if (o != null) parts.add("누적 " + o);
+        return lines(parts);
+    }
+
+    /** 한 줄에 최대 이만큼만 넣고 다음 줄로 넘깁니다 (사용자 요청 2026-12-03). */
+    public static final int PER_LINE = 3;
+
+    /** "a · b · c\nd · e" */
+    public static String lines(List<String> parts) {
+        StringBuilder sb = new StringBuilder();
+        for (int k = 0; k < parts.size(); k++) {
+            if (k > 0) sb.append(k % PER_LINE == 0 ? "\n" : " · ");
+            sb.append(parts.get(k));
         }
         return sb.toString();
     }
