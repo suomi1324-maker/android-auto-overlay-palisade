@@ -66,7 +66,6 @@ jobs:
         run: |
           v="${GITHUB_REF_NAME#v}"
           cp out/palisade-aawidget-usb.zip "out/palisade-aawidget-usb-$v.zip"
-          cp out/palisade-aawidget-shortcut-usb.zip "out/palisade-aawidget-shortcut-usb.zip"
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" \
             --notes-file docs/release-notes.md \
             "out/palisade-aawidget-usb-$v.zip" "out/palisade-aawidget-shortcut-usb.zip"
