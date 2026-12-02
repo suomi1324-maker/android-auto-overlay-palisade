@@ -33,8 +33,9 @@ import java.util.concurrent.TimeUnit;
  */
 public class Main {
 
-    static final String VERSION = "0.1.6";
+    static final String VERSION = "0.1.7";
     static final int DIAG_PORT = 47821;
+    static final int EVENT_PORT = 47822; // 설정 화면의 "이벤트 기록": 순정 서비스 알림을 3분 동안 기록
     static final int PORT = 47820;
     static final String STATE_DIR = "/data/local/tmp/palisade-aawidget";
 
@@ -142,6 +143,13 @@ public class Main {
             }, "aawidget-diag");
             diag.setDaemon(true);
             diag.start();
+            Thread ev = new Thread(new Runnable() {
+                public void run() {
+                    serveEvents();
+                }
+            }, "aawidget-events");
+            ev.setDaemon(true);
+            ev.start();
             int tick = 0;
             while (true) {
                 if (tick % 60 == 0) bind(); // 순정 서비스가 재시작됐을 때 다시 붙습니다.
@@ -307,6 +315,35 @@ public class Main {
             }
         } catch (Throwable t) {
             System.err.println("aawidget: diag server failed: " + t);
+        }
+    }
+
+    static void serveEvents() {
+        try {
+            ServerSocket ss = new ServerSocket(EVENT_PORT, 2, InetAddress.getByName("127.0.0.1"));
+            while (true) {
+                Socket s = ss.accept();
+                try {
+                    // EventRecorder 는 android.os.Binder 를 써서 PC 시험에서는 빠지므로 이름으로 부릅니다.
+                    Class<?> c = Class.forName("com.palisade.aawidget.collector.EventRecorder");
+                    String r = (String) c.getMethod("run", int.class).invoke(null, 180);
+                    OutputStream out = s.getOutputStream();
+                    out.write(r.getBytes("UTF-8"));
+                    out.flush();
+                } catch (Throwable t) {
+                    try {
+                        s.getOutputStream().write(("기록 실패: " + t).getBytes("UTF-8"));
+                    } catch (Throwable ignored) {
+                    }
+                } finally {
+                    try {
+                        s.close();
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            System.err.println("aawidget: event server failed: " + t);
         }
     }
 

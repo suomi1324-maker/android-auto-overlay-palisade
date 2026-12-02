@@ -18,7 +18,7 @@ import android.widget.TextView;
 public class SettingsActivity extends Activity {
 
     private SharedPreferences prefs;
-    private TextView fuelInfo, diagInfo;
+    private TextView fuelInfo, diagInfo, eventInfo;
     private volatile Integer lastFuelLevel;
     private TextView info;
     private final Handler h = new Handler();
@@ -126,6 +126,29 @@ public class SettingsActivity extends Activity {
         });
         col.addView(diag);
 
+        col.addView(label("계기판 값 찾기 (TPMS·요소수 등)"));
+        col.addView(small("순정 서비스가 알림으로만 보내는 값을 3분 동안 기록해 USB의 palisade-aawidget 폴더에 저장합니다. "
+                + "누르고 그대로 3분 기다려 주세요. 주행하거나 문·창문·선루프를 여닫으면 더 많이 잡힙니다."));
+        eventInfo = small("");
+        col.addView(eventInfo);
+        Button rec = button("이벤트 기록 3분 (USB)");
+        rec.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                eventInfo.setText("기록 중… 3분 뒤 끝납니다");
+                new Thread(new Runnable() {
+                    public void run() {
+                        final String r = request(47822, 240000);
+                        runOnUiThread(new Runnable() {
+                            public void run() {
+                                eventInfo.setText(r);
+                            }
+                        });
+                    }
+                }).start();
+            }
+        });
+        col.addView(rec);
+
         col.addView(label("지금 읽은 값"));
         info = small("");
         col.addView(info);
@@ -172,10 +195,14 @@ public class SettingsActivity extends Activity {
     };
 
     static String requestDiag() {
+        return request(47821, 90000);
+    }
+
+    static String request(int port, int timeoutMs) {
         java.net.Socket s = new java.net.Socket();
         try {
-            s.connect(new java.net.InetSocketAddress("127.0.0.1", 47821), 1000);
-            s.setSoTimeout(90000);
+            s.connect(new java.net.InetSocketAddress("127.0.0.1", port), 1000);
+            s.setSoTimeout(timeoutMs);
             String r = OverlayService.readAll(s.getInputStream());
             return r == null || r.length() == 0 ? "수집기가 답하지 않았습니다." : r;
         } catch (Throwable t) {

@@ -40,7 +40,7 @@ dex() { # dex <out.jar|out.dex> <classes dir>
 }
 
 echo "== 수집기 (collector.jar)"
-$JAVAC -bootclasspath "$AJAR" -d "$B/col" "$HERE/collector/src/com/palisade/aawidget/collector/Main.java"
+$JAVAC -bootclasspath "$AJAR" -d "$B/col" $(find "$HERE/collector/src" -name '*.java')
 dex "$B/pkg/lib/collector.jar" "$B/col"
 
 echo "== 상태 창 앱 (aawidget.apk)"
