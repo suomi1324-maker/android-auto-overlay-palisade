@@ -26,7 +26,16 @@ jobs:
         run: |
           if [ -z "$KEY" ]; then echo "APK_SIGN_KEY_PEM secret is not set (forks cannot sign)"; exit 1; fi
           umask 077
-          printf '%s\n' "$KEY" > "$RUNNER_TEMP/sign-key.pem"
+          # 붙여넣을 때 줄바꿈이 공백으로 바뀌어도 되게, 머리·꼬리 줄 사이 base64 만 모아 PEM 을 다시 만듭니다.
+          printf '%s' "$KEY" | python3 -c '
+          import re, sys, textwrap
+          t = sys.stdin.read().replace("\r", "")
+          m = re.search(r"-----BEGIN ([A-Z ]+)-----(.*?)-----END \1-----", t, re.S)
+          if not m: sys.exit("APK_SIGN_KEY_PEM: no PEM block (copy from -----BEGIN to END-----)")
+          body = re.sub(r"[^A-Za-z0-9+/=]", "", m.group(2))
+          print("-----BEGIN %s-----" % m.group(1)); print("\n".join(textwrap.wrap(body, 64))); print("-----END %s-----" % m.group(1))
+          ' > "$RUNNER_TEMP/sign-key.pem"
+          openssl pkey -in "$RUNNER_TEMP/sign-key.pem" -noout || { echo "APK_SIGN_KEY_PEM is not a valid private key"; exit 1; }
           echo "SIGN_KEY=$RUNNER_TEMP/sign-key.pem" >> "$GITHUB_ENV"
       - name: Build
         run: sh build.sh
