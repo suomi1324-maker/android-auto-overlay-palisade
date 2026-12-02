@@ -1,0 +1,486 @@
+package com.palisade.aawidget.collector;
+
+import android.os.IBinder;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+import java.lang.reflect.Method;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * 안드로이드 오토 상태 창용 차량값 수집기 (읽기 전용, root, app_process).
+ *
+ * 2026-12-02 실차 결과 파일(vstatus 0.1.3 주행 중, 0.1.5 주차)에서 값이 실제로 들어온
+ * 인자 없는 조회 메서드만 정해 두고 1초마다 읽습니다. 설정을 바꾸는 메서드는 목록에 없습니다.
+ *
+ * 결과는 한 줄짜리 key=value 텍스트로 127.0.0.1:47820 과
+ * /data/local/tmp/palisade-aawidget/state.txt 에 내보냅니다.
+ */
+public class Main {
+
+    static final String VERSION = "0.1.6";
+    static final int DIAG_PORT = 47821;
+    static final int PORT = 47820;
+    static final String STATE_DIR = "/data/local/tmp/palisade-aawidget";
+
+    static final String HSCAN = "tm_hscan_service";
+    static final String BCM = "com.hkmc.micom.bcm";
+    static final String SYSTEM = "com.hkmc.micom.system";
+    static final String PGS = "com.hkmc.micom.pgs";
+    static final String TMU = "com.hkmc.micom.tmu";
+
+    /** {출력 키, 서비스, 메서드}. 모두 인자 없는 get/is 메서드입니다. */
+    static final String[][] READS = {
+            {"bat12v", HSCAN, "getBatSoc"},                     // 12V 충전률 % (67~68 확인)
+            {"range", HSCAN, "getDistanceEmptyInfo"},           // 주행가능거리 km (212, 198 확인)
+            {"fuelLvl", HSCAN, "getFuelDispLvl"},               // 연료 게이지 단계 (13)
+            {"lowFuel", HSCAN, "getLowFuelWarn"},               // 저연료 경고 (0)
+            {"washer", HSCAN, "getWasherFluidStatus"},          // 워셔액 (0)
+            {"outC", HSCAN, "getTemperatureC"},                 // 에어컨 설정 온도 °C (실차 확인: 외기온 아님)
+            {"acSet", HSCAN, "getSettingAirConTemperature"},    // 에어컨 설정 단계 (14° + 0.5° × 값)
+            {"acOn", HSCAN, "getAirConOnOffStatus"},            // 에어컨: 2 = 꺼짐 (사용자 확인), 그 밖 = 켜짐
+            {"drvBelt", HSCAN, "getDrvStBltSwSta"},             // 운전석 벨트 (주행 1, 주차 0)
+            {"speed", BCM, "getSpeed_KMHUnit"},                 // 속도 km/h (92.0, 0.0)
+            {"ign", BCM, "getIGNStatus"},
+            {"drvSeatOpt", BCM, "getDrvSeatHeatOption"},
+            {"drvSeat", BCM, "getDrvSeatHeatState"},
+            {"astSeatOpt", BCM, "getAstSeatHeatOption"},
+            {"astSeat", BCM, "getAstSeatHeatState"},
+            {"wFl", BCM, "getDrvWdwOpenState"},                 // 0 닫힘, 1 열림, 3 값 없음
+            {"wFr", BCM, "getAstWdwOpenState"},
+            {"wRl", BCM, "getRLWdwOpenState"},
+            {"wRr", BCM, "getRRWdwOpenState"},
+            {"sunroof", BCM, "getSunRoofOpnSta"},               // 0 = 닫힘 (사용자 확인), 3 = 열림·틸트로 추정
+            {"epb", BCM, "getEpbStatus"},                       // 주차브레이크: 주행 1, 주차 2 (2 = 체결)
+            // 기어: 단수는 읽히지 않습니다(getGearPosition 은 늘 0). P·R·N 만 있고, 셋 다 아니면 D 로 봅니다.
+            {"pgsP", PGS, "getGearPStatus"},                    // true = P
+            {"pgsR", PGS, "isReverseStatus"},                   // true = R
+            {"pgsN", PGS, "isGearNState"},                      // true = N
+            {"park", SYSTEM, "getGearPStatus"},                 // 1 = P (주차 1, 주행 0)
+            // 누적주행거리: 인자 없는 getOdometer/getTotalMilege 는 0 이었습니다. 계기판 값은
+            // getOdometer(byte 0) 에 있는 것으로 봅니다 (Gen5WLauncher 0.5.0 이 같은 호출을 씁니다).
+            {"odo", HSCAN, "getOdometer", "byte0"},
+            // 추가 항목 (설정에서 켜야 보임). 모두 실차 결과에서 값이 바뀌는 것을 확인한 조회 메서드.
+            {"runTime", HSCAN, "getEngineRunningTime"},         // 이번 시동 후 초 (1711 → 2602, 15분 차이와 일치)
+            {"driveTime", HSCAN, "getCarInfoEnginDriveTime"},   // 그중 움직인 시간 초 (1439 → 2282)
+            {"idleTime", HSCAN, "getCarInfoEnginIdleTime"},     // 공회전 초 (272 → 320)
+            {"accel", HSCAN, "getAccelPdlVal"},                 // 가속 페달 % (23.0)
+            {"steer", HSCAN, "getSasAngleVal"},                 // 조향각 ° (-5.0)
+            {"longAcc", HSCAN, "getLongAccelVal"},              // 앞뒤 가속도 g 추정
+            {"asstBelt", HSCAN, "getAsstStBltSwSta"},
+            {"rlSeatOpt", BCM, "getRLSeatHeatOption"},
+            {"rlSeat", BCM, "getRLSeatHeatState"},
+            {"rrSeatOpt", BCM, "getRRSeatHeatOption"},
+            {"rrSeat", BCM, "getRRSeatHeatState"},
+            // 아래 둘은 누적거리처럼 (byte) 0 을 넘기는 조회 메서드. 이 차에서 값이 나오는지 미확인.
+            {"startOdo", HSCAN, "getStartOdometer", "byte0"},   // 시동 걸 때 누적거리 → 이번 주행 거리
+            {"curEco", HSCAN, "getCurrentFuelEconomy", "byte0"},// 순간 연비
+            // 요소수: 잔량 % 가 아니라 경고 단계로 봅니다 (세 기록 모두 0 = 정상). 0 이 아니면 경고만 띄웁니다.
+            {"urea", TMU, "getUrealTankInfo", "byte0"},
+    };
+
+    static class Read {
+        String key, service, method;
+        boolean byteArg; // 인자로 (byte) 0 하나를 넘기는 조회 메서드
+        Method m;
+        Object target;
+        boolean dead;
+        String value;
+    }
+
+    static final List<Read> reads = new ArrayList<Read>();
+    static volatile String latest = "";
+    static volatile long lastClient = 0;
+    static ExecutorService worker = newWorker();
+
+    static ExecutorService newWorker() {
+        return Executors.newSingleThreadExecutor(new ThreadFactory() {
+            public Thread newThread(Runnable r) {
+                Thread t = new Thread(r, "aawidget-call");
+                t.setDaemon(true);
+                return t;
+            }
+        });
+    }
+
+    public static void main(String[] args) {
+        try {
+            new File(STATE_DIR).mkdirs();
+            Runtime.getRuntime().exec(new String[]{"chmod", "755", STATE_DIR}).waitFor();
+            bind();
+            if (args.length > 0 && "once".equals(args[0])) {
+                pollOnce();
+                System.out.println(format(System.currentTimeMillis()));
+                System.exit(0);
+            }
+            Thread server = new Thread(new Runnable() {
+                public void run() {
+                    serve();
+                }
+            }, "aawidget-server");
+            server.setDaemon(true);
+            server.start();
+            Thread diag = new Thread(new Runnable() {
+                public void run() {
+                    serveDiag();
+                }
+            }, "aawidget-diag");
+            diag.setDaemon(true);
+            diag.start();
+            int tick = 0;
+            while (true) {
+                if (tick % 60 == 0) bind(); // 순정 서비스가 재시작됐을 때 다시 붙습니다.
+                pollOnce();
+                latest = format(System.currentTimeMillis());
+                writeState(latest);
+                tick++;
+                // 상태 창이 30초 넘게 안 읽으면(안드로이드 오토를 안 쓰는 중) 천천히 읽습니다.
+                boolean idle = System.currentTimeMillis() - lastClient > 30000L;
+                Thread.sleep(idle ? 5000 : 1000);
+            }
+        } catch (Throwable t) {
+            System.err.println("aawidget: " + t);
+            t.printStackTrace();
+        }
+        System.exit(1); // NEMESIS 서비스(mode=restart)가 다시 띄웁니다.
+    }
+
+    /** 각 서비스에 붙고 메서드를 찾습니다. 없는 것은 건너뜁니다. */
+    static void bind() {
+        Map<String, Object> proxies = new HashMap<String, Object>();
+        Map<String, Class<?>> ifaces = new HashMap<String, Class<?>>();
+        if (reads.isEmpty()) {
+            for (String[] r : READS) {
+                Read x = new Read();
+                x.key = r[0];
+                x.service = r[1];
+                x.method = r[2];
+                x.byteArg = r.length > 3 && "byte0".equals(r[3]);
+                reads.add(x);
+            }
+        }
+        for (Read r : reads) {
+            if (r.m != null && r.target != null) continue;
+            try {
+                if (!proxies.containsKey(r.service)) {
+                    IBinder b = getService(r.service);
+                    Object proxy = null;
+                    Class<?> iface = null;
+                    if (b != null) {
+                        String desc = b.getInterfaceDescriptor();
+                        Class<?> stub = desc == null ? null : findClass(desc + "$Stub");
+                        iface = desc == null ? null : findClass(desc);
+                        if (stub != null && iface != null) {
+                            proxy = stub.getMethod("asInterface", IBinder.class).invoke(null, b);
+                        }
+                    }
+                    proxies.put(r.service, proxy);
+                    ifaces.put(r.service, iface);
+                }
+                Object proxy = proxies.get(r.service);
+                Class<?> iface = ifaces.get(r.service);
+                if (proxy == null || iface == null) continue;
+                Method m = r.byteArg ? iface.getMethod(r.method, byte.class) : iface.getMethod(r.method);
+                r.m = m;
+                r.target = proxy;
+                r.dead = false;
+            } catch (Throwable t) {
+                // 이 차에 없는 메서드
+            }
+        }
+    }
+
+    static void pollOnce() {
+        for (final Read r : reads) {
+            if (r.m == null || r.dead) {
+                r.value = null;
+                continue;
+            }
+            Future<Object> f = worker.submit(new Callable<Object>() {
+                public Object call() throws Exception {
+                    return r.byteArg ? r.m.invoke(r.target, (byte) 0) : r.m.invoke(r.target);
+                }
+            });
+            try {
+                Object v = f.get(800, TimeUnit.MILLISECONDS);
+                r.value = v == null ? null : String.valueOf(v);
+            } catch (java.util.concurrent.TimeoutException te) {
+                f.cancel(true);
+                worker.shutdownNow();
+                worker = newWorker();
+                r.dead = true;
+                r.value = null;
+            } catch (Throwable t) {
+                // 서비스가 죽었으면 다음 bind() 때 다시 붙습니다.
+                r.m = null;
+                r.target = null;
+                r.value = null;
+            }
+        }
+    }
+
+    /** "v=0.1.0;t=...;bat12v=68;range=198;..." 값이 없는 키는 빠집니다. */
+    static String format(long now) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("v=").append(VERSION).append(";t=").append(now);
+        for (Read r : reads) {
+            if (r.value == null) continue;
+            String v = r.value.replace(';', ',').replace('=', ':').replace('\n', ' ');
+            sb.append(';').append(r.key).append('=').append(v);
+        }
+        return sb.toString();
+    }
+
+    static void writeState(String s) {
+        try {
+            File tmp = new File(STATE_DIR, "state.txt.tmp");
+            FileOutputStream out = new FileOutputStream(tmp);
+            out.write(s.getBytes("UTF-8"));
+            out.close();
+            tmp.setReadable(true, false);
+            tmp.renameTo(new File(STATE_DIR, "state.txt"));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    static void serve() {
+        try {
+            ServerSocket ss = new ServerSocket(PORT, 8, InetAddress.getByName("127.0.0.1"));
+            while (true) {
+                Socket s = ss.accept();
+                try {
+                    lastClient = System.currentTimeMillis();
+                    OutputStream out = s.getOutputStream();
+                    out.write(latest.getBytes("UTF-8"));
+                    out.flush();
+                } catch (Throwable ignored) {
+                } finally {
+                    try {
+                        s.close();
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            System.err.println("aawidget: server failed: " + t);
+        }
+    }
+
+    // ------------------------------------------------------------ 미디어 진단
+
+    /**
+     * 설정 화면의 "미디어 진단 저장"이 47821에 붙으면, 안드로이드 오토 곡 정보가 어디로 오는지 찾기 위한
+     * 기록을 USB(없으면 STATE_DIR)에 저장하고 저장한 경로를 돌려줍니다. 읽기만 하는 명령만 씁니다.
+     */
+    static void serveDiag() {
+        try {
+            ServerSocket ss = new ServerSocket(DIAG_PORT, 2, InetAddress.getByName("127.0.0.1"));
+            while (true) {
+                Socket s = ss.accept();
+                try {
+                    String r = mediaDiag();
+                    OutputStream out = s.getOutputStream();
+                    out.write(r.getBytes("UTF-8"));
+                    out.flush();
+                } catch (Throwable ignored) {
+                } finally {
+                    try {
+                        s.close();
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            System.err.println("aawidget: diag server failed: " + t);
+        }
+    }
+
+    static final String MEDIA_WORDS = "(?i).*(media|metadata|title|artist|album|playback|playstate|nowplaying|track|song|"
+            + "projection|gal|remotecontrol|rcc|a2dp|avrcp|music).*";
+
+    static String mediaDiag() {
+        StringBuilder sb = new StringBuilder();
+        String stamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new java.util.Date());
+        sb.append("Palisade AA 상태 창 미디어 진단 ").append(VERSION).append(' ').append(stamp).append('\n');
+        sb.append("안드로이드 오토에서 음악을 재생하는 중에 저장해야 쓸모가 있습니다.\n");
+        section(sb, "service list", run("service", "list"), null, 400);
+        section(sb, "dumpsys audio", run("dumpsys", "audio"), null, 600);
+        section(sb, "dumpsys notification", run("dumpsys", "notification"), null, 800);
+        section(sb, "dumpsys media.player (앞부분)", run("dumpsys", "media.player"), null, 200);
+        section(sb, "dumpsys activity services projection", run("dumpsys", "activity", "services", "com.google.android.projection"), null, 300);
+        section(sb, "dumpsys activity broadcasts (미디어 관련 줄)", run("dumpsys", "activity", "broadcasts"), MEDIA_WORDS, 400);
+        section(sb, "logcat (미디어 관련 줄, 최근)", run("logcat", "-d", "-v", "time"), MEDIA_WORDS, 1500);
+        String text = sb.toString();
+        String saved = null;
+        for (String d : new String[]{"/storage/usb0", "/storage/usb1", "/storage/usb2", "/mnt/usb0", "/storage/sdcard0"}) {
+            File dir = new File(d);
+            if (!dir.isDirectory() || !dir.canWrite()) continue;
+            File out = new File(new File(dir, "palisade-aawidget"), "media-" + stamp + ".txt");
+            if (save(out, text)) {
+                saved = out.getPath();
+                break;
+            }
+        }
+        if (saved == null) {
+            File out = new File(STATE_DIR, "media-" + stamp + ".txt");
+            if (save(out, text)) saved = out.getPath() + " (USB가 없어 헤드유닛 안에 저장)";
+        }
+        return saved == null ? "저장 실패" : "저장됨: " + saved;
+    }
+
+    static boolean save(File f, String text) {
+        try {
+            f.getParentFile().mkdirs();
+            FileOutputStream o = new FileOutputStream(f);
+            o.write(text.getBytes("UTF-8"));
+            o.close();
+            f.setReadable(true, false);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** 위치·식별번호가 섞인 줄은 뺍니다. */
+    static final String PRIVATE = "(?i).*(latitude|longitude|gps|location|imei|iccid|imsi|msisdn|serial|vin\\b|phone).*";
+
+    static void section(StringBuilder sb, String name, String out, String keep, int maxLines) {
+        sb.append("\n==== ").append(name).append(" ====\n");
+        if (out == null) {
+            sb.append("(실행 실패)\n");
+            return;
+        }
+        String[] lines = out.split("\n");
+        List<String> picked = new ArrayList<String>();
+        for (String l : lines) {
+            if (keep != null && !l.matches(keep)) continue;
+            if (l.matches(PRIVATE)) continue;
+            picked.add(l);
+        }
+        int from = Math.max(0, picked.size() - maxLines); // logcat 은 최근 것이 끝에 있습니다
+        if (keep == null) from = 0;
+        int n = 0;
+        for (int i = from; i < picked.size() && n < maxLines; i++, n++) sb.append(picked.get(i)).append('\n');
+        if (picked.size() > maxLines) sb.append("(").append(picked.size() - maxLines).append("줄 생략)\n");
+    }
+
+    static String run(String... cmd) {
+        try {
+            final Process p = Runtime.getRuntime().exec(cmd);
+            p.getOutputStream().close();
+            final java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            Thread rd = new Thread(new Runnable() {
+                public void run() {
+                    try {
+                        java.io.InputStream in = p.getInputStream();
+                        byte[] buf = new byte[8192];
+                        int k;
+                        while ((k = in.read(buf)) > 0) {
+                            if (bo.size() < 4 * 1024 * 1024) bo.write(buf, 0, k);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+            rd.start();
+            rd.join(8000);
+            p.destroy();
+            return bo.toString("UTF-8");
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    // ------------------------------------------------------------ 클래스 찾기 (vstatus 수집기와 같음)
+
+    static IBinder getService(String name) throws Exception {
+        Class<?> sm = Class.forName("android.os.ServiceManager");
+        return (IBinder) sm.getMethod("getService", String.class).invoke(null, name);
+    }
+
+    static ClassLoader extraLoader;
+    static List<ClassLoader> apkLoaders;
+
+    static Class<?> findClass(String name) {
+        try {
+            return Class.forName(name);
+        } catch (Throwable ignored) {
+        }
+        try {
+            if (extraLoader == null) {
+                StringBuilder cp = new StringBuilder();
+                File[] jars = new File("/system/framework").listFiles();
+                if (jars != null) {
+                    for (File f : jars) {
+                        if (f.getName().endsWith(".jar")) {
+                            if (cp.length() > 0) cp.append(':');
+                            cp.append(f.getAbsolutePath());
+                        }
+                    }
+                }
+                Class<?> pcl = Class.forName("dalvik.system.PathClassLoader");
+                extraLoader = (ClassLoader) pcl.getConstructor(String.class, ClassLoader.class)
+                        .newInstance(cp.toString(), Main.class.getClassLoader());
+            }
+            return Class.forName(name, true, extraLoader);
+        } catch (Throwable ignored) {
+        }
+        for (ClassLoader l : apkLoaders()) {
+            try {
+                return Class.forName(name, true, l);
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    static List<ClassLoader> apkLoaders() {
+        if (apkLoaders != null) return apkLoaders;
+        apkLoaders = new ArrayList<ClassLoader>();
+        final String[] h = {"climate", "vehicle", "setting", "cluster", "micom", "hkmc", "mobis", "daudio"};
+        List<File> apks = new ArrayList<File>();
+        for (String dir : new String[]{"/system/app", "/system/priv-app"}) {
+            File[] fs = new File(dir).listFiles();
+            if (fs == null) continue;
+            for (File f : fs) if (f.getName().endsWith(".apk")) apks.add(f);
+        }
+        java.util.Collections.sort(apks, new Comparator<File>() {
+            int rank(File f) {
+                String n = f.getName().toLowerCase(Locale.US);
+                for (int i = 0; i < h.length; i++) if (n.contains(h[i])) return i;
+                return h.length;
+            }
+
+            public int compare(File a, File b) {
+                return rank(a) - rank(b);
+            }
+        });
+        try {
+            Class<?> pcl = Class.forName("dalvik.system.PathClassLoader");
+            for (File f : apks) {
+                try {
+                    apkLoaders.add((ClassLoader) pcl.getConstructor(String.class, ClassLoader.class)
+                            .newInstance(f.getAbsolutePath(), Main.class.getClassLoader()));
+                } catch (Throwable ignored) {
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return apkLoaders;
+    }
+}

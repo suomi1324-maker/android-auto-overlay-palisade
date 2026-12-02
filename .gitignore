@@ -1,0 +1,6 @@
+out/
+.tools/
+sign/*key*.pem
+*.pk8
+*.keystore
+*.jks
