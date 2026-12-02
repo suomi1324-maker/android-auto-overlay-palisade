@@ -275,7 +275,7 @@ public class OverlayService extends Service {
     private void buildViews() {
         cellLabels.clear();
         int alpha = Math.max(40, Math.min(100, prefs.getInt(K_ALPHA, 80)));
-        LinearLayout box = new LinearLayout(this);
+        LinearLayout box = new FitBox(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(px(20), px(12), px(20), px(12));
         GradientDrawable bg = new GradientDrawable();
@@ -285,6 +285,9 @@ public class OverlayService extends Service {
         box.setBackgroundDrawable(bg);
 
         compactLine = text(22, Color.WHITE, true);
+        // 화면보다 길면 자르지 않고 두 줄로 접습니다.
+        compactLine.setSingleLine(false);
+        compactLine.setMaxLines(2);
         box.addView(compactLine);
 
         fullBox = new LinearLayout(this);
@@ -483,6 +486,26 @@ public class OverlayService extends Service {
         });
     }
 
+    /** 창이 넓어져 화면 오른쪽/아래로 나가면 안쪽으로 당깁니다. */
+    private void keepOnScreen(final View v) {
+        v.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            public void onLayoutChange(View view, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+                if (winParams == null || !shown || root != view) return;
+                if ((winParams.gravity & Gravity.LEFT) != Gravity.LEFT || (winParams.gravity & Gravity.TOP) != Gravity.TOP) return;
+                DisplayMetrics dm = getResources().getDisplayMetrics();
+                int x = Math.max(0, Math.min(winParams.x, dm.widthPixels - (r - l)));
+                int y = Math.max(0, Math.min(winParams.y, dm.heightPixels - (b - t)));
+                if (x == winParams.x && y == winParams.y) return;
+                winParams.x = x;
+                winParams.y = y;
+                try {
+                    wm.updateViewLayout(root, winParams);
+                } catch (Throwable ignored) {
+                }
+            }
+        });
+    }
+
     private void addWindow() {
         if (shown) return;
         try {
@@ -490,6 +513,7 @@ public class OverlayService extends Service {
             winParams = params();
             wm.addView(root, winParams);
             attachDrag(root);
+            keepOnScreen(root);
             shown = true;
         } catch (Throwable t) {
             shown = false;
