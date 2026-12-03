@@ -605,7 +605,9 @@ public class OverlayService extends Service {
         compactLine.setText(c);
 
         for (TextView l : cellLabels) l.setVisibility(hidden.contains("labels") ? View.GONE : View.VISIBLE);
-        boolean info = !hidden.contains("mediaInfo"), buttons = !hidden.contains("mediaButtons");
+        // 재생·이전·다음 버튼은 뺐습니다: 이 헤드유닛에서 안드로이드 오토 음악은 미디어 키를 받지 않아
+        // (RemoteController·dispatchMediaKeyEvent 모두 실차에서 반응 없음, 2026-12-03) 눌러도 아무 일이 없었습니다.
+        boolean info = !hidden.contains("mediaInfo"), buttons = false;
         mediaRow.setVisibility(info || buttons ? View.VISIBLE : View.GONE);
         mediaText.setVisibility(info ? View.VISIBLE : View.GONE);
         int bv = buttons ? View.VISIBLE : View.GONE;

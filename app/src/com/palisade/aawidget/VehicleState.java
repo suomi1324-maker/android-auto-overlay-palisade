@@ -265,7 +265,7 @@ public final class VehicleState {
             {"battery", "12V 배터리", "on"}, {"gear", "기어 P·R·N·D", "on"}, {"drive", "속도", "on"},
             {"epb", "주차브레이크", "on"}, {"ambient", "외기온", "on"}, {"coolant", "냉각수 온도", "on"}, {"rpm", "엔진 회전수", "on"},
             {"seats", "시트 열선·통풍", "on"}, {"odo", "누적주행거리", "on"}, {"warn", "경고", "on"}, {"urea", "요소수 경고", "on"},
-            {"mediaInfo", "곡 제목·가수", "on"}, {"mediaButtons", "재생 버튼", "on"},
+            {"mediaInfo", "곡 제목·가수", "on"},
             {"fuelBar", "연료 막대", "on"}, {"labels", "값 아래 작은 이름", "on"},
             {"trip", "이번 주행 거리", "off"}, {"runTime", "운행 시간", "off"}, {"driveTime", "주행 시간", "off"},
             {"idleTime", "공회전 시간", "off"}, {"eco", "순간 연비", "off"}, {"accel", "가속 페달", "off"},
