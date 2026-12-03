@@ -721,6 +721,28 @@ public class OverlayService extends Service {
             status.setVisibility(View.VISIBLE);
             status.setText("차량 정보 연결 중… (수집기 확인)");
         }
+        fitWindow();
+    }
+
+    /**
+     * 창 폭을 내용에 맞춰 직접 정합니다. WRAP_CONTENT 창은 처음 붙을 때(값이 비어 있을 때)의 좁은 폭에 머물러
+     * 글자가 한 자씩 세로로 쌓이는 일이 있었습니다 (실차 0.2.3). 화면 폭 안에서 내용을 재고 그 폭을 창에 줍니다.
+     */
+    private void fitWindow() {
+        if (root == null || winParams == null || !shown) return;
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        root.measure(View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.AT_MOST));
+        int w = Math.min(dm.widthPixels, root.getMeasuredWidth());
+        if (w <= 0 || w == winParams.width) return;
+        winParams.width = w;
+        if ((winParams.gravity & Gravity.LEFT) == Gravity.LEFT && (winParams.gravity & Gravity.TOP) == Gravity.TOP) {
+            winParams.x = Math.max(0, Math.min(winParams.x, dm.widthPixels - w));
+        }
+        try {
+            wm.updateViewLayout(root, winParams);
+        } catch (Throwable ignored) {
+        }
     }
 
     /** 설정에서 끈 항목 키 목록 */

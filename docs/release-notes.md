@@ -1,8 +1,9 @@
-## Android Auto Overlay for Palisade 0.2.3
+## Android Auto Overlay for Palisade 0.2.4
 
-- Warning popup: the ⚠ icon is three times larger and shown in yellow with white text on a black panel with a yellow border, so it stands out on the map. Its size follows the screen, not the widget size setting.
+- Fixed the widget sometimes staying a narrow strip with its text stacked one word per line (most visible after resizing). The window width is now set from the measured content instead of relying on the system's wrap-content sizing.
 
 ### Recent changes
+- 0.2.3: Warning popup: the ⚠ icon is three times larger and shown in yellow with white text on a black panel with a yellow border, so it stands out on the map. Its size follows the screen, not the widget size setting.
 - 0.2.2: A new warning shows a large ⚠ and the warning name in the middle of the screen for 5 seconds. It doesn't block touches and can be turned off with "경고 팝업" (warning popup) in the settings. Sunroof open is no longer a warning.
 - 0.2.1: Version scheme changed (after 0.2.9 comes 0.3.0). Text colour and background colour choices, background transparency 0–100% (100% = fully transparent, with text shadows), free window size 40–250% with a resize handle and a size lock.
 - 0.1.27: Settings (fuel maximum, line choices, size, position, transparency) survive updates.
@@ -16,10 +17,10 @@
 - 0.1.19: Real outside temperature and coolant temperature.
 
 ### Install
-1. Unzip `palisade-aawidget-usb-0.2.3.zip` and copy `NEMESIS.data` and `packages/` to the root of a FAT32 USB stick.
+1. Unzip `palisade-aawidget-usb-0.2.4.zip` and copy `NEMESIS.data` and `packages/` to the root of a FAT32 USB stick.
 2. Plug the stick in with the ignition on; NEMESIS installs it, updating any earlier version in place.
 3. If HMG-API is installed, the stock-menu and star (★) button shortcut is installed too. No separate file is needed.
-4. For the NEMESIS package portal, upload `palisade.aawidget-0.2.3.zip`.
+4. For the NEMESIS package portal, upload `palisade.aawidget-0.2.4.zip`.
 
 ### Known limitations
 - Gear number, trunk open, tyre pressure values (kPa), engine oil temperature and urea level are not available from this car's head unit, so they are not shown.
