@@ -426,14 +426,24 @@ public class OverlayService extends Service {
         h.removeCallbacks(hideAlert);
         hideAlert.run();
         try {
+            // 크기는 창 크기 설정과 관계없이 화면 기준입니다 (1920 폭 기준 px).
+            DisplayMetrics dm = getResources().getDisplayMetrics();
+            float k = Math.max(dm.widthPixels, dm.heightPixels) / 1920f;
             LinearLayout v = new LinearLayout(this);
             v.setOrientation(LinearLayout.VERTICAL);
             v.setGravity(Gravity.CENTER_HORIZONTAL);
+            // 검은 배경 위에 노란 ⚠ 와 흰 글씨: 지도 위에서도 잘 보이게 합니다.
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(0xE6000000);
+            bg.setCornerRadius(Math.round(36 * k));
+            bg.setStroke(Math.max(2, Math.round(4 * k)), 0xFFF59E0B);
+            v.setBackgroundDrawable(bg);
+            v.setPadding(Math.round(70 * k), Math.round(20 * k), Math.round(70 * k), Math.round(36 * k));
             TextView icon = new TextView(this);
             icon.setText("⚠");
-            icon.setTextColor(0xFFF59E0B);
-            icon.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(150));
-            icon.setShadowLayer(px(8), 0, px(2), 0xE6000000);
+            icon.setTextColor(0xFFFACC15);
+            icon.setIncludeFontPadding(false);
+            icon.setTextSize(TypedValue.COMPLEX_UNIT_PX, Math.round(Math.max(250, 450 - 90 * (warnings.size() - 1)) * k)); // 경고가 여럿이면 화면에 들어가게 줄임
             icon.setGravity(Gravity.CENTER);
             v.addView(icon);
             for (String x : warnings) {
@@ -441,8 +451,7 @@ public class OverlayService extends Service {
                 t.setText(x);
                 t.setTextColor(Color.WHITE);
                 t.setTypeface(Typeface.DEFAULT_BOLD);
-                t.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(56));
-                t.setShadowLayer(px(8), 0, px(2), 0xF0000000);
+                t.setTextSize(TypedValue.COMPLEX_UNIT_PX, Math.round(72 * k));
                 t.setGravity(Gravity.CENTER);
                 v.addView(t);
             }
