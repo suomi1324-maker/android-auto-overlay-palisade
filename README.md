@@ -1,44 +1,46 @@
-# android auto overlay-palisade
+# Android Auto Overlay for Palisade
 
-안드로이드오토 사용간 차량상태를 위젯으로 띄워줍니다.
+Shows your car's status as a small widget on top of Android Auto.
 
-![상태 창 예시](docs/preview.png)
+![Status widget example](docs/preview.png)
 
-![항목마다 나올 줄 고르기](docs/lines.png)
+![Choosing the line for each item](docs/lines.png)
 
-![글자색·배경색·투명도·창 크기](docs/style.png)
+![Text colour, background colour, transparency and window size](docs/style.png)
 
-![경고 팝업](docs/alert.png)
+![Warning popup](docs/alert.png)
 
-_예시 이미지: 배경은 안드로이드 오토 화면을 단순하게 그린 것이고, 오른쪽 위 창이 이 앱의 상태 창입니다._
+_Example images: the background is a simplified drawing of the Android Auto screen, and the box in the top-right corner is this app's status widget. On-screen labels are in Korean because the app's interface is Korean._
 
-Gen5W 헤드유닛(Android 4.4, NEMESIS 설치된 팰리세이드 LX2)에서 **안드로이드 오토 화면 위에 작은 차량 상태 창**을 띄우는 NEMESIS 패키지입니다.
+A NEMESIS package for the Gen5W head unit (Android 4.4, Hyundai Palisade LX2 with NEMESIS installed) that draws a **small vehicle status window over the Android Auto screen**.
 
-- 주행가능거리, 연료(주행가능거리 기준 추정), 에어컨 설정 온도, 외기온, 냉각수 온도, 엔진 회전수, 12V 배터리, 기어 P·R·N·D, 속도, 주차브레이크, 시트 열선·통풍, 누적주행거리, 경고(벨트·연료·워셔액·창문·요소수·타이어 공기압·엔진오일, 새 경고는 화면 가운데 5초 팝업)
-- 항목마다 나올 줄 고르기(큰 줄·2줄·3줄·끔, 한 줄에 3개까지), 창 크기·투명도·위치(끌어서 이동) 설정, 길게 누르면 설정 화면
+- Range, fuel (estimated from range), A/C set temperature, outside temperature, coolant temperature, engine RPM, 12V battery, gear P/R/N/D, speed, parking brake, seat heating/ventilation, odometer.
+- Warnings: seat belt, low fuel, washer fluid, open windows, urea (DEF), tyre pressure, engine oil. A new warning also pops up in the middle of the screen for 5 seconds.
+- Pick the line for every item (big line, line 2, line 3 or off; at most 3 items per line).
+- Text and background colour, background transparency (0–100%), free window size (40–250%) with a size lock, and a position you can drag. Long-press the widget to open the settings.
 
-순정 차량 서비스에서 **값을 읽기만** 하고 아무 설정도 바꾸지 않습니다. 차량 값은 같은 기기 안(127.0.0.1)에서만 주고받고 외부로 보내지 않습니다.
+The app only **reads** values from the stock vehicle services and never changes any vehicle setting. Vehicle values are exchanged only inside the head unit (127.0.0.1) and are never sent anywhere else.
 
-## 구성
+## Layout
 
-| 폴더 | 내용 |
+| Folder | Contents |
 | --- | --- |
-| `collector/` | root 로 도는 수집기 (app_process). 순정 바인더 서비스의 인자 없는 조회 메서드만 부릅니다 |
-| `app/` | 상태 창 앱 (API 19, 오버레이 + 설정 화면 + 미디어 리스너) |
-| `package/` | NEMESIS 1.1 패키지 정의와 설치·제거 스크립트 |
-| `hmgapi-shortcut/` | 순정 메뉴·별(★) 버튼 바로가기 HMG-API 모드. 상태 창 패키지에 같이 들어가고, HMG-API가 있으면 설치 때 함께 설치됩니다 |
-| `test/` | PC 에서 도는 시험 (가짜 차량 서비스) |
+| `collector/` | Collector running as root (app_process). Calls only argument-free getters and status callbacks of the stock binder services |
+| `app/` | Widget app (API 19): overlay window and settings screen |
+| `package/` | NEMESIS 1.1 package definition and install/uninstall scripts |
+| `hmgapi-shortcut/` | HMG-API mod adding a stock-menu and star (★) button shortcut. Ships inside the widget package and is installed with it when HMG-API is present |
+| `test/` | Tests that run on a PC against fake vehicle services |
 
-## 빌드
+## Build
 
-GitHub Actions 가 푸시마다 빌드합니다. 결과물 `palisade-aawidget-usb.zip` 을 풀어 FAT32 USB 루트에 복사하면 NEMESIS 가 설치합니다.
+GitHub Actions builds every push. Unzip `palisade-aawidget-usb.zip`, copy its contents to the root of a FAT32 USB stick, and NEMESIS installs it. `palisade.aawidget-<version>.zip` is the bare package for uploading to the NEMESIS package portal.
 
-APK 서명 키는 저장소에 없습니다. Actions 비밀값 `APK_SIGN_KEY_PEM` 에서 읽습니다. 직접 빌드할 때는 자기 키를 만들어 `SIGN_KEY=키.pem sh build.sh` 로 넘기고 `sign/release-cert.pem` 도 그 키의 인증서로 바꾸세요. (키가 다르면 기존 설치본을 지우고 새로 설치해야 합니다.)
+The APK signing key is not in the repository; Actions reads it from the `APK_SIGN_KEY_PEM` secret. To build yourself, make your own key, pass it with `SIGN_KEY=key.pem sh build.sh`, and replace `sign/release-cert.pem` with that key's certificate. (With a different key, uninstall the existing install before installing yours.)
 
-## 주의
+## Disclaimer
 
-비공식 개조입니다. 차량과 헤드유닛 소프트웨어 버전에 따라 동작이 다를 수 있으며, 사용에 따른 책임은 사용자에게 있습니다. 운전 중에는 조작하지 마세요.
+This is an unofficial modification. Behaviour may differ between cars and head unit software versions, and you use it at your own risk. Do not operate it while driving.
 
-## 버전 번호
+## Version numbers
 
-`0.x.y` 의 끝자리 y 는 1~9 를 쓰고, 0.2.9 다음은 0.3.0 처럼 올립니다.
+The last digit of `0.x.y` runs from 1 to 9; after 0.2.9 comes 0.3.0.

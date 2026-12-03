@@ -1,36 +1,25 @@
-## 안드로이드 오토 상태 창 0.2.3
+## Android Auto Overlay for Palisade 0.2.3
 
-- 경고 팝업: ⚠ 아이콘을 3배로 키우고, 검은 배경(노란 테두리) 위에 노란 ⚠ 와 흰 글씨로 띄워 잘 보이게 했습니다. 크기는 창 크기 설정과 관계없이 화면 기준입니다.
-- 0.2.2: 새 경고가 생기면 화면 한가운데에 큰 ⚠ 와 경고 이름을 5초 동안 띄웁니다. 배경은 투명하고 터치를 막지 않습니다. 설정의 '경고 팝업'으로 끌 수 있습니다.
-- 선루프 열림은 경고에서 뺐습니다.
-- 0.2.1: 버전 번호를 0.2.1로 바꿨습니다. 앞으로는 0.2.9 다음이 0.3.0 처럼 끝자리가 10이 되면 올라갑니다.
-- 글자색(흰색·노랑·하늘·초록·주황·검정)과 배경색(남색·검정·회색·흰색·파랑·초록)을 고를 수 있습니다.
-- 배경 투명도를 0~100%로 고릅니다. 100%는 완전 투명이고, 이때는 테두리도 없애고 글자에 그림자를 넣어 지도 위에서도 읽히게 합니다.
-- 창 크기를 40~250% 사이에서 자유롭게 바꿉니다. 설정의 ±5%·±10% 버튼이나 창 오른쪽 아래 ◢ 손잡이를 끌어서 바꾸고(놓으면 적용), '크기 잠그기'를 누르면 손잡이가 사라져 잘못 눌러 바뀌지 않습니다.
-- 0.1.27: 업데이트해도 설정(연료 최대치, 항목별 줄, 크기·위치·투명도)이 남습니다. 업데이트 직전에 설정을 앱 밖에 보관했다가 새 버전 설치 후 되돌립니다. 이 기능은 0.1.27이 설치된 뒤의 업데이트부터 동작합니다.
-- 0.1.26: '순간 연비'를 '연비'로 이름을 바꿨습니다.
-- 0.1.25: 설정에서 항목마다 [큰 줄] [2줄] [3줄] [끔] 버튼 중 하나를 눌러 바로 고릅니다 (누를 때마다 바뀌던 방식 대신).
-- 연료: 주행가능거리가 저장된 최대치보다 커지면 자동으로 새 최대치(100%)가 됩니다. 따로 '가득 저장'을 누르지 않아도 연료 칸과 막대가 나옵니다.
-- 0.1.24: 항목마다 나올 줄을 고를 수 있습니다. 설정에서 항목을 누를 때마다 큰 줄 → 2줄 → 3줄 → 끔 으로 바뀝니다. 큰 줄은 큰 숫자 칸, 2줄·3줄은 작은 글씨이고, 어느 줄이든 한 줄에 3개까지 나옵니다.
-- 곡 정보 줄을 뺐습니다.
-- 0.1.23: 재생·이전곡·다음곡 버튼을 뺐습니다. 이 헤드유닛에서는 안드로이드 오토 음악이 버튼 신호를 받지 않아 눌러도 동작하지 않았습니다. 곡 정보 줄은 그대로 켜고 끌 수 있습니다.
-- 0.1.22: 바로가기를 상태 창 패키지 하나로 합쳤습니다. USB 파일 하나로 상태 창과 순정 메뉴·별(★) 버튼 바로가기가 같이 설치·업데이트됩니다 (바로가기는 HMG-API가 있을 때만). 예전에 따로 설치한 바로가기 패키지는 NEMESIS 목록에 그대로 둬도 됩니다.
-- 0.1.21: 한 줄에는 정보를 최대 3개까지만 넣고, 넘치면 다음 줄로 넘깁니다 (큰 숫자 칸, 작게 보기 한 줄, 둘째·셋째 줄, 경고 줄 모두).
-- 0.1.20: 엔진 회전수를 표시하고, 타이어 공기압 경고(바퀴별), 타이어 점검, 엔진오일 경고를 경고 줄에 띄웁니다. 공기압 숫자(kPa)와 요소수 잔량은 헤드유닛으로 들어오지 않아 표시할 수 없습니다.
-- 0.1.19: 실제 외기온과 냉각수 온도를 표시합니다. 둘 다 순정 서비스가 알림으로만 보내는 값이라 수집기가 계속 받아 둡니다. 설정에서 각각 끌 수 있습니다.
-- 0.1.18: "이벤트 기록 3분 (USB)"이 이 헤드유닛(안드로이드 4.4)에서 알림 등록에 모두 실패하던 문제를 고쳤습니다. 0.1.16·0.1.17로 기록한 파일에는 값이 거의 없으니 다시 기록해 주세요.
-- 0.1.17: 작게 보기(한 줄)에서 글자가 오른쪽에서 잘리던 문제를 고쳤습니다. 창이 내용 폭만큼 넓어지고, 화면보다 길면 두 줄로 접힙니다. 넓어진 창이 화면 밖으로 나가면 안쪽으로 당깁니다.
-- 0.1.16: 설정 화면에 "이벤트 기록 3분 (USB)"을 넣었습니다. 순정 서비스가 알림으로만 보내는 값(계기판의 TPMS·요소수 등)을 찾기 위한 기록입니다.
-- 0.1.15: 연료 막대가 보일 때 창이 화면 전체 폭으로 커지던 문제, 닫힌 선루프를 열림으로 표시하던 문제를 고쳤습니다.
+- Warning popup: the ⚠ icon is three times larger and shown in yellow with white text on a black panel with a yellow border, so it stands out on the map. Its size follows the screen, not the widget size setting.
 
-### 설치
-1. `palisade-aawidget-usb-0.2.3.zip` 을 풀어 `NEMESIS.data` 와 `packages/` 를 FAT32 USB 루트에 복사합니다.
-2. 시동을 켠 채 USB 를 꽂으면 NEMESIS 가 설치합니다. 이전 버전 위에 그대로 업데이트됩니다.
-3. 순정 메뉴·별(★) 버튼 바로가기는 HMG-API 가 설치되어 있으면 같이 설치됩니다. 따로 설치할 파일은 없습니다.
+### Recent changes
+- 0.2.2: A new warning shows a large ⚠ and the warning name in the middle of the screen for 5 seconds. It doesn't block touches and can be turned off with "경고 팝업" (warning popup) in the settings. Sunroof open is no longer a warning.
+- 0.2.1: Version scheme changed (after 0.2.9 comes 0.3.0). Text colour and background colour choices, background transparency 0–100% (100% = fully transparent, with text shadows), free window size 40–250% with a resize handle and a size lock.
+- 0.1.27: Settings (fuel maximum, line choices, size, position, transparency) survive updates.
+- 0.1.26: "Instant fuel economy" renamed to "fuel economy".
+- 0.1.25: Each item's line is picked with [big] [2] [3] [off] buttons. The fuel maximum now follows the largest range seen.
+- 0.1.24: Choose the line for each item. The music line was removed.
+- 0.1.23: Play/previous/next buttons removed (Android Auto music on this head unit ignores media keys).
+- 0.1.22: The shortcut ships inside the widget package; one USB file installs both.
+- 0.1.21: At most three items per line.
+- 0.1.20: Engine RPM, tyre pressure and engine oil warnings.
+- 0.1.19: Real outside temperature and coolant temperature.
 
-### 표시 항목
-주행가능거리, 연료(지금까지 본 가장 큰 주행가능거리를 100%로 본 추정), 에어컨 설정 온도, 외기온, 냉각수 온도, 엔진 회전수, 12V 배터리, 기어 P·R·N·D, 속도, 주차브레이크, 시트 열선·통풍, 누적주행거리, 경고(벨트·연료·워셔액·창문·요소수·타이어 공기압·엔진오일, 새 경고는 화면 가운데 5초 팝업). 항목마다 큰 줄·2줄·3줄·끔 중에서 고를 수 있습니다.
+### Install
+1. Unzip `palisade-aawidget-usb-0.2.3.zip` and copy `NEMESIS.data` and `packages/` to the root of a FAT32 USB stick.
+2. Plug the stick in with the ignition on; NEMESIS installs it, updating any earlier version in place.
+3. If HMG-API is installed, the stock-menu and star (★) button shortcut is installed too. No separate file is needed.
+4. For the NEMESIS package portal, upload `palisade.aawidget-0.2.3.zip`.
 
-### 알려진 제한
-- 기어 단수, 트렁크 열림, TPMS 공기압, 엔진오일 온도, 요소수 잔량은 이 차에서 읽히는 값이 없어 표시하지 않습니다.
-- 곡 제목·가수는 안드로이드 오토가 헤드유닛에 넘겨주는 경우에만 나옵니다.
+### Known limitations
+- Gear number, trunk open, tyre pressure values (kPa), engine oil temperature and urea level are not available from this car's head unit, so they are not shown.
