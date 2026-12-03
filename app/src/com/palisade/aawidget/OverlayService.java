@@ -383,7 +383,9 @@ public class OverlayService extends Service {
                 WindowManager.LayoutParams.TYPE_SYSTEM_ALERT,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        // 시스템이 창을 화면 안쪽만큼 잘라 좁히지 않게 합니다. 화면 안에 두는 일은 fitWindow가 합니다.
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT);
         int corner = prefs.getInt(K_CORNER, 1);
         int g;
@@ -725,20 +727,33 @@ public class OverlayService extends Service {
     }
 
     /**
-     * 창 폭을 내용에 맞춰 직접 정합니다. WRAP_CONTENT 창은 처음 붙을 때(값이 비어 있을 때)의 좁은 폭에 머물러
-     * 글자가 한 자씩 세로로 쌓이는 일이 있었습니다 (실차 0.2.3). 화면 폭 안에서 내용을 재고 그 폭을 창에 줍니다.
+     * 창 크기를 내용에 맞춰 직접 정합니다. WRAP_CONTENT 창은 처음 붙을 때의 좁은 폭에 머물거나, 오른쪽 끝에 둔 창이
+     * 커지면 시스템이 화면 안쪽만큼 잘라서 글자가 한 자씩 세로로 쌓였습니다 (실차 0.2.3, 0.2.4).
+     * 폭 제한 없이 내용의 원래 크기를 재고, 화면 안으로 줄인 뒤 창의 폭과 높이, 위치를 함께 정합니다.
      */
     private void fitWindow() {
         if (root == null || winParams == null || !shown) return;
         DisplayMetrics dm = getResources().getDisplayMetrics();
-        root.measure(View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.AT_MOST),
-                View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.AT_MOST));
-        int w = Math.min(dm.widthPixels, root.getMeasuredWidth());
-        if (w <= 0 || w == winParams.width) return;
-        winParams.width = w;
-        if ((winParams.gravity & Gravity.LEFT) == Gravity.LEFT && (winParams.gravity & Gravity.TOP) == Gravity.TOP) {
-            winParams.x = Math.max(0, Math.min(winParams.x, dm.widthPixels - w));
+        int free = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+        root.measure(free, free);
+        int w = root.getMeasuredWidth() + 2;
+        if (w > dm.widthPixels) {
+            // 화면보다 넓으면 화면 폭에서 다시 재어 줄을 접습니다.
+            w = dm.widthPixels;
+            root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), free);
         }
+        int hgt = Math.min(dm.heightPixels, root.getMeasuredHeight());
+        if (w <= 2 || hgt <= 0) return;
+        int x = winParams.x, y = winParams.y;
+        if ((winParams.gravity & Gravity.LEFT) == Gravity.LEFT && (winParams.gravity & Gravity.TOP) == Gravity.TOP) {
+            x = Math.max(0, Math.min(x, dm.widthPixels - w));
+            y = Math.max(0, Math.min(y, dm.heightPixels - hgt));
+        }
+        if (w == winParams.width && hgt == winParams.height && x == winParams.x && y == winParams.y) return;
+        winParams.width = w;
+        winParams.height = hgt;
+        winParams.x = x;
+        winParams.y = y;
         try {
             wm.updateViewLayout(root, winParams);
         } catch (Throwable ignored) {

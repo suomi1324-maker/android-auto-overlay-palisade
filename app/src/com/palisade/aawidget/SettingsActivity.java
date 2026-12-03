@@ -40,8 +40,13 @@ public class SettingsActivity extends Activity {
         col.setPadding(48, 32, 48, 32);
         col.setBackgroundColor(0xFF060B12);
 
-        col.addView(title("안드로이드 오토 상태 창"));
-        col.addView(small("안드로이드 오토 화면 구석에 주행가능거리, 연료, 에어컨 설정 온도, 12V 배터리를 띄웁니다. "
+        String ver = "";
+        try {
+            ver = " " + getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Throwable ignored) {
+        }
+        col.addView(title("안드로이드 오토 상태 창" + ver));
+        col.addView(small("안드로이드 오토 화면 구석에 주행가능거리, 연료, 바깥 온도, 12V 배터리를 띄웁니다. "
                 + "창을 누르면 작게/크게, 끌면 위치 이동, 길게 누르면 이 설정 화면이 열립니다."));
 
         col.addView(label("언제 띄울까요"));
