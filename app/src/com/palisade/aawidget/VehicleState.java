@@ -268,7 +268,7 @@ public final class VehicleState {
             {"ambient", "외기온", "외기", "2"}, {"coolant", "냉각수 온도", "냉각수", "2"}, {"rpm", "엔진 회전수", "회전수", "2"},
             {"epb", "주차브레이크", "주차브레이크", "2"}, {"seats", "시트 열선·통풍", "시트", "2"}, {"odo", "누적주행거리", "누적", "2"},
             {"trip", "이번 주행 거리", "이번 주행", "0"}, {"runTime", "운행 시간", "운행", "0"}, {"driveTime", "주행 시간", "주행", "0"},
-            {"idleTime", "공회전 시간", "공회전", "0"}, {"eco", "순간 연비", "순간 연비", "0"}, {"accel", "가속 페달", "가속 페달", "0"},
+            {"idleTime", "공회전 시간", "공회전", "0"}, {"eco", "연비", "연비", "0"}, {"accel", "가속 페달", "가속 페달", "0"},
             {"steer", "조향각", "조향", "0"}, {"longAcc", "앞뒤 가속도", "가속도", "0"}, {"belts", "안전벨트", "벨트", "0"},
     };
 
@@ -348,7 +348,7 @@ public final class VehicleState {
         if ("idleTime".equals(key)) return hm(i("idleTime")) == null ? null : "공회전 " + hm(i("idleTime"));
         if ("eco".equals(key)) {
             Double e = d("curEco");
-            return e != null && e > 0 && e < 100 ? "순간 연비 " + trim(e) + " km/L" : null;
+            return e != null && e > 0 && e < 100 ? "연비 " + trim(e) + " km/L" : null;
         }
         if ("accel".equals(key)) {
             Double a = d("accel");
