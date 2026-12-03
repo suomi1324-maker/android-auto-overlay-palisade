@@ -46,8 +46,7 @@ public class OverlayService extends Service {
     public static final String K_ALPHA = "alpha";     // 배경 불투명도 0~100 (0 = 완전 투명)
     public static final String K_TEXT_COLOR = "textColor"; // TEXT_COLORS 번호
     public static final String K_BG_COLOR = "bgColor";     // BG_COLORS 번호
-    public static final String K_SIZE_LOCK = "sizeLock";   // true 면 창 오른쪽 아래 손잡이로 크기를 못 바꿈
-    public static final int SIZE_MIN = 40, SIZE_MAX = 250;
+    public static final int SIZE_MIN = 50, SIZE_MAX = 150;
     public static final String[] TEXT_COLOR_NAMES = {"흰색", "노랑", "하늘", "초록", "주황", "검정"};
     public static final int[] TEXT_COLORS = {0xFFFFFFFF, 0xFFFDE047, 0xFF7DD3FC, 0xFF86EFAC, 0xFFFDBA74, 0xFF111111};
     public static final String[] BG_COLOR_NAMES = {"남색", "검정", "회색", "흰색", "파랑", "초록"};
@@ -345,18 +344,6 @@ public class OverlayService extends Service {
         status.setGravity(Gravity.CENTER_HORIZONTAL);
         box.addView(status);
 
-        // 오른쪽 아래 손잡이: 끌어서 창 크기를 바꿉니다. 설정에서 크기를 잠그면 숨깁니다.
-        if (!prefs.getBoolean(K_SIZE_LOCK, false)) {
-            final TextView grip = text(20, labelColor, true);
-            grip.setText("◢");
-            LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            glp.gravity = Gravity.RIGHT;
-            grip.setPadding(px(16), 0, 0, 0);
-            box.addView(grip, glp);
-            attachResize(grip);
-        }
-
         // 누르면 작게/크게, 길게 누르면 설정 화면
         box.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
@@ -383,9 +370,7 @@ public class OverlayService extends Service {
                 WindowManager.LayoutParams.TYPE_SYSTEM_ALERT,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                        // 시스템이 창을 화면 안쪽만큼 잘라 좁히지 않게 합니다. 화면 안에 두는 일은 fitWindow가 합니다.
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT);
         int corner = prefs.getInt(K_CORNER, 1);
         int g;
@@ -476,48 +461,6 @@ public class OverlayService extends Service {
     }
     private int mainColor = 0xFFFFFFFF, subColor = 0xCCFFFFFF, labelColor = 0x99FFFFFF;
     private boolean textShadow;
-
-    /** 손잡이를 끌면 크기(%)를 보여 주고, 놓으면 그 크기로 창을 다시 만듭니다. */
-    private void attachResize(final TextView grip) {
-        grip.setOnTouchListener(new View.OnTouchListener() {
-            float downX;
-            int startSize, startW, newSize;
-
-            public boolean onTouch(View view, android.view.MotionEvent e) {
-                switch (e.getActionMasked()) {
-                    case android.view.MotionEvent.ACTION_DOWN:
-                        downX = e.getRawX();
-                        startSize = Math.max(SIZE_MIN, Math.min(SIZE_MAX, prefs.getInt(K_SIZE, 100)));
-                        newSize = startSize;
-                        startW = root == null ? 1 : Math.max(1, root.getWidth());
-                        return true;
-                    case android.view.MotionEvent.ACTION_MOVE:
-                        newSize = Math.max(SIZE_MIN, Math.min(SIZE_MAX,
-                                Math.round(startSize * (startW + (e.getRawX() - downX)) / startW)));
-                        grip.setText(newSize + "% ◢");
-                        return true;
-                    case android.view.MotionEvent.ACTION_UP:
-                        if (newSize != startSize) {
-                            prefs.edit().putInt(K_SIZE, newSize).commit();
-                            h.post(new Runnable() {
-                                public void run() {
-                                    removeWindow();
-                                    addWindow();
-                                    render();
-                                }
-                            });
-                        } else {
-                            grip.setText("◢");
-                        }
-                        return true;
-                    case android.view.MotionEvent.ACTION_CANCEL:
-                        grip.setText("◢");
-                        return true;
-                }
-                return false;
-            }
-        });
-    }
 
     /**
      * 끌어서 옮기기. 손가락이 조금(12px) 이상 움직이면 끌기로 보고 누르기·길게 누르기를 취소합니다.
@@ -722,41 +665,6 @@ public class OverlayService extends Service {
         } else {
             status.setVisibility(View.VISIBLE);
             status.setText("차량 정보 연결 중… (수집기 확인)");
-        }
-        fitWindow();
-    }
-
-    /**
-     * 창 크기를 내용에 맞춰 직접 정합니다. WRAP_CONTENT 창은 처음 붙을 때의 좁은 폭에 머물거나, 오른쪽 끝에 둔 창이
-     * 커지면 시스템이 화면 안쪽만큼 잘라서 글자가 한 자씩 세로로 쌓였습니다 (실차 0.2.3, 0.2.4).
-     * 폭 제한 없이 내용의 원래 크기를 재고, 화면 안으로 줄인 뒤 창의 폭과 높이, 위치를 함께 정합니다.
-     */
-    private void fitWindow() {
-        if (root == null || winParams == null || !shown) return;
-        DisplayMetrics dm = getResources().getDisplayMetrics();
-        int free = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
-        root.measure(free, free);
-        int w = root.getMeasuredWidth() + 2;
-        if (w > dm.widthPixels) {
-            // 화면보다 넓으면 화면 폭에서 다시 재어 줄을 접습니다.
-            w = dm.widthPixels;
-            root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), free);
-        }
-        int hgt = Math.min(dm.heightPixels, root.getMeasuredHeight());
-        if (w <= 2 || hgt <= 0) return;
-        int x = winParams.x, y = winParams.y;
-        if ((winParams.gravity & Gravity.LEFT) == Gravity.LEFT && (winParams.gravity & Gravity.TOP) == Gravity.TOP) {
-            x = Math.max(0, Math.min(x, dm.widthPixels - w));
-            y = Math.max(0, Math.min(y, dm.heightPixels - hgt));
-        }
-        if (w == winParams.width && hgt == winParams.height && x == winParams.x && y == winParams.y) return;
-        winParams.width = w;
-        winParams.height = hgt;
-        winParams.x = x;
-        winParams.y = y;
-        try {
-            wm.updateViewLayout(root, winParams);
-        } catch (Throwable ignored) {
         }
     }
 
