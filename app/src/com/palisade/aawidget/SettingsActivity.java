@@ -47,7 +47,7 @@ public class SettingsActivity extends Activity {
         col.addView(label("언제 띄울까요"));
         modeRow = row();
         col.addView(modeRow);
-        col.addView(label("표시할 항목 (눌러서 켜기/끄기)"));
+        col.addView(label("항목마다 나올 줄 (누를 때마다 큰 줄 → 2줄 → 3줄 → 끔) · 아래 몇 개는 켜기/끄기"));
         itemBox = new LinearLayout(this);
         itemBox.setOrientation(LinearLayout.VERTICAL);
         col.addView(itemBox);
@@ -234,37 +234,49 @@ public class SettingsActivity extends Activity {
                 .append(" · 에어컨 상태값 ").append(s.v.get("acOn") == null ? "--" : s.v.get("acOn")).append('\n');
         sb.append(s.detailLine()).append('\n');
         sb.append("경고: ").append(s.warnings().isEmpty() ? "없음" : OverlayService.join(s.warnings())).append('\n');
-        sb.append("미디어: ").append(MediaListener.connected ? "곡 정보 연결됨" : "곡 정보 연결 안 됨 (버튼은 시스템 미디어 키로 보냄)");
-        String np = MediaListener.nowPlaying();
-        if (np != null) sb.append(" · ").append(np);
-        sb.append('\n');
         sb.append("원본: ").append(line);
         return sb.toString();
     }
 
     private void rebuildChoices() {
         itemBox.removeAllViews();
-        LinearLayout r = null;
-        for (int i = 0; i < VehicleState.ITEMS.length; i++) {
-            // 한 줄에 3개씩 같은 폭으로 놓습니다 (5개씩이면 긴 이름이 화면 밖으로 밀려 눌리지 않았습니다).
-            if (i % 3 == 0) {
-                r = row();
-                itemBox.addView(r, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT));
-            }
-            final String key = OverlayService.K_SHOW_PREFIX + VehicleState.ITEMS[i][0];
-            final boolean on = prefs.getBoolean(key, VehicleState.defaultOn(VehicleState.ITEMS[i][0]));
-            Button bt = choice(VehicleState.ITEMS[i][1] + (on ? " 켜짐" : " 꺼짐"), on);
+        // 값마다 나올 줄: 누를 때마다 큰 줄 → 2줄 → 3줄 → 끔. 같은 줄 안에서는 이 목록 순서대로 나옵니다.
+        // 한 줄에 3개씩 같은 폭으로 놓습니다 (5개씩이면 긴 이름이 화면 밖으로 밀려 눌리지 않았습니다).
+        java.util.List<Button> buttons = new java.util.ArrayList<Button>();
+        for (final String[] it : VehicleState.VALUES) {
+            final int ln = OverlayService.lineOf(prefs, it[0]);
+            Button bt = choice(it[1] + ": " + LINE_NAMES[ln], ln != 0);
+            bt.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    prefs.edit().putInt(OverlayService.K_LINE_PREFIX + it[0], (ln + 1) % 4).commit();
+                    changed();
+                }
+            });
+            buttons.add(bt);
+        }
+        for (final String[] it : VehicleState.ITEMS) {
+            final String key = OverlayService.K_SHOW_PREFIX + it[0];
+            final boolean on = prefs.getBoolean(key, VehicleState.defaultOn(it[0]));
+            Button bt = choice(it[1] + (on ? " 켜짐" : " 꺼짐"), on);
             bt.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
                     prefs.edit().putBoolean(key, !on).commit();
                     changed();
                 }
             });
-            r.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            buttons.add(bt);
+        }
+        LinearLayout r = null;
+        for (int i = 0; i < buttons.size(); i++) {
+            if (i % 3 == 0) {
+                r = row();
+                itemBox.addView(r, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT));
+            }
+            r.addView(buttons.get(i), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         }
         // 마지막 줄 빈칸 채우기 (버튼 폭이 다른 줄과 같게)
-        for (int k = VehicleState.ITEMS.length % 3; k > 0 && k < 3; k++) {
+        for (int k = buttons.size() % 3; k > 0 && k < 3; k++) {
             r.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
         }
         modeRow.removeAllViews();
@@ -364,6 +376,8 @@ public class SettingsActivity extends Activity {
         bt.setTextSize(TypedValue.COMPLEX_UNIT_PX, 26);
         return bt;
     }
+
+    static final String[] LINE_NAMES = {"끔", "큰 줄", "2줄", "3줄"};
 
     private Button choice(String s, boolean on) {
         Button bt = button(on ? "● " + s : s);

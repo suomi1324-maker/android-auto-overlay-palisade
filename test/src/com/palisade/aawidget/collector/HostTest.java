@@ -41,6 +41,9 @@ public class HostTest {
         eq("[타이어 공기압 앞왼, 엔진오일 경고]", String.valueOf(VehicleState.parse("t=1;tpFl=1;tpFr=0;tpRl=0;tpRr=0;tread=0;engOil=1").warnings()), "타이어·엔진오일 경고");
         eq("[]", String.valueOf(VehicleState.parse("t=1;tpFl=0;tpFr=0;tpRl=0;tpRr=0;tread=0;engOil=0").warnings()), "정상 차 경고 없음");
         eq("D · 790 rpm", VehicleState.parse("t=1;pgsP=false;pgsR=false;pgsN=false;rpm=790").detailLine(), "회전수");
+        eq("14°", VehicleState.parse("t=1;ambient=14.0").big("ambient", 0), "큰 칸 외기온");
+        eq("D", VehicleState.parse("t=1;pgsP=false;pgsR=false;pgsN=false").big("gear", 0), "큰 칸 기어");
+        eq("주행가능 212 km · 12V 67%", VehicleState.parse("t=1;range=212;bat12v=67").lineText(java.util.Arrays.asList("range", "fuel", "battery"), 0), "줄 고르기");
         eq("[]", VehicleState.parse("t=1;sunroof=3").warnings(), "선루프 3 = 닫힘 (실차)");
         eq("[선루프 열림]", VehicleState.parse("t=1;sunroof=1").warnings(), "선루프 1 = 열림");
         eq("[]", VehicleState.parse("t=1;urea=0").warnings(), "요소수 0 = 정상");
