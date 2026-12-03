@@ -31,6 +31,22 @@ if [ -x "$H" ] && [ -f mod/id ] && [ -f mod/package.zip ]; then
 else
   echo "HMG-API가 없어 바로가기는 건너뜁니다"
 fi
+# 업데이트 전에 보관한 설정이 있으면 되돌려 놓습니다 (연료 최대치, 줄 선택, 크기·위치).
+KEEP=/data/local/tmp/palisade-aawidget-keep/aawidget.xml
+DATA=/data/data/com.palisade.aawidget
+if [ -f "$KEEP" ] && [ -d "$DATA" ]; then
+  am force-stop com.palisade.aawidget >/dev/null 2>&1
+  set -- $(ls -ld "$DATA")   # toolbox ls: 권한 소유자 그룹 날짜 시간 이름
+  owner=$2; group=$3
+  mkdir -p "$DATA/shared_prefs"
+  cat "$KEEP" > "$DATA/shared_prefs/aawidget.xml"
+  chown "$owner:$group" "$DATA/shared_prefs" "$DATA/shared_prefs/aawidget.xml" 2>/dev/null \
+    || chown "$owner.$group" "$DATA/shared_prefs" "$DATA/shared_prefs/aawidget.xml"
+  chmod 771 "$DATA/shared_prefs"
+  chmod 660 "$DATA/shared_prefs/aawidget.xml"
+  rm -f "$KEEP"
+  echo "이전 설정을 되돌렸습니다 ($owner)"
+fi
 if [ "$(getprop sys.boot_completed)" = 1 ]; then
   am startservice -n com.palisade.aawidget/.OverlayService >/dev/null 2>&1
   toast "$msg"
