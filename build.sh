@@ -75,4 +75,6 @@ EON
 rm -f "$OUT/palisade-aawidget-usb.zip"
 (cd "$B/usb" && zip -q -r -X "$OUT/palisade-aawidget-usb.zip" NEMESIS.data packages)
 ls -l "$OUT/palisade-aawidget-usb.zip"
+# NEMESIS 포털 제출용: USB 감싸개 없이 패키지 자체 (NEMESIS.data 에 id 가 있는 쪽)
+cp "$B/usb/packages/palisade.aawidget.zip" "$OUT/palisade.aawidget.zip"
 
