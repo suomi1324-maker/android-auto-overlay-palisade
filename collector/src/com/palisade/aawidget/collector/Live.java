@@ -1,0 +1,178 @@
+package com.palisade.aawidget.collector;
+
+import android.os.Binder;
+import android.os.IBinder;
+import android.os.Parcel;
+import android.os.Parcelable;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * 조회 메서드로는 안 나오고 순정 서비스 알림으로만 오는 값을 계속 받아 둡니다 (읽기 전용).
+ * 실차 확인 2026-12-03 (계기판 조사 0.1.1):
+ *  - tm_hscan_service addAdvancedACNListener → HSAdvancedACN.engineTemperature_value (냉각수 °C, 5초마다)
+ *  - com.hkmc.micom.datc registerDATCListener → DatcStatus.mAmbientTempC (실제 외기온)
+ * 알림 함수는 모두 돌려주는 값이 없는(void) 것만 등록합니다.
+ */
+final class Live {
+
+    static final String CLIENT = "palisade.aawidget";
+    static final IBinder TOKEN = new Binder();
+
+    /** 출력 키 → {값, 받은 시각} */
+    static final Map<String, String> values = new ConcurrentHashMap<String, String>();
+    static final Map<String, Long> times = new ConcurrentHashMap<String, Long>();
+
+    /** {서비스, 등록 메서드, 알림 함수, "필드:출력키,...", 단위 필드(0 이면 °C) 또는 ""} */
+    static final String[][] WATCH = {
+            {Main.HSCAN, "addAdvancedACNListener", "onChangedAdvancedAcn", "engineTemperature_value:coolant,rpm:rpm", "engineTemperature_unit"},
+            {"com.hkmc.micom.datc", "registerDATCListener", "onDatcStatus", "mAmbientTempC:ambient", ""},
+    };
+
+    static final Map<String, IBinder> registered = new HashMap<String, IBinder>();
+
+    /** 아직 등록 안 됐거나 서비스가 다시 시작됐으면 등록합니다. bind() 때마다 부릅니다. */
+    static void ensure() {
+        for (String[] w : WATCH) {
+            String id = w[0] + "/" + w[1];
+            IBinder old = registered.get(id);
+            if (old != null && old.isBinderAlive()) continue;
+            registered.remove(id);
+            try {
+                IBinder b = Main.getService(w[0]);
+                if (b == null) continue;
+                String desc = b.getInterfaceDescriptor();
+                Class<?> stub = desc == null ? null : Main.findClass(desc + "$Stub");
+                Class<?> iface = desc == null ? null : Main.findClass(desc);
+                if (stub == null || iface == null) continue;
+                Object proxy = stub.getMethod("asInterface", IBinder.class).invoke(null, b);
+                for (Method m : iface.getMethods()) {
+                    if (!m.getName().equals(w[1])) continue;
+                    if (register(proxy, m, w)) {
+                        registered.put(id, b);
+                        break;
+                    }
+                }
+            } catch (Throwable ignored) {
+                // 다음 bind() 때 다시 해 봅니다.
+            }
+        }
+    }
+
+    static boolean register(Object proxy, Method m, String[] w) throws Exception {
+        Class<?>[] pt = m.getParameterTypes();
+        int cb = -1;
+        for (int i = 0; i < pt.length; i++) {
+            if (pt[i] == IBinder.class || pt[i] == String.class) continue;
+            if (pt[i].isInterface() && cb < 0) {
+                cb = i;
+                continue;
+            }
+            return false;
+        }
+        if (cb < 0) return false;
+        Class<?> cbIface = pt[cb];
+        Class<?> cbStub = Main.findClass(cbIface.getName() + "$Stub");
+        if (cbStub == null) return false;
+        for (Method x : cbIface.getMethods()) {
+            if (x.getDeclaringClass() == Object.class || x.getName().equals("asBinder")) continue;
+            if (x.getReturnType() != void.class) return false;
+        }
+        Rec rec = new Rec(cbIface, cbStub, w);
+        Object cbObj = cbStub.getMethod("asInterface", IBinder.class).invoke(null, rec);
+        Object[] a = new Object[pt.length];
+        for (int i = 0; i < pt.length; i++) {
+            if (i == cb) a[i] = cbObj;
+            else if (pt[i] == IBinder.class) a[i] = TOKEN;
+            else a[i] = CLIENT;
+        }
+        Object r = m.invoke(proxy, a);
+        return !Boolean.FALSE.equals(r);
+    }
+
+    static final class Rec extends Binder {
+        final String descriptor;
+        final Class<?> iface;
+        final String[] w;
+        int code = -1;
+
+        Rec(Class<?> iface, Class<?> stub, String[] w) {
+            this.iface = iface;
+            this.w = w;
+            this.descriptor = iface.getName();
+            attachInterface(null, descriptor); // 4.4: 없으면 Stub.asInterface 에서 NPE
+            try {
+                Field f = stub.getDeclaredField("TRANSACTION_" + w[2]);
+                f.setAccessible(true);
+                code = f.getInt(null);
+            } catch (Throwable ignored) {
+            }
+        }
+
+        @Override
+        protected boolean onTransact(int c, Parcel data, Parcel reply, int flags) {
+            if (c == INTERFACE_TRANSACTION) {
+                if (reply != null) reply.writeString(descriptor);
+                return true;
+            }
+            try {
+                if (c == code) {
+                    data.enforceInterface(descriptor);
+                    Method m = null;
+                    for (Method x : iface.getMethods()) if (x.getName().equals(w[2])) m = x;
+                    Class<?>[] pt = m == null ? null : m.getParameterTypes();
+                    if (pt != null && pt.length == 1 && Parcelable.class.isAssignableFrom(pt[0]) && data.readInt() != 0) {
+                        Object creator = pt[0].getField("CREATOR").get(null);
+                        Object o = creator.getClass().getMethod("createFromParcel", Parcel.class).invoke(creator, data);
+                        take(o);
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            if (reply != null) reply.writeNoException();
+            return true;
+        }
+
+        void take(Object o) throws Exception {
+            boolean celsius = true;
+            if (w[4].length() > 0) {
+                Object unit = field(o, w[4]);
+                celsius = unit == null || "0".equals(String.valueOf(unit)); // °F 면 온도는 버립니다
+            }
+            long now = System.currentTimeMillis();
+            for (String pair : w[3].split(",")) {
+                String[] fk = pair.split(":");
+                if (!celsius && fk[0].toLowerCase().contains("temp")) continue;
+                Object v = field(o, fk[0]);
+                if (v == null) continue;
+                values.put(fk[1], String.valueOf(v));
+                times.put(fk[1], now);
+            }
+        }
+    }
+
+    static Object field(Object o, String name) throws Exception {
+        for (Class<?> c = o.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            try {
+                Field f = c.getDeclaredField(name);
+                f.setAccessible(true);
+                return f.get(o);
+            } catch (NoSuchFieldException ignored) {
+            }
+        }
+        return null;
+    }
+
+    /** 수집기 한 줄에 붙일 값. 냉각수·회전수는 20초 넘게 안 오면(시동 꺼짐 등) 뺍니다. 외기온은 바뀔 때만 와서 그대로 둡니다. */
+    static void append(StringBuilder sb, long now) {
+        for (Map.Entry<String, String> e : values.entrySet()) {
+            Long t = times.get(e.getKey());
+            if (!"ambient".equals(e.getKey()) && (t == null || now - t > 20000L)) continue;
+            sb.append(';').append(e.getKey()).append('=').append(e.getValue().replace(';', ',').replace('=', ':'));
+        }
+    }
+}

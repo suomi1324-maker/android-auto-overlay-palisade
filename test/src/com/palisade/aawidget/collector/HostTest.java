@@ -28,7 +28,7 @@ public class HostTest {
         eq("212 km", s.range(), "주행가능");
         eq("24.5°", s.acTemp(), "에어컨 설정 온도 (getTemperatureC)");
         eq("67%", s.battery(), "12V");
-        eq("D · 92 km/h · 운전석 열선2 · 누적 48,214 km", s.detailLine(), "둘째 줄");
+        eq("D · 92 km/h · 운전석 열선2\n누적 48,214 km", s.detailLine(), "둘째 줄 (한 줄에 3개)");
         eq("[창문 1개 열림]", s.warnings(), "경고 (창문 3=값 없음은 무시)");
 
         // 실차 주차 기록(0.1.5) 값
@@ -36,7 +36,16 @@ public class HostTest {
                 + ";bat12v=68;range=198;outC=24.5;acSet=21;drvBelt=0;speed=0.0;park=1;drvSeat=0;astSeat=0;wFl=3;wFr=3;wRl=3;wRr=3;sunroof=0;lowFuel=0;washer=0;epb=2;pgsP=true;pgsR=false;pgsN=false");
         eq("P · 주차브레이크", p.detailLine(), "주차 둘째 줄");
         eq("R · 3 km/h", VehicleState.parse("t=1;pgsP=false;pgsR=true;pgsN=false;speed=3").detailLine(), "후진");
-        eq("[선루프 열림]", VehicleState.parse("t=1;sunroof=3").warnings(), "선루프 3 = 열림");
+        eq("P · 외기 14° · 냉각수 84°\n주차브레이크", VehicleState.parse("t=1;pgsP=true;epb=2;ambient=14.0;coolant=83.75").detailLine(), "외기온·냉각수");
+        eq("D · 92 km/h", VehicleState.parse("t=1;pgsP=false;pgsR=false;pgsN=false;speed=92;ambient=65535").detailLine(), "외기온 이상값 빼기");
+        eq("[타이어 공기압 앞왼, 엔진오일 경고]", String.valueOf(VehicleState.parse("t=1;tpFl=1;tpFr=0;tpRl=0;tpRr=0;tread=0;engOil=1").warnings()), "타이어·엔진오일 경고");
+        eq("[]", String.valueOf(VehicleState.parse("t=1;tpFl=0;tpFr=0;tpRl=0;tpRr=0;tread=0;engOil=0").warnings()), "정상 차 경고 없음");
+        eq("D · 790 rpm", VehicleState.parse("t=1;pgsP=false;pgsR=false;pgsN=false;rpm=790").detailLine(), "회전수");
+        eq("14°", VehicleState.parse("t=1;ambient=14.0").big("ambient", 0), "큰 칸 외기온");
+        eq("D", VehicleState.parse("t=1;pgsP=false;pgsR=false;pgsN=false").big("gear", 0), "큰 칸 기어");
+        eq("주행가능 212 km · 12V 67%", VehicleState.parse("t=1;range=212;bat12v=67").lineText(java.util.Arrays.asList("range", "fuel", "battery"), 0), "줄 고르기");
+        eq("[]", VehicleState.parse("t=1;sunroof=3").warnings(), "선루프 3 = 닫힘 (실차)");
+        eq("[]", VehicleState.parse("t=1;sunroof=1").warnings().toString(), "선루프 열림은 경고에서 뺌");
         eq("[]", VehicleState.parse("t=1;urea=0").warnings(), "요소수 0 = 정상");
         eq("[요소수 경고]", VehicleState.parse("t=1;urea=1").warnings(), "요소수 0 이 아니면 경고");
         eq("22°", VehicleState.parse("t=1;outC=22.0;acSet=16").acTemp(), "실차 12-02: 설정 22°");

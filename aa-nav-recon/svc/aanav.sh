@@ -1,29 +1,31 @@
 #!/system/bin/sh
 #
-# Palisade AA 길안내 분석 (읽기 전용)
+# Palisade AA Navigation Recon (read-only)
 #
-# 목적: 안드로이드 오토 길안내(다음 회전, 남은 거리)가 헤드유닛 안에서 어디로 들어오는지 찾기.
+# Goal: find where Android Auto turn-by-turn guidance (next turn, remaining distance) arrives inside the head unit.
 #
-# 하는 일
-#   1) 설치 직후와 다음 시동 2번(모두 3번), 각 45분 동안
-#      - logcat(main, system, events) 기록 (최대 4개 x 8MB)
-#      - 1분마다 맨 앞 화면 이름, 5분마다 최근 방송(broadcast) 목록, 10분마다 프로세스와 서비스 목록
-#   2) 설치에 쓴 USB(packages/palisade.aanavrecon.zip) 또는 palisade-aanav 폴더가 있는 USB를 꽂으면
-#      - 위 기록을 USB의 palisade-aanav/ 로 복사
-#      - 분석용으로 안드로이드 오토·내비·계기판 관련 앱과 /system/framework 파일 사본도 복사
+# What it does
+#   1) Right after install and on the next two starts (3 sessions), for 45 minutes each:
+#      - records logcat (main, system, events), at most 4 x 8 MB
+#      - every minute the focused window, every 5 minutes recent broadcasts, every 10 minutes processes and services
+#   2) When the install USB (packages/palisade.aanavrecon.zip) or a USB with a palisade-aanav folder is plugged in:
+#      - copies the records above to palisade-aanav/ on the USB
+#      - for analysis, also copies Android Auto, navigation and cluster related apps and /system/framework
 #
-# 하지 않는 일: 설정 변경, logcat 지우기, 앱 설치·제거, /system 쓰기, 계기판·HUD·차량 장치로 보내기.
-# Android 4.4 toolbox 명령만 씁니다 (grep, cp, sed 없음).
+# What it does not do: change settings, clear logcat, install or remove apps, write /system,
+# or send anything to the cluster, HUD or any vehicle module.
+# Uses only Android 4.4 toolbox commands (no grep, cp or sed).
+# Toast text stays Korean because the head unit UI is Korean.
 
 export PATH=${AANAV_TEST_PATH:+$AANAV_TEST_PATH:}/sbin:/vendor/bin:/system/sbin:/system/bin:/system/xbin
 export LD_LIBRARY_PATH=/vendor/lib:/system/lib
 
 D=${AANAV_DIR:-/data/local/tmp/palisade-aanav}
-SYS=${AANAV_SYS:-}            # PC 시험용: 시스템 경로 앞에 붙일 접두어
+SYS=${AANAV_SYS:-}            # PC test: prefix for system paths
 MOUNTS=${AANAV_MOUNTS:-/proc/mounts}
 SESSIONS=3
 REC_MIN=${AANAV_REC_MIN:-45}
-TICK=${AANAV_TICK:-60}         # 초
+TICK=${AANAV_TICK:-60}         # seconds
 
 toast() {
   am broadcast -a com.hkmc.intent.action.TOAST \
@@ -37,14 +39,14 @@ stamp() {
   echo "$s"
 }
 
-# 파일 복사 (toolbox 에 cp 가 없을 수 있어 cat 으로)
+# Copy a file (cat, since toolbox may have no cp)
 copy_file() { # copy_file <src> <dst>
   [ -f "$1" ] || return 0
   mkdir -p "${2%/*}" 2>/dev/null
   cat "$1" > "$2" 2>/dev/null
 }
 
-# 1분마다 맨 앞 화면(포커스) 한 줄만 남깁니다.
+# Keep only the focused window line(s), once a minute.
 snap_focus() {
   t=$(stamp)
   dumpsys window windows 2>/dev/null | while read -r l; do
@@ -52,11 +54,11 @@ snap_focus() {
   done
 }
 
-record_session() { # record_session <폴더>
+record_session() { # record_session <dir>
   S=$1
   mkdir -p "$S"
   {
-    echo "시작 $(stamp)"
+    echo "start $(stamp)"
     getprop ro.build.display.id
     getprop ro.product.model
   } > "$S/info.txt" 2>&1
@@ -82,12 +84,12 @@ record_session() { # record_session <폴더>
   done
   kill "$lp" 2>/dev/null
   rm -f "$D/logcat.pid"
-  echo "끝 $(stamp)" >> "$S/info.txt"
+  echo "end $(stamp)" >> "$S/info.txt"
   : > "$S/done"
   : > "$D/pending"
 }
 
-# 분석용 시스템 파일 사본: 이름에 관련 단어가 있는 앱(apk/odex), 라이브러리, framework 전체, init*.rc
+# System file copies for analysis: apps (apk/odex) and libraries whose names match, all of framework, init*.rc
 wanted() {
   case "$1" in
     *[Aa]ndroid[Aa]uto*|*[Pp]rojection*|*[Pp]roj*|*[Cc]ar[Ll]ife*|*[Mm]irror*|*[Gg]earhead*|*[Cc]ar[Pp]lay*|\
@@ -97,7 +99,7 @@ wanted() {
   return 1
 }
 
-copy_system() { # copy_system <USB 안 대상 폴더>
+copy_system() { # copy_system <target dir on USB>
   T=$1
   [ -f "$T/done" ] && return 0
   mkdir -p "$T"
@@ -184,7 +186,7 @@ main() {
       export_to "$u"
     fi
     last=$u
-    # PC 시험: 기록이 끝날 때까지 기다린 뒤 한 번 더 확인하고 끝냅니다.
+    # PC test: wait for the recording to end, check once more, then exit.
     if [ -n "$AANAV_ONCE" ]; then
       [ "$AANAV_ONCE" = 2 ] && return 0
       wait; AANAV_ONCE=2; continue

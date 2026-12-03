@@ -1,5 +1,6 @@
 #!/system/bin/sh
-# 설치 직후: 기록 폴더만 만듭니다. 기록은 서비스(svc/aanav.sh)가 합니다. 시스템 파일은 바꾸지 않습니다.
+# After install: only create the record folder. Recording is done by the service (svc/aanav.sh). No system files are changed.
+# Toast text stays Korean because the head unit UI is Korean.
 mkdir -p /data/local/tmp/palisade-aanav 2>/dev/null
 if [ "$(getprop sys.boot_completed)" = 1 ]; then
   am broadcast -a com.hkmc.intent.action.TOAST \

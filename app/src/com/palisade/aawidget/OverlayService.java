@@ -43,7 +43,15 @@ public class OverlayService extends Service {
     public static final String K_MODE = "mode";       // "aa" | "always" | "off"
     public static final String K_CORNER = "corner";   // 0 왼쪽 위, 1 오른쪽 위, 2 왼쪽 아래, 3 오른쪽 아래
     public static final String K_COMPACT = "compact";
-    public static final String K_ALPHA = "alpha";     // 배경 불투명도 40~100
+    public static final String K_ALPHA = "alpha";     // 배경 불투명도 0~100 (0 = 완전 투명)
+    public static final String K_TEXT_COLOR = "textColor"; // TEXT_COLORS 번호
+    public static final String K_BG_COLOR = "bgColor";     // BG_COLORS 번호
+    public static final String K_SIZE_LOCK = "sizeLock";   // true 면 창 오른쪽 아래 손잡이로 크기를 못 바꿈
+    public static final int SIZE_MIN = 40, SIZE_MAX = 250;
+    public static final String[] TEXT_COLOR_NAMES = {"흰색", "노랑", "하늘", "초록", "주황", "검정"};
+    public static final int[] TEXT_COLORS = {0xFFFFFFFF, 0xFFFDE047, 0xFF7DD3FC, 0xFF86EFAC, 0xFFFDBA74, 0xFF111111};
+    public static final String[] BG_COLOR_NAMES = {"남색", "검정", "회색", "흰색", "파랑", "초록"};
+    public static final int[] BG_COLORS = {0x080E18, 0x000000, 0x374151, 0xF8FAFC, 0x1E3A8A, 0x14532D};
     // 가득 주유 뒤 사용자가 저장한 주행가능거리 km (0 = 아직 없음). 예전 "fuelFull"(게이지 단계)은 연료량이 아니어서 버립니다.
     public static final String K_FUEL_FULL = "fuelFullRange";
     public static final String K_SIZE = "size";       // 창 크기 % (60~140, 글자·여백이 함께 커지고 작아짐)
@@ -68,13 +76,15 @@ public class OverlayService extends Service {
     private String topPackage = "";
 
     private TextView extra;
-    private TextView vRange, vOut, vBat, vFuel, detail, warn, compactLine, status;
+    private TextView detail, warn, compactLine, status;
     private LinearLayout fullBox;
-    private View fuelFill, fuelEmpty;
-    private View cRange, cOut, cBat, cFuel;
-    private LinearLayout mediaRow;
+    private FuelBar fuelBar;
+    /** 큰 글씨 줄: 고른 값마다 칸 하나 (값, 아래 이름). 한 줄에 3칸씩 bigBox 안의 가로줄에 놓습니다. */
+    private LinearLayout bigBox;
+    private final java.util.Map<String, TextView> bigValues = new java.util.HashMap<String, TextView>();
+    private final java.util.Map<String, View> bigCells = new java.util.LinkedHashMap<String, View>();
+    private String bigFlow;
     private final java.util.List<TextView> cellLabels = new java.util.ArrayList<TextView>();
-    private TextView mediaText, mediaPlay, mediaPrev, mediaNext;
 
     @Override
     public IBinder onBind(Intent i) {
@@ -228,7 +238,7 @@ public class OverlayService extends Service {
         DisplayMetrics dm = getResources().getDisplayMetrics();
         int w = Math.max(dm.widthPixels, dm.heightPixels);
         // 화면 기준 배율 × 설정의 창 크기(%)
-        int size = Math.max(50, Math.min(150, prefs.getInt(K_SIZE, 100)));
+        int size = Math.max(SIZE_MIN, Math.min(SIZE_MAX, prefs.getInt(K_SIZE, 100)));
         return w / 1920f * size / 100f;
     }
 
@@ -241,6 +251,8 @@ public class OverlayService extends Service {
         t.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(sizePx));
         t.setTextColor(color);
         t.setSingleLine(true);
+        // 배경이 옅으면 지도 위에서도 읽히게 글자에 그림자를 줍니다.
+        if (textShadow) t.setShadowLayer(Math.max(2, px(3)), 0, Math.max(1, px(1)), mainColor == 0xFF111111 ? 0xCCFFFFFF : 0xE6000000);
         if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
         return t;
     }
@@ -253,11 +265,10 @@ public class OverlayService extends Service {
         return lp;
     }
 
-    /** 긴 줄은 자르지 않고 두 줄까지 접습니다. */
+    /** 여러 줄 글자. 줄은 정보 3개마다 직접 나누고(VehicleState.lines), 화면보다 길 때만 더 접힙니다. */
     private void wrap(TextView t) {
         t.setSingleLine(false);
-        t.setMaxLines(2);
-        t.setMaxWidth(px(560));
+        t.setMaxLines(8);
     }
 
     private LinearLayout cell(TextView value, String label) {
@@ -265,7 +276,7 @@ public class OverlayService extends Service {
         c.setOrientation(LinearLayout.VERTICAL);
         c.setGravity(Gravity.CENTER_HORIZONTAL);
         c.addView(value);
-        TextView l = text(14, 0xFF94A3B8, false);
+        TextView l = text(14, labelColor, false);
         l.setText(label);
         c.addView(l);
         cellLabels.add(l);
@@ -274,63 +285,52 @@ public class OverlayService extends Service {
 
     private void buildViews() {
         cellLabels.clear();
-        int alpha = Math.max(40, Math.min(100, prefs.getInt(K_ALPHA, 80)));
-        LinearLayout box = new LinearLayout(this);
+        int alpha = Math.max(0, Math.min(100, prefs.getInt(K_ALPHA, 80)));
+        mainColor = TEXT_COLORS[Math.max(0, Math.min(TEXT_COLORS.length - 1, prefs.getInt(K_TEXT_COLOR, 0)))];
+        subColor = (mainColor & 0x00FFFFFF) | 0xCC000000;   // 작은 글씨는 조금 옅게
+        labelColor = (mainColor & 0x00FFFFFF) | 0x99000000;
+        textShadow = alpha < 50;
+        int bgRgb = BG_COLORS[Math.max(0, Math.min(BG_COLORS.length - 1, prefs.getInt(K_BG_COLOR, 0)))];
+        LinearLayout box = new FitBox(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(px(20), px(12), px(20), px(12));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.argb(alpha * 255 / 100, 8, 14, 24));
+        bg.setColor(((alpha * 255 / 100) << 24) | bgRgb);
         bg.setCornerRadius(px(20));
-        bg.setStroke(Math.max(1, px(2)), 0x6638BDF8);
+        // 완전 투명이면 테두리도 없앱니다.
+        if (alpha > 0) bg.setStroke(Math.max(1, px(2)), 0x6638BDF8);
         box.setBackgroundDrawable(bg);
 
-        compactLine = text(22, Color.WHITE, true);
+        compactLine = text(22, mainColor, true);
+        // 화면보다 길면 자르지 않고 두 줄로 접습니다.
+        compactLine.setSingleLine(false);
+        compactLine.setMaxLines(4);
         box.addView(compactLine);
 
         fullBox = new LinearLayout(this);
         fullBox.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_HORIZONTAL);
-        vRange = text(30, Color.WHITE, true);
-        vOut = text(30, Color.WHITE, true);
-        vBat = text(30, Color.WHITE, true);
-        vFuel = text(30, Color.WHITE, true);
-        // 칸마다 자기 글자 폭만큼 차지합니다 (같은 폭으로 나누면 긴 값이 잘렸습니다).
-        LinearLayout.LayoutParams cp = cellParams();
-        cRange = cell(vRange, "주행가능");
-        cFuel = cell(vFuel, "연료(추정)");
-        cOut = cell(vOut, "에어컨 설정");
-        cBat = cell(vBat, "12V 배터리");
-        row.addView(cRange, cp);
-        row.addView(cFuel, cellParams());
-        row.addView(cOut, cellParams());
-        row.addView(cBat, cellParams());
-        fullBox.addView(row);
+        bigValues.clear();
+        bigCells.clear();
+        bigFlow = null;
+        for (String[] it : VehicleState.VALUES) {
+            TextView v = text(30, mainColor, true);
+            bigValues.put(it[0], v);
+            bigCells.put(it[0], cell(v, it[2]));
+        }
+        bigBox = new LinearLayout(this);
+        bigBox.setOrientation(LinearLayout.VERTICAL);
+        fullBox.addView(bigBox);
         // 연료 게이지 막대
-        LinearLayout bar = new LinearLayout(this);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        GradientDrawable track = new GradientDrawable();
-        track.setColor(0x33FFFFFF);
-        track.setCornerRadius(px(6));
-        bar.setBackgroundDrawable(track);
-        fuelFill = new View(this);
-        GradientDrawable fill = new GradientDrawable();
-        fill.setColor(0xFF38BDF8);
-        fill.setCornerRadius(px(6));
-        fuelFill.setBackgroundDrawable(fill);
-        fuelEmpty = new View(this);
-        bar.addView(fuelFill, new LinearLayout.LayoutParams(0, px(10), 0f));
-        bar.addView(fuelEmpty, new LinearLayout.LayoutParams(0, px(10), 1f));
+        fuelBar = new FuelBar(this);
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(10));
         bp.topMargin = px(8);
-        fullBox.addView(bar, bp);
-        detail = text(18, 0xFFCBD5E1, false);
+        fullBox.addView(fuelBar, bp);
+        detail = text(18, subColor, false);
         wrap(detail);
         detail.setGravity(Gravity.CENTER_HORIZONTAL);
         detail.setPadding(0, px(6), 0, 0);
         fullBox.addView(detail);
-        extra = text(18, 0xFFCBD5E1, false);
+        extra = text(18, subColor, false);
         extra.setGravity(Gravity.CENTER_HORIZONTAL);
         wrap(extra);
         fullBox.addView(extra);
@@ -340,26 +340,22 @@ public class OverlayService extends Service {
         fullBox.addView(warn);
         box.addView(fullBox);
 
-        // 미디어: 곡 정보 + 이전 / 재생·일시정지 / 다음 (작게 보기에서도 보입니다)
-        mediaRow = new LinearLayout(this);
-        mediaRow.setOrientation(LinearLayout.HORIZONTAL);
-        mediaRow.setGravity(Gravity.CENTER);
-        mediaRow.setPadding(0, px(8), 0, 0);
-        mediaText = text(18, 0xFFE2E8F0, false);
-        mediaText.setMaxWidth(px(360));
-        mediaText.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        mediaRow.addView(mediaText, cellParams());
-        mediaPrev = mediaButton("|◀", KeyEvent.KEYCODE_MEDIA_PREVIOUS);
-        mediaPlay = mediaButton("▶", KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
-        mediaNext = mediaButton("▶|", KeyEvent.KEYCODE_MEDIA_NEXT);
-        mediaRow.addView(mediaPrev);
-        mediaRow.addView(mediaPlay);
-        mediaRow.addView(mediaNext);
-        box.addView(mediaRow);
 
-        status = text(15, 0xFF94A3B8, false);
+        status = text(15, labelColor, false);
         status.setGravity(Gravity.CENTER_HORIZONTAL);
         box.addView(status);
+
+        // 오른쪽 아래 손잡이: 끌어서 창 크기를 바꿉니다. 설정에서 크기를 잠그면 숨깁니다.
+        if (!prefs.getBoolean(K_SIZE_LOCK, false)) {
+            final TextView grip = text(20, labelColor, true);
+            grip.setText("◢");
+            LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            glp.gravity = Gravity.RIGHT;
+            grip.setPadding(px(16), 0, 0, 0);
+            box.addView(grip, glp);
+            attachResize(grip);
+        }
 
         // 누르면 작게/크게, 길게 누르면 설정 화면
         box.setOnClickListener(new View.OnClickListener() {
@@ -378,34 +374,6 @@ public class OverlayService extends Service {
             }
         });
         root = box;
-    }
-
-    /** 누르기 쉬운 크기의 미디어 버튼 (눌러도 창이 작게/크게 바뀌지 않습니다) */
-    private TextView mediaButton(String label, final int keyCode) {
-        TextView b = text(26, Color.WHITE, true);
-        b.setText(label);
-        b.setGravity(Gravity.CENTER);
-        b.setMinWidth(px(72));
-        b.setMinHeight(px(56));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0x3338BDF8);
-        bg.setCornerRadius(px(14));
-        b.setBackgroundDrawable(bg);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.leftMargin = px(6);
-        lp.rightMargin = px(6);
-        b.setLayoutParams(lp);
-        b.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                MediaListener.sendKey(OverlayService.this, keyCode);
-                if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
-                    // 상태가 바로 안 올 수 있어 잠깐 뒤 다시 그립니다.
-                    h.postDelayed(new Runnable() { public void run() { render(); } }, 700);
-                }
-            }
-        });
-        return b;
     }
 
     private WindowManager.LayoutParams params() {
@@ -439,6 +407,115 @@ public class OverlayService extends Service {
     }
 
     private WindowManager.LayoutParams winParams;
+    private final java.util.Set<String> lastWarnings = new java.util.HashSet<String>();
+    private View alertView;
+    private final Runnable hideAlert = new Runnable() {
+        public void run() {
+            if (alertView != null) {
+                try {
+                    wm.removeView(alertView);
+                } catch (Throwable ignored) {
+                }
+                alertView = null;
+            }
+        }
+    };
+
+    /** 화면 한가운데: 큰 ⚠ 와 경고 이름. 배경은 투명, 눌리지 않는 창 (아래 화면 조작을 막지 않음). */
+    private void showAlert(List<String> warnings) {
+        h.removeCallbacks(hideAlert);
+        hideAlert.run();
+        try {
+            // 크기는 창 크기 설정과 관계없이 화면 기준입니다 (1920 폭 기준 px).
+            DisplayMetrics dm = getResources().getDisplayMetrics();
+            float k = Math.max(dm.widthPixels, dm.heightPixels) / 1920f;
+            LinearLayout v = new LinearLayout(this);
+            v.setOrientation(LinearLayout.VERTICAL);
+            v.setGravity(Gravity.CENTER_HORIZONTAL);
+            // 검은 배경 위에 노란 ⚠ 와 흰 글씨: 지도 위에서도 잘 보이게 합니다.
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(0xE6000000);
+            bg.setCornerRadius(Math.round(36 * k));
+            bg.setStroke(Math.max(2, Math.round(4 * k)), 0xFFF59E0B);
+            v.setBackgroundDrawable(bg);
+            v.setPadding(Math.round(70 * k), Math.round(20 * k), Math.round(70 * k), Math.round(36 * k));
+            TextView icon = new TextView(this);
+            icon.setText("⚠");
+            icon.setTextColor(0xFFFACC15);
+            icon.setIncludeFontPadding(false);
+            icon.setTextSize(TypedValue.COMPLEX_UNIT_PX, Math.round(Math.max(250, 450 - 90 * (warnings.size() - 1)) * k)); // 경고가 여럿이면 화면에 들어가게 줄임
+            icon.setGravity(Gravity.CENTER);
+            v.addView(icon);
+            for (String x : warnings) {
+                TextView t = new TextView(this);
+                t.setText(x);
+                t.setTextColor(Color.WHITE);
+                t.setTypeface(Typeface.DEFAULT_BOLD);
+                t.setTextSize(TypedValue.COMPLEX_UNIT_PX, Math.round(72 * k));
+                t.setGravity(Gravity.CENTER);
+                v.addView(t);
+            }
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.TYPE_SYSTEM_ALERT,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT);
+            lp.gravity = Gravity.CENTER;
+            lp.setTitle("PalisadeAaWidgetAlert");
+            wm.addView(v, lp);
+            alertView = v;
+            h.postDelayed(hideAlert, 5000);
+        } catch (Throwable ignored) {
+            alertView = null;
+        }
+    }
+    private int mainColor = 0xFFFFFFFF, subColor = 0xCCFFFFFF, labelColor = 0x99FFFFFF;
+    private boolean textShadow;
+
+    /** 손잡이를 끌면 크기(%)를 보여 주고, 놓으면 그 크기로 창을 다시 만듭니다. */
+    private void attachResize(final TextView grip) {
+        grip.setOnTouchListener(new View.OnTouchListener() {
+            float downX;
+            int startSize, startW, newSize;
+
+            public boolean onTouch(View view, android.view.MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case android.view.MotionEvent.ACTION_DOWN:
+                        downX = e.getRawX();
+                        startSize = Math.max(SIZE_MIN, Math.min(SIZE_MAX, prefs.getInt(K_SIZE, 100)));
+                        newSize = startSize;
+                        startW = root == null ? 1 : Math.max(1, root.getWidth());
+                        return true;
+                    case android.view.MotionEvent.ACTION_MOVE:
+                        newSize = Math.max(SIZE_MIN, Math.min(SIZE_MAX,
+                                Math.round(startSize * (startW + (e.getRawX() - downX)) / startW)));
+                        grip.setText(newSize + "% ◢");
+                        return true;
+                    case android.view.MotionEvent.ACTION_UP:
+                        if (newSize != startSize) {
+                            prefs.edit().putInt(K_SIZE, newSize).commit();
+                            h.post(new Runnable() {
+                                public void run() {
+                                    removeWindow();
+                                    addWindow();
+                                    render();
+                                }
+                            });
+                        } else {
+                            grip.setText("◢");
+                        }
+                        return true;
+                    case android.view.MotionEvent.ACTION_CANCEL:
+                        grip.setText("◢");
+                        return true;
+                }
+                return false;
+            }
+        });
+    }
 
     /**
      * 끌어서 옮기기. 손가락이 조금(12px) 이상 움직이면 끌기로 보고 누르기·길게 누르기를 취소합니다.
@@ -496,6 +573,26 @@ public class OverlayService extends Service {
         });
     }
 
+    /** 창이 넓어져 화면 오른쪽/아래로 나가면 안쪽으로 당깁니다. */
+    private void keepOnScreen(final View v) {
+        v.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            public void onLayoutChange(View view, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+                if (winParams == null || !shown || root != view) return;
+                if ((winParams.gravity & Gravity.LEFT) != Gravity.LEFT || (winParams.gravity & Gravity.TOP) != Gravity.TOP) return;
+                DisplayMetrics dm = getResources().getDisplayMetrics();
+                int x = Math.max(0, Math.min(winParams.x, dm.widthPixels - (r - l)));
+                int y = Math.max(0, Math.min(winParams.y, dm.heightPixels - (b - t)));
+                if (x == winParams.x && y == winParams.y) return;
+                winParams.x = x;
+                winParams.y = y;
+                try {
+                    wm.updateViewLayout(root, winParams);
+                } catch (Throwable ignored) {
+                }
+            }
+        });
+    }
+
     private void addWindow() {
         if (shown) return;
         try {
@@ -503,6 +600,7 @@ public class OverlayService extends Service {
             winParams = params();
             wm.addView(root, winParams);
             attachDrag(root);
+            keepOnScreen(root);
             shown = true;
         } catch (Throwable t) {
             shown = false;
@@ -511,6 +609,8 @@ public class OverlayService extends Service {
     }
 
     private void removeWindow() {
+        h.removeCallbacks(hideAlert);
+        hideAlert.run();
         if (!shown || root == null) {
             shown = false;
             return;
@@ -531,64 +631,87 @@ public class OverlayService extends Service {
         java.util.Set<String> hidden = hiddenItems(prefs);
         List<String> w = hidden.contains("warn") ? new java.util.ArrayList<String>() : s.warnings();
         if (hidden.contains("urea")) w.remove(VehicleState.UREA_WARN);
-        cRange.setVisibility(hidden.contains("range") ? View.GONE : View.VISIBLE);
-        // 가득 저장 전에는 연료 칸을 숨깁니다 (연료량 값이 없음).
-        cFuel.setVisibility(hidden.contains("fuel") || s.fuelFraction(prefs.getInt(K_FUEL_FULL, 0)) < 0 ? View.GONE : View.VISIBLE);
-        cOut.setVisibility(hidden.contains("outside") ? View.GONE : View.VISIBLE);
-        cBat.setVisibility(hidden.contains("battery") ? View.GONE : View.VISIBLE);
-        boolean bigRow = !(hidden.contains("range") && hidden.contains("fuel")
-                && hidden.contains("outside") && hidden.contains("battery"));
-        ((View) cRange.getParent()).setVisibility(bigRow ? View.VISIBLE : View.GONE);
-
-        vRange.setText(s.range());
-        // 에어컨 켜짐/꺼짐 값(getAirConOnOffStatus)은 켜져 있어도 2 라서 표시하지 않습니다.
-        vOut.setText(s.acTemp());
-        vBat.setText(s.battery());
-        vBat.setTextColor(s.batteryLow() ? 0xFFF59E0B : Color.WHITE);
+        // 새로 생긴 경고는 화면 가운데에 5초 동안 크게 띄웁니다 (경고 줄을 꺼도 팝업은 따로 켜고 끕니다).
+        if (fresh) {
+            List<String> all = s.warnings();
+            if (hidden.contains("urea")) all.remove(VehicleState.UREA_WARN);
+            List<String> fresh1 = new java.util.ArrayList<String>();
+            for (String x : all) if (!lastWarnings.contains(x)) fresh1.add(x);
+            lastWarnings.clear();
+            lastWarnings.addAll(all);
+            if (!fresh1.isEmpty() && !hidden.contains("alertPopup")) showAlert(fresh1);
+        }
         int full = prefs.getInt(K_FUEL_FULL, 0);
+        // 가득 값 자동: 지금 주행가능거리가 저장한 최대치보다 크면 그것을 새 최대치(100%)로 삼습니다 (사용자 요청 2026-12-03).
+        Integer nowRange = fresh ? s.rangeKm() : null;
+        if (nowRange != null && nowRange > full) {
+            full = nowRange;
+            prefs.edit().putInt(K_FUEL_FULL, full).apply();
+        }
         float fr = s.fuelFraction(full);
-        vFuel.setText(s.fuel(full));
-        ((View) fuelFill.getParent()).setVisibility(fr < 0 || hidden.contains("fuelBar") ? View.GONE : View.VISIBLE);
         boolean lowFuel = s.warnings().contains("연료 부족") || (fr >= 0 && fr < 0.15f);
-        vFuel.setTextColor(lowFuel ? 0xFFF59E0B : Color.WHITE);
-        float shown = fr < 0 ? 0f : fr;
-        ((LinearLayout.LayoutParams) fuelFill.getLayoutParams()).weight = shown;
-        ((LinearLayout.LayoutParams) fuelEmpty.getLayoutParams()).weight = 1f - shown;
-        ((GradientDrawable) fuelFill.getBackground()).setColor(lowFuel ? 0xFFF59E0B : 0xFF38BDF8);
-        fuelFill.requestLayout();
-        String d = s.detailLine(hidden);
+        // 설정에서 고른 줄대로 나눕니다 (1 = 큰 글씨, 2·3 = 작은 글씨, 0 = 끔).
+        List<String> l1 = new java.util.ArrayList<String>(), l2 = new java.util.ArrayList<String>(), l3 = new java.util.ArrayList<String>();
+        for (String[] it : VehicleState.VALUES) {
+            int ln = lineOf(prefs, it[0]);
+            (ln == 1 ? l1 : ln == 2 ? l2 : ln == 3 ? l3 : new java.util.ArrayList<String>()).add(it[0]);
+        }
+        // 큰 글씨 줄: 값이 있는 칸만, 한 줄에 3칸씩.
+        List<String> bigShown = new java.util.ArrayList<String>();
+        for (String k : l1) {
+            String v = s.big(k, full);
+            if (v == null) continue;
+            bigShown.add(k);
+            TextView tv = bigValues.get(k);
+            tv.setText(v);
+            boolean orange = ("battery".equals(k) && s.batteryLow()) || ("fuel".equals(k) && lowFuel);
+            tv.setTextColor(orange ? 0xFFF59E0B : mainColor);
+        }
+        String flow = bigShown.toString();
+        if (!flow.equals(bigFlow)) { // 바뀔 때만 다시 놓습니다
+            bigFlow = flow;
+            for (View cv : bigCells.values()) {
+                if (cv.getParent() != null) ((android.view.ViewGroup) cv.getParent()).removeView(cv);
+            }
+            bigBox.removeAllViews();
+            LinearLayout r = null;
+            for (int k = 0; k < bigShown.size(); k++) {
+                if (k % VehicleState.PER_LINE == 0) {
+                    r = new LinearLayout(this);
+                    r.setOrientation(LinearLayout.HORIZONTAL);
+                    r.setGravity(Gravity.CENTER_HORIZONTAL);
+                    if (k > 0) r.setPadding(0, px(6), 0, 0);
+                    bigBox.addView(r);
+                }
+                r.addView(bigCells.get(bigShown.get(k)), cellParams());
+            }
+        }
+        bigBox.setVisibility(bigShown.isEmpty() ? View.GONE : View.VISIBLE);
+
+        fuelBar.setVisibility(fr < 0 || hidden.contains("fuelBar") ? View.GONE : View.VISIBLE);
+        fuelBar.set(fr < 0 ? 0f : fr, lowFuel ? 0xFFF59E0B : 0xFF38BDF8);
+        String d = s.lineText(l2, full);
         detail.setText(d);
         detail.setVisibility(d.length() > 0 ? View.VISIBLE : View.GONE);
-        String ex = s.extraLine(hidden);
+        String ex = s.lineText(l3, full);
         extra.setText(ex);
         extra.setVisibility(ex.length() > 0 ? View.VISIBLE : View.GONE);
         warn.setText(join(w));
         warn.setVisibility(w.isEmpty() ? View.GONE : View.VISIBLE);
 
-        StringBuilder cb = new StringBuilder();
-        if (!hidden.contains("range")) cb.append(s.range());
-        if (!hidden.contains("fuel") && fr >= 0) cb.append(cb.length() > 0 ? "  ·  " : "").append("연료 ").append(s.fuel(full));
-        if (!hidden.contains("outside")) cb.append(cb.length() > 0 ? "  ·  " : "").append("에어컨 ").append(s.acTemp());
-        if (!hidden.contains("battery")) cb.append(cb.length() > 0 ? "  ·  " : "").append("12V ").append(s.battery());
-        if (cb.length() == 0) cb.append(d.length() > 0 ? d : "차량 상태");
-        String c = cb.toString();
-        if (!w.isEmpty()) c += "  ·  ⚠ " + w.get(0);
+        // 작게 보기: 큰 글씨 줄에 고른 값을 글자로, 그다음 첫 경고.
+        List<String> cp = new java.util.ArrayList<String>();
+        for (String k : l1) {
+            String t = s.small(k, full);
+            if (t != null) cp.add(t);
+        }
+        if (!w.isEmpty()) cp.add("⚠ " + w.get(0));
+        String c = cp.isEmpty() ? (d.length() > 0 ? d : "차량 상태") : VehicleState.lines(cp);
         compactLine.setText(c);
 
         for (TextView l : cellLabels) l.setVisibility(hidden.contains("labels") ? View.GONE : View.VISIBLE);
-        boolean info = !hidden.contains("mediaInfo"), buttons = !hidden.contains("mediaButtons");
-        mediaRow.setVisibility(info || buttons ? View.VISIBLE : View.GONE);
-        mediaText.setVisibility(info ? View.VISIBLE : View.GONE);
-        int bv = buttons ? View.VISIBLE : View.GONE;
-        mediaPrev.setVisibility(bv);
-        mediaPlay.setVisibility(bv);
-        mediaNext.setVisibility(bv);
-        if (info || buttons) {
-            boolean playing = MediaListener.playing(this);
-            String np = MediaListener.nowPlaying();
-            mediaText.setText(np != null ? "♪ " + np : (playing ? "♪ 재생 중" : "♪ 일시정지"));
-            mediaPlay.setText(playing ? "||" : "▶");
-        }
+        // 미디어 줄(곡 정보·재생 버튼)은 뺐습니다: 이 헤드유닛에서 안드로이드 오토 음악은 곡 정보를 넘기지 않고
+        // 미디어 키도 받지 않았습니다 (실차, 2026-12-03).
 
         compactLine.setVisibility(compact ? View.VISIBLE : View.GONE);
         fullBox.setVisibility(compact ? View.GONE : View.VISIBLE);
@@ -601,6 +724,19 @@ public class OverlayService extends Service {
     }
 
     /** 설정에서 끈 항목 키 목록 */
+    public static final String K_LINE_PREFIX = "line_"; // line_range 등: 0 끔, 1 큰 글씨 줄, 2 둘째 줄, 3 셋째 줄
+
+    /** 값이 나올 줄. 예전 켜기/끄기 설정(show_키)이 있으면 그것을 따릅니다. */
+    static int lineOf(SharedPreferences p, String key) {
+        if (p.contains(K_LINE_PREFIX + key)) return p.getInt(K_LINE_PREFIX + key, 0);
+        int def = VehicleState.defaultLine(key);
+        if (p.contains(K_SHOW_PREFIX + key)) {
+            if (!p.getBoolean(K_SHOW_PREFIX + key, false)) return 0;
+            return def > 0 ? def : 3; // 예전에 켠 추가 항목은 셋째 줄
+        }
+        return def;
+    }
+
     static java.util.Set<String> hiddenItems(SharedPreferences p) {
         java.util.Set<String> h = new java.util.HashSet<String>();
         for (String[] it : VehicleState.ITEMS) {
@@ -610,11 +746,8 @@ public class OverlayService extends Service {
     }
 
     static String join(List<String> w) {
-        StringBuilder sb = new StringBuilder();
-        for (String x : w) {
-            if (sb.length() > 0) sb.append(" · ");
-            sb.append("⚠ ").append(x);
-        }
-        return sb.toString();
+        List<String> parts = new java.util.ArrayList<String>();
+        for (String x : w) parts.add("⚠ " + x);
+        return VehicleState.lines(parts);
     }
 }

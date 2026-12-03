@@ -1,13 +1,25 @@
-## 안드로이드 오토 상태 창 0.1.14
+## Android Auto Overlay for Palisade 0.2.3
 
-### 설치
-1. `palisade-aawidget-usb-0.1.14.zip` 을 풀어 `NEMESIS.data` 와 `packages/` 를 FAT32 USB 루트에 복사합니다.
-2. 시동을 켠 채 USB 를 꽂으면 NEMESIS 가 설치합니다. 이전 버전 위에 그대로 업데이트됩니다.
-3. (선택) 순정 메뉴·별(★) 버튼 바로가기: HMG-API 가 설치되어 있으면 `palisade-aawidget-shortcut-usb-1.0.0.zip` 도 같은 방법으로 설치합니다.
+- Warning popup: the ⚠ icon is three times larger and shown in yellow with white text on a black panel with a yellow border, so it stands out on the map. Its size follows the screen, not the widget size setting.
 
-### 표시 항목
-주행가능거리, 연료(주행가능거리 기준 추정, 가득 주유 후 설정에서 저장), 에어컨 설정 온도, 12V 배터리, 기어 P·R·N·D, 속도, 주차브레이크, 시트 열선·통풍, 누적주행거리, 경고(벨트·연료·워셔액·창문·선루프·요소수), 곡 정보와 재생 버튼. 모든 항목은 설정에서 하나씩 켜고 끌 수 있습니다.
+### Recent changes
+- 0.2.2: A new warning shows a large ⚠ and the warning name in the middle of the screen for 5 seconds. It doesn't block touches and can be turned off with "경고 팝업" (warning popup) in the settings. Sunroof open is no longer a warning.
+- 0.2.1: Version scheme changed (after 0.2.9 comes 0.3.0). Text colour and background colour choices, background transparency 0–100% (100% = fully transparent, with text shadows), free window size 40–250% with a resize handle and a size lock.
+- 0.1.27: Settings (fuel maximum, line choices, size, position, transparency) survive updates.
+- 0.1.26: "Instant fuel economy" renamed to "fuel economy".
+- 0.1.25: Each item's line is picked with [big] [2] [3] [off] buttons. The fuel maximum now follows the largest range seen.
+- 0.1.24: Choose the line for each item. The music line was removed.
+- 0.1.23: Play/previous/next buttons removed (Android Auto music on this head unit ignores media keys).
+- 0.1.22: The shortcut ships inside the widget package; one USB file installs both.
+- 0.1.21: At most three items per line.
+- 0.1.20: Engine RPM, tyre pressure and engine oil warnings.
+- 0.1.19: Real outside temperature and coolant temperature.
 
-### 알려진 제한
-- 기어 단수, 외기온, 트렁크 열림은 이 차에서 읽히는 값이 없어 표시하지 않습니다.
-- 곡 제목·가수는 안드로이드 오토가 헤드유닛에 넘겨주는 경우에만 나옵니다.
+### Install
+1. Unzip `palisade-aawidget-usb-0.2.3.zip` and copy `NEMESIS.data` and `packages/` to the root of a FAT32 USB stick.
+2. Plug the stick in with the ignition on; NEMESIS installs it, updating any earlier version in place.
+3. If HMG-API is installed, the stock-menu and star (★) button shortcut is installed too. No separate file is needed.
+4. For the NEMESIS package portal, upload `palisade.aawidget-0.2.3.zip`.
+
+### Known limitations
+- Gear number, trunk open, tyre pressure values (kPa), engine oil temperature and urea level are not available from this car's head unit, so they are not shown.

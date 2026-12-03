@@ -40,7 +40,7 @@ dex() { # dex <out.jar|out.dex> <classes dir>
 }
 
 echo "== 수집기 (collector.jar)"
-$JAVAC -bootclasspath "$AJAR" -d "$B/col" "$HERE/collector/src/com/palisade/aawidget/collector/Main.java"
+$JAVAC -bootclasspath "$AJAR" -d "$B/col" $(find "$HERE/collector/src" -name '*.java')
 dex "$B/pkg/lib/collector.jar" "$B/col"
 
 echo "== 상태 창 앱 (aawidget.apk)"
@@ -62,8 +62,10 @@ fi
 
 echo "== NEMESIS 패키지"
 cp -r "$HERE/package/NEMESIS.data" "$HERE/package/svc" "$HERE/package/scripts" "$B/pkg/"
+# 바로가기(HMG-API 모드)도 같은 패키지에 넣습니다: HMG-API가 있으면 postinstall 이 설치합니다.
+cp -r "$HERE/hmgapi-shortcut/nemesis/mod" "$B/pkg/"
 chmod 755 "$B/pkg/svc/"*.sh "$B/pkg/scripts/"*.sh
-(cd "$B/pkg" && zip -q -r -X ../usb/packages/palisade.aawidget.zip NEMESIS.data svc scripts lib app)
+(cd "$B/pkg" && zip -q -r -X ../usb/packages/palisade.aawidget.zip NEMESIS.data svc scripts lib app mod)
 cat > "$B/usb/NEMESIS.data" <<'EON'
 [nemesis]
 version=1.0
@@ -73,22 +75,11 @@ EON
 rm -f "$OUT/palisade-aawidget-usb.zip"
 (cd "$B/usb" && zip -q -r -X "$OUT/palisade-aawidget-usb.zip" NEMESIS.data packages)
 ls -l "$OUT/palisade-aawidget-usb.zip"
+# NEMESIS 포털 제출용: USB 감싸개 없이 패키지 자체 (NEMESIS.data 에 id 가 있는 쪽)
+cp "$B/usb/packages/palisade.aawidget.zip" "$OUT/palisade.aawidget.zip"
 
-echo "== 바로가기 NEMESIS 패키지 (HMG-API 모드를 담음)"
-S=$HERE/hmgapi-shortcut/nemesis
-mkdir -p "$B/sc/packages"
-(cd "$S" && chmod 755 scripts/*.sh bin/*.sh && zip -q -r -X "$B/sc/packages/hmgapi.palisade-aawidget-shortcut.zip" NEMESIS.data bin mod scripts)
-cat > "$B/sc/NEMESIS.data" <<'EON'
-[nemesis]
-version=1.0
-type=install
-path=packages/hmgapi.palisade-aawidget-shortcut.zip
-EON
-rm -f "$OUT/palisade-aawidget-shortcut-usb.zip"
-(cd "$B/sc" && zip -q -r -X "$OUT/palisade-aawidget-shortcut-usb.zip" NEMESIS.data packages)
-ls -l "$OUT/palisade-aawidget-shortcut-usb.zip"
 
-echo "== AA 길안내 분석 패키지 (읽기 전용)"
+echo "== AA navigation recon package (read-only)"
 R=$HERE/aa-nav-recon
 mkdir -p "$B/nr/packages"
 (cd "$R" && chmod 755 svc/*.sh scripts/*.sh && zip -q -r -X "$B/nr/packages/palisade.aanavrecon.zip" NEMESIS.data svc scripts)

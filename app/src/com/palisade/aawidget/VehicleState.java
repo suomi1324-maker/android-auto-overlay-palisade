@@ -85,13 +85,34 @@ public final class VehicleState {
 
     /**
      * 에어컨 설정 온도 "22°". getTemperatureC(키 outC)는 이름과 달리 외기온이 아니라 설정 온도입니다
-     * (실차 확인, 2026-12-02). 이 차에서 읽히는 외기온 값은 찾지 못했습니다.
+     * (실차 확인, 2026-12-02). 실제 외기온은 ambient() 입니다.
      * 키 이름은 이전 수집기와 맞추려고 outC 그대로 둡니다.
      */
     public String acTemp() {
         Double c = d("outC");
         if (c == null || c < 14 || c > 33) return "--";
         return trim(c) + "°";
+    }
+
+    /** 실제 외기온 "14°" (공조 알림 DatcStatus.mAmbientTempC, 수집기 0.1.9 부터). 없으면 null */
+    public String ambient() {
+        Double c = d("ambient");
+        if (c == null || c < -40 || c > 60) return null;
+        return trim(c) + "°";
+    }
+
+    /** 냉각수 온도 "84°" (HSAdvancedACN.engineTemperature_value, 시동 중 5초마다). 없으면 null */
+    public String coolant() {
+        Double c = d("coolant");
+        if (c == null || c < -40 || c > 150) return null;
+        return Math.round(c) + "°";
+    }
+
+    /** 엔진 회전수 "790 rpm" (시동 중 5초마다). 없으면 null */
+    public String rpm() {
+        Integer r = i("rpm");
+        if (r == null || r < 0 || r > 9000) return null;
+        return r + " rpm";
     }
 
     /** 12V 충전률 "68%" */
@@ -212,35 +233,140 @@ public final class VehicleState {
         Integer washer = i("washer");
         if (washer != null && washer == 1) w.add("워셔액 부족");
         if (batteryLow()) w.add("12V 배터리 낮음");
+        // 바퀴별 공기압 경고 (정상 차에서 넷 다 0). 0 이 아닌 바퀴만 이름을 붙입니다.
+        StringBuilder tp = new StringBuilder();
+        String[][] tires = {{"tpFl", "앞왼"}, {"tpFr", "앞오"}, {"tpRl", "뒤왼"}, {"tpRr", "뒤오"}};
+        for (String[] t : tires) {
+            Integer x = i(t[0]);
+            if (x != null && x != 0) tp.append(tp.length() > 0 ? "·" : "").append(t[1]);
+        }
+        if (tp.length() > 0) w.add("타이어 공기압 " + tp);
+        Integer tread = i("tread");
+        if (tread != null && tread != 0) w.add("타이어 점검");
+        Integer oil = i("engOil");
+        if (oil != null && oil != 0) w.add("엔진오일 경고");
         int open = 0;
         for (String k : new String[]{"wFl", "wFr", "wRl", "wRr"}) {
             Integer x = i(k);
             if (x != null && x == 1) open++;
         }
         if (open > 0) w.add("창문 " + open + "개 열림");
-        Integer sr = i("sunroof");
-        if (sr != null && sr >= 1 && sr <= 3) w.add("선루프 열림"); // 0 = 닫힘 (사용자 확인)
+        // 선루프 열림은 경고에서 뺐습니다 (사용자 요청 2026-12-03).
         return w;
     }
 
-    /** 둘째 줄: "P · 운전석 열선2 · 누적 48,214 km" */
-    /** 상태 창에서 켜고 끌 수 있는 항목 {키, 설정 화면 이름}. */
-    /** {키, 설정 화면 이름, 처음 설치했을 때 켜짐/꺼짐} */
+    /**
+     * 줄을 고를 수 있는 값 {키, 설정 화면 이름, 큰 칸 아래 이름, 처음 설치했을 때 줄}.
+     * 줄: 1 = 큰 글씨 줄, 2 = 둘째 줄, 3 = 셋째 줄, 0 = 끔. 같은 줄 안에서는 이 목록 순서대로 나옵니다.
+     */
+    public static final String[][] VALUES = {
+            {"range", "주행가능거리", "주행가능", "1"}, {"fuel", "연료", "연료(추정)", "1"},
+            {"outside", "에어컨 설정 온도", "에어컨 설정", "1"}, {"battery", "12V 배터리", "12V 배터리", "1"},
+            {"gear", "기어 P·R·N·D", "기어", "2"}, {"drive", "속도", "속도", "2"},
+            {"ambient", "외기온", "외기", "2"}, {"coolant", "냉각수 온도", "냉각수", "2"}, {"rpm", "엔진 회전수", "회전수", "2"},
+            {"epb", "주차브레이크", "주차브레이크", "2"}, {"seats", "시트 열선·통풍", "시트", "2"}, {"odo", "누적주행거리", "누적", "2"},
+            {"trip", "이번 주행 거리", "이번 주행", "0"}, {"runTime", "운행 시간", "운행", "0"}, {"driveTime", "주행 시간", "주행", "0"},
+            {"idleTime", "공회전 시간", "공회전", "0"}, {"eco", "연비", "연비", "0"}, {"accel", "가속 페달", "가속 페달", "0"},
+            {"steer", "조향각", "조향", "0"}, {"longAcc", "앞뒤 가속도", "가속도", "0"}, {"belts", "안전벨트", "벨트", "0"},
+    };
+
+    /** 켜고 끄기만 하는 항목 {키, 설정 화면 이름, 처음 설치했을 때 켜짐/꺼짐} */
     public static final String[][] ITEMS = {
-            {"range", "주행가능거리", "on"}, {"fuel", "연료", "on"}, {"outside", "에어컨 설정 온도", "on"},
-            {"battery", "12V 배터리", "on"}, {"gear", "기어 P·R·N·D", "on"}, {"drive", "속도", "on"},
-            {"epb", "주차브레이크", "on"},
-            {"seats", "시트 열선·통풍", "on"}, {"odo", "누적주행거리", "on"}, {"warn", "경고", "on"}, {"urea", "요소수 경고", "on"},
-            {"mediaInfo", "곡 제목·가수", "on"}, {"mediaButtons", "재생 버튼", "on"},
-            {"fuelBar", "연료 막대", "on"}, {"labels", "값 아래 작은 이름", "on"},
-            {"trip", "이번 주행 거리", "off"}, {"runTime", "운행 시간", "off"}, {"driveTime", "주행 시간", "off"},
-            {"idleTime", "공회전 시간", "off"}, {"eco", "순간 연비", "off"}, {"accel", "가속 페달", "off"},
-            {"steer", "조향각", "off"}, {"longAcc", "앞뒤 가속도", "off"}, {"belts", "안전벨트", "off"},
+            {"warn", "경고 줄", "on"}, {"alertPopup", "경고 팝업 (가운데 5초)", "on"}, {"urea", "요소수 경고", "on"},
+            {"fuelBar", "연료 막대", "on"}, {"labels", "큰 값 아래 작은 이름", "on"},
     };
 
     public static boolean defaultOn(String key) {
         for (String[] it : ITEMS) if (it[0].equals(key)) return "on".equals(it[2]);
         return false;
+    }
+
+    public static int defaultLine(String key) {
+        for (String[] it : VALUES) if (it[0].equals(key)) return Integer.parseInt(it[3]);
+        return 0;
+    }
+
+    public static String bigLabel(String key) {
+        for (String[] it : VALUES) if (it[0].equals(key)) return it[2];
+        return key;
+    }
+
+    /** 작은 글씨 줄에 쓰는 글자 ("외기 14°"). 값이 없으면 null. fullRangeKm 은 연료 계산용. */
+    public String small(String key, int fullRangeKm) {
+        if ("range".equals(key)) return rangeKm() == null ? null : "주행가능 " + range();
+        if ("fuel".equals(key)) return fuelFraction(fullRangeKm) < 0 ? null : "연료 " + fuel(fullRangeKm);
+        if ("outside".equals(key)) return "--".equals(acTemp()) ? null : "에어컨 " + acTemp();
+        if ("battery".equals(key)) return "--".equals(battery()) ? null : "12V " + battery();
+        if ("gear".equals(key)) return gear();
+        if ("drive".equals(key)) return drive();
+        if ("ambient".equals(key)) return ambient() == null ? null : "외기 " + ambient();
+        if ("coolant".equals(key)) return coolant() == null ? null : "냉각수 " + coolant();
+        if ("rpm".equals(key)) return rpm();
+        if ("epb".equals(key)) return epbOn() ? "주차브레이크" : null;
+        if ("seats".equals(key)) return seats();
+        if ("odo".equals(key)) return odometer() == null ? null : "누적 " + odometer();
+        return extra(key);
+    }
+
+    /** 큰 글씨 칸에 쓰는 값 ("14°"). 아래 작은 이름은 bigLabel(). 주요 4개는 값이 없어도 "--" 로 자리를 지킵니다. */
+    public String big(String key, int fullRangeKm) {
+        if ("range".equals(key)) return range();
+        if ("fuel".equals(key)) return fuelFraction(fullRangeKm) < 0 ? null : fuel(fullRangeKm);
+        if ("outside".equals(key)) return acTemp();
+        if ("battery".equals(key)) return battery();
+        if ("ambient".equals(key)) return ambient();
+        if ("coolant".equals(key)) return coolant();
+        if ("epb".equals(key)) return epbOn() ? "체결" : null;
+        if ("odo".equals(key)) return odometer();
+        String t = small(key, fullRangeKm);
+        if (t == null) return null;
+        String label = bigLabel(key) + " ";
+        return t.startsWith(label) ? t.substring(label.length()) : t;
+    }
+
+    /** 고른 키들의 작은 글씨를 한 줄에 3개씩 묶습니다. 시트처럼 여러 개가 든 값은 나눠서 셉니다. */
+    public String lineText(List<String> keys, int fullRangeKm) {
+        List<String> parts = new ArrayList<String>();
+        for (String k : keys) {
+            String t = small(k, fullRangeKm);
+            if (t == null) continue;
+            for (String x : t.split(" · ")) parts.add(x);
+        }
+        return lines(parts);
+    }
+
+    String extra(String key) {
+        if ("trip".equals(key)) {
+            Double o = d("odo"), st = d("startOdo");
+            if (o != null && st != null && o > 0 && st > 0 && o >= st && o - st < 5000) return "이번 주행 " + trim(o - st) + " km";
+            return null;
+        }
+        if ("runTime".equals(key)) return hm(i("runTime")) == null ? null : "운행 " + hm(i("runTime"));
+        if ("driveTime".equals(key)) return hm(i("driveTime")) == null ? null : "주행 " + hm(i("driveTime"));
+        if ("idleTime".equals(key)) return hm(i("idleTime")) == null ? null : "공회전 " + hm(i("idleTime"));
+        if ("eco".equals(key)) {
+            Double e = d("curEco");
+            return e != null && e > 0 && e < 100 ? "연비 " + trim(e) + " km/L" : null;
+        }
+        if ("accel".equals(key)) {
+            Double a = d("accel");
+            return a != null && a >= 0 && a <= 100 ? "가속 페달 " + Math.round(a) + "%" : null;
+        }
+        if ("steer".equals(key)) {
+            Double x = d("steer");
+            return x != null && Math.abs(x) <= 1080 ? "조향 " + trim(x) + "°" : null;
+        }
+        if ("longAcc".equals(key)) {
+            Double g = d("longAcc");
+            return g != null && Math.abs(g) < 5 ? String.format(Locale.US, "가속도 %.2fg", g) : null;
+        }
+        if ("belts".equals(key)) {
+            Integer db = i("drvBelt"), ab = i("asstBelt");
+            if (db == null && ab == null) return null;
+            return "벨트 운전석 " + (db == null ? "--" : db == 1 ? "체결" : "풀림")
+                    + ", 조수석 " + (ab == null ? "--" : ab == 1 ? "체결" : "풀림");
+        }
+        return null;
     }
 
     static String hm(Integer sec) {
@@ -249,47 +375,13 @@ public final class VehicleState {
         return m >= 60 ? (m / 60) + "시간 " + (m % 60) + "분" : m + "분";
     }
 
-    /** 셋째 줄: 켠 추가 항목만. 값이 없으면 그 항목은 뺍니다. */
+    /** 예전 셋째 줄 (추가 항목). hidden 에 든 것은 뺍니다. */
     public String extraLine(java.util.Set<String> hidden) {
-        List<String> parts = new ArrayList<String>();
-        if (!hidden.contains("trip")) {
-            Double o = d("odo"), st = d("startOdo");
-            if (o != null && st != null && o > 0 && st > 0 && o >= st && o - st < 5000) {
-                parts.add("이번 주행 " + trim(o - st) + " km");
-            }
+        List<String> keys = new ArrayList<String>();
+        for (String k : new String[]{"trip", "runTime", "driveTime", "idleTime", "eco", "accel", "steer", "longAcc", "belts"}) {
+            if (!hidden.contains(k)) keys.add(k);
         }
-        if (!hidden.contains("runTime") && hm(i("runTime")) != null) parts.add("운행 " + hm(i("runTime")));
-        if (!hidden.contains("driveTime") && hm(i("driveTime")) != null) parts.add("주행 " + hm(i("driveTime")));
-        if (!hidden.contains("idleTime") && hm(i("idleTime")) != null) parts.add("공회전 " + hm(i("idleTime")));
-        if (!hidden.contains("eco")) {
-            Double e = d("curEco");
-            if (e != null && e > 0 && e < 100) parts.add("순간 연비 " + trim(e) + " km/L");
-        }
-        if (!hidden.contains("accel")) {
-            Double a = d("accel");
-            if (a != null && a >= 0 && a <= 100) parts.add("가속 페달 " + Math.round(a) + "%");
-        }
-        if (!hidden.contains("steer")) {
-            Double s = d("steer");
-            if (s != null && Math.abs(s) <= 1080) parts.add("조향 " + trim(s) + "°");
-        }
-        if (!hidden.contains("longAcc")) {
-            Double g = d("longAcc");
-            if (g != null && Math.abs(g) < 5) parts.add(String.format(Locale.US, "가속도 %.2fg", g));
-        }
-        if (!hidden.contains("belts")) {
-            Integer db = i("drvBelt"), ab = i("asstBelt");
-            if (db != null || ab != null) {
-                parts.add("벨트 운전석 " + (db == null ? "--" : db == 1 ? "체결" : "풀림")
-                        + " · 조수석 " + (ab == null ? "--" : ab == 1 ? "체결" : "풀림"));
-            }
-        }
-        StringBuilder sb = new StringBuilder();
-        for (String p : parts) {
-            if (sb.length() > 0) sb.append(" · ");
-            sb.append(p);
-        }
-        return sb.toString();
+        return lineText(keys, 0);
     }
 
     public String detailLine() {
@@ -298,27 +390,22 @@ public final class VehicleState {
 
     /** hidden 에 든 항목(gear, drive, epb, seats, odo)은 빼고 만듭니다. */
     public String detailLine(java.util.Set<String> hidden) {
+        List<String> keys = new ArrayList<String>();
+        for (String k : new String[]{"gear", "drive", "ambient", "coolant", "rpm", "epb", "seats", "odo"}) {
+            if (!hidden.contains(k)) keys.add(k);
+        }
+        return lineText(keys, 0);
+    }
+
+    /** 한 줄에 최대 이만큼만 넣고 다음 줄로 넘깁니다 (사용자 요청 2026-12-03). */
+    public static final int PER_LINE = 3;
+
+    /** "a · b · c\nd · e" */
+    public static String lines(List<String> parts) {
         StringBuilder sb = new StringBuilder();
-        String g = hidden.contains("gear") ? null : gear();
-        if (g != null) sb.append(g);
-        String dr = hidden.contains("drive") ? null : drive();
-        if (dr != null) {
-            if (sb.length() > 0) sb.append(" · ");
-            sb.append(dr);
-        }
-        if (!hidden.contains("epb") && epbOn()) {
-            if (sb.length() > 0) sb.append(" · ");
-            sb.append("주차브레이크");
-        }
-        String s = hidden.contains("seats") ? null : seats();
-        if (s != null) {
-            if (sb.length() > 0) sb.append(" · ");
-            sb.append(s);
-        }
-        String o = hidden.contains("odo") ? null : odometer();
-        if (o != null) {
-            if (sb.length() > 0) sb.append(" · ");
-            sb.append("누적 ").append(o);
+        for (int k = 0; k < parts.size(); k++) {
+            if (k > 0) sb.append(k % PER_LINE == 0 ? "\n" : " · ");
+            sb.append(parts.get(k));
         }
         return sb.toString();
     }

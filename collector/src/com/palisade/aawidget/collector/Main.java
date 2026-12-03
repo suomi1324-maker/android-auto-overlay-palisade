@@ -33,8 +33,9 @@ import java.util.concurrent.TimeUnit;
  */
 public class Main {
 
-    static final String VERSION = "0.1.6";
+    static final String VERSION = "0.1.10";
     static final int DIAG_PORT = 47821;
+    static final int EVENT_PORT = 47822; // 설정 화면의 "이벤트 기록": 순정 서비스 알림을 3분 동안 기록
     static final int PORT = 47820;
     static final String STATE_DIR = "/data/local/tmp/palisade-aawidget";
 
@@ -65,7 +66,7 @@ public class Main {
             {"wFr", BCM, "getAstWdwOpenState"},
             {"wRl", BCM, "getRLWdwOpenState"},
             {"wRr", BCM, "getRRWdwOpenState"},
-            {"sunroof", BCM, "getSunRoofOpnSta"},               // 0 = 닫힘 (사용자 확인), 3 = 열림·틸트로 추정
+            {"sunroof", BCM, "getSunRoofOpnSta"},               // 0·3 = 닫힘 (실차), 1 = 열림
             {"epb", BCM, "getEpbStatus"},                       // 주차브레이크: 주행 1, 주차 2 (2 = 체결)
             // 기어: 단수는 읽히지 않습니다(getGearPosition 은 늘 0). P·R·N 만 있고, 셋 다 아니면 D 로 봅니다.
             {"pgsP", PGS, "getGearPStatus"},                    // true = P
@@ -89,9 +90,16 @@ public class Main {
             {"rrSeat", BCM, "getRRSeatHeatState"},
             // 아래 둘은 누적거리처럼 (byte) 0 을 넘기는 조회 메서드. 이 차에서 값이 나오는지 미확인.
             {"startOdo", HSCAN, "getStartOdometer", "byte0"},   // 시동 걸 때 누적거리 → 이번 주행 거리
-            {"curEco", HSCAN, "getCurrentFuelEconomy", "byte0"},// 순간 연비
+            {"curEco", HSCAN, "getCurrentFuelEconomy", "byte0"},// 연비 (km/L)
             // 요소수: 잔량 % 가 아니라 경고 단계로 봅니다 (세 기록 모두 0 = 정상). 0 이 아니면 경고만 띄웁니다.
             {"urea", TMU, "getUrealTankInfo", "byte0"},
+            // 계기판 조사 0.1.1 (2026-12-03): 바퀴별 공기압 '경고' 칸 (kPa 아님, 정상 차에서 넷 다 0), 마모 경고, 엔진오일 경고 (0).
+            {"tpFl", HSCAN, "getFrontLeftTirePressureStatus"},
+            {"tpFr", HSCAN, "getFrontRightTirePressureStatus"},
+            {"tpRl", HSCAN, "getRearLeftTirePressureStatus"},
+            {"tpRr", HSCAN, "getRearRightTirePressureStatus"},
+            {"tread", HSCAN, "getTread_Warn"},
+            {"engOil", HSCAN, "getEngineOilStatus"},
     };
 
     static class Read {
@@ -142,6 +150,13 @@ public class Main {
             }, "aawidget-diag");
             diag.setDaemon(true);
             diag.start();
+            Thread ev = new Thread(new Runnable() {
+                public void run() {
+                    serveEvents();
+                }
+            }, "aawidget-events");
+            ev.setDaemon(true);
+            ev.start();
             int tick = 0;
             while (true) {
                 if (tick % 60 == 0) bind(); // 순정 서비스가 재시작됐을 때 다시 붙습니다.
@@ -162,6 +177,10 @@ public class Main {
 
     /** 각 서비스에 붙고 메서드를 찾습니다. 없는 것은 건너뜁니다. */
     static void bind() {
+        try { // 알림으로만 오는 값 (Live). 안드로이드 클래스를 써서 PC 시험에서는 없습니다.
+            Class.forName("com.palisade.aawidget.collector.Live").getDeclaredMethod("ensure").invoke(null);
+        } catch (Throwable ignored) {
+        }
         Map<String, Object> proxies = new HashMap<String, Object>();
         Map<String, Class<?>> ifaces = new HashMap<String, Class<?>>();
         if (reads.isEmpty()) {
@@ -243,6 +262,11 @@ public class Main {
             String v = r.value.replace(';', ',').replace('=', ':').replace('\n', ' ');
             sb.append(';').append(r.key).append('=').append(v);
         }
+        try {
+            Class.forName("com.palisade.aawidget.collector.Live").getDeclaredMethod("append", StringBuilder.class, long.class)
+                    .invoke(null, sb, now);
+        } catch (Throwable ignored) {
+        }
         return sb.toString();
     }
 
@@ -307,6 +331,35 @@ public class Main {
             }
         } catch (Throwable t) {
             System.err.println("aawidget: diag server failed: " + t);
+        }
+    }
+
+    static void serveEvents() {
+        try {
+            ServerSocket ss = new ServerSocket(EVENT_PORT, 2, InetAddress.getByName("127.0.0.1"));
+            while (true) {
+                Socket s = ss.accept();
+                try {
+                    // EventRecorder 는 android.os.Binder 를 써서 PC 시험에서는 빠지므로 이름으로 부릅니다.
+                    Class<?> c = Class.forName("com.palisade.aawidget.collector.EventRecorder");
+                    String r = (String) c.getMethod("run", int.class).invoke(null, 180);
+                    OutputStream out = s.getOutputStream();
+                    out.write(r.getBytes("UTF-8"));
+                    out.flush();
+                } catch (Throwable t) {
+                    try {
+                        s.getOutputStream().write(("기록 실패: " + t).getBytes("UTF-8"));
+                    } catch (Throwable ignored) {
+                    }
+                } finally {
+                    try {
+                        s.close();
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            System.err.println("aawidget: event server failed: " + t);
         }
     }
 
