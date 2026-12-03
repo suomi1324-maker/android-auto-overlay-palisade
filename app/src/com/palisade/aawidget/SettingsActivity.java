@@ -47,7 +47,7 @@ public class SettingsActivity extends Activity {
         col.addView(label("언제 띄울까요"));
         modeRow = row();
         col.addView(modeRow);
-        col.addView(label("항목마다 나올 줄 (누를 때마다 큰 줄 → 2줄 → 3줄 → 끔) · 아래 몇 개는 켜기/끄기"));
+        col.addView(label("항목마다 나올 줄 고르기 (큰 줄 · 2줄 · 3줄 · 끔, 한 줄에 3개까지)"));
         itemBox = new LinearLayout(this);
         itemBox.setOrientation(LinearLayout.VERTICAL);
         col.addView(itemBox);
@@ -73,8 +73,9 @@ public class SettingsActivity extends Activity {
 
         col.addView(label("연료 (주행가능거리로 추정)"));
         col.addView(small("이 차는 연료량 값을 주지 않습니다 (게이지 단계로 보이던 값은 주유 전후 모두 13이라 연료량이 아니었습니다). "
-                + "가득 주유한 직후 아래 버튼을 누르면 그때 주행가능거리를 100%로 보고, 연료 칸과 막대를 그 비율로 보여 줍니다. "
-                + "저장 전에는 연료 칸과 막대가 나오지 않습니다."));
+                + "그래서 지금까지 본 가장 큰 주행가능거리를 100%로 보고, 연료 칸과 막대를 그 비율로 보여 줍니다. "
+                + "주유해서 주행가능거리가 더 커지면 그 값이 자동으로 새 최대치가 됩니다. "
+                + "최대치가 너무 크게 잡혔으면 가득 주유한 뒤 '지금이 가득'을 누르세요."));
         fuelInfo = small("");
         col.addView(fuelInfo);
         LinearLayout fuelRow = row();
@@ -91,7 +92,7 @@ public class SettingsActivity extends Activity {
                 showFuelInfo();
             }
         });
-        Button clearFull = button("초기화");
+        Button clearFull = button("최대치 지우기");
         clearFull.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 prefs.edit().remove(OverlayService.K_FUEL_FULL).commit();
@@ -219,7 +220,7 @@ public class SettingsActivity extends Activity {
         int full = prefs.getInt(OverlayService.K_FUEL_FULL, 0);
         Integer now = lastFuelLevel;
         fuelInfo.setText("지금 주행가능 " + (now == null ? "--" : now + " km") + " · 가득 "
-                + (full > 0 ? full + " km로 저장됨" : "저장 안 됨"));
+                + (full > 0 ? full + " km (최대치)" : "아직 없음"));
     }
 
     static String describe(String line) {
@@ -240,21 +241,38 @@ public class SettingsActivity extends Activity {
 
     private void rebuildChoices() {
         itemBox.removeAllViews();
-        // 값마다 나올 줄: 누를 때마다 큰 줄 → 2줄 → 3줄 → 끔. 같은 줄 안에서는 이 목록 순서대로 나옵니다.
-        // 한 줄에 3개씩 같은 폭으로 놓습니다 (5개씩이면 긴 이름이 화면 밖으로 밀려 눌리지 않았습니다).
-        java.util.List<Button> buttons = new java.util.ArrayList<Button>();
+        // 값마다 한 줄: 이름 + [끔][큰 줄][2줄][3줄] 중 하나를 바로 고릅니다. 같은 줄 안에서는 이 목록 순서대로 나옵니다.
         for (final String[] it : VehicleState.VALUES) {
             final int ln = OverlayService.lineOf(prefs, it[0]);
-            Button bt = choice(it[1] + ": " + LINE_NAMES[ln], ln != 0);
-            bt.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) {
-                    prefs.edit().putInt(OverlayService.K_LINE_PREFIX + it[0], (ln + 1) % 4).commit();
-                    changed();
-                }
-            });
-            buttons.add(bt);
+            LinearLayout r = row();
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            TextView name = new TextView(this);
+            name.setText(it[1]);
+            name.setTextColor(ln != 0 ? Color.WHITE : 0xFF94A3B8);
+            name.setTextSize(TypedValue.COMPLEX_UNIT_PX, 26);
+            r.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.4f));
+            for (final int choiceLine : new int[]{1, 2, 3, 0}) {
+                Button bt = choice(LINE_NAMES[choiceLine], choiceLine == ln);
+                bt.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        prefs.edit().putInt(OverlayService.K_LINE_PREFIX + it[0], choiceLine).commit();
+                        changed();
+                    }
+                });
+                r.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            }
+            itemBox.addView(r, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT));
         }
+        // 켜고 끄기만 하는 항목은 3개씩
+        LinearLayout r = null;
+        int n = 0;
         for (final String[] it : VehicleState.ITEMS) {
+            if (n % 3 == 0) {
+                r = row();
+                itemBox.addView(r, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT));
+            }
             final String key = OverlayService.K_SHOW_PREFIX + it[0];
             final boolean on = prefs.getBoolean(key, VehicleState.defaultOn(it[0]));
             Button bt = choice(it[1] + (on ? " 켜짐" : " 꺼짐"), on);
@@ -264,19 +282,10 @@ public class SettingsActivity extends Activity {
                     changed();
                 }
             });
-            buttons.add(bt);
+            r.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            n++;
         }
-        LinearLayout r = null;
-        for (int i = 0; i < buttons.size(); i++) {
-            if (i % 3 == 0) {
-                r = row();
-                itemBox.addView(r, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT));
-            }
-            r.addView(buttons.get(i), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        }
-        // 마지막 줄 빈칸 채우기 (버튼 폭이 다른 줄과 같게)
-        for (int k = buttons.size() % 3; k > 0 && k < 3; k++) {
+        for (int k = n % 3; k > 0 && k < 3; k++) {
             r.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
         }
         modeRow.removeAllViews();

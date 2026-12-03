@@ -493,6 +493,12 @@ public class OverlayService extends Service {
         List<String> w = hidden.contains("warn") ? new java.util.ArrayList<String>() : s.warnings();
         if (hidden.contains("urea")) w.remove(VehicleState.UREA_WARN);
         int full = prefs.getInt(K_FUEL_FULL, 0);
+        // 가득 값 자동: 지금 주행가능거리가 저장한 최대치보다 크면 그것을 새 최대치(100%)로 삼습니다 (사용자 요청 2026-12-03).
+        Integer nowRange = fresh ? s.rangeKm() : null;
+        if (nowRange != null && nowRange > full) {
+            full = nowRange;
+            prefs.edit().putInt(K_FUEL_FULL, full).apply();
+        }
         float fr = s.fuelFraction(full);
         boolean lowFuel = s.warnings().contains("연료 부족") || (fr >= 0 && fr < 0.15f);
         // 설정에서 고른 줄대로 나눕니다 (1 = 큰 글씨, 2·3 = 작은 글씨, 0 = 끔).
