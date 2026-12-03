@@ -45,7 +45,7 @@ public class HostTest {
         eq("D", VehicleState.parse("t=1;pgsP=false;pgsR=false;pgsN=false").big("gear", 0), "큰 칸 기어");
         eq("주행가능 212 km · 12V 67%", VehicleState.parse("t=1;range=212;bat12v=67").lineText(java.util.Arrays.asList("range", "fuel", "battery"), 0), "줄 고르기");
         eq("[]", VehicleState.parse("t=1;sunroof=3").warnings(), "선루프 3 = 닫힘 (실차)");
-        eq("[선루프 열림]", VehicleState.parse("t=1;sunroof=1").warnings(), "선루프 1 = 열림");
+        eq("[]", VehicleState.parse("t=1;sunroof=1").warnings().toString(), "선루프 열림은 경고에서 뺌");
         eq("[]", VehicleState.parse("t=1;urea=0").warnings(), "요소수 0 = 정상");
         eq("[요소수 경고]", VehicleState.parse("t=1;urea=1").warnings(), "요소수 0 이 아니면 경고");
         eq("22°", VehicleState.parse("t=1;outC=22.0;acSet=16").acTemp(), "실차 12-02: 설정 22°");

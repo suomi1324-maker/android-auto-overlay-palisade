@@ -407,6 +407,62 @@ public class OverlayService extends Service {
     }
 
     private WindowManager.LayoutParams winParams;
+    private final java.util.Set<String> lastWarnings = new java.util.HashSet<String>();
+    private View alertView;
+    private final Runnable hideAlert = new Runnable() {
+        public void run() {
+            if (alertView != null) {
+                try {
+                    wm.removeView(alertView);
+                } catch (Throwable ignored) {
+                }
+                alertView = null;
+            }
+        }
+    };
+
+    /** 화면 한가운데: 큰 ⚠ 와 경고 이름. 배경은 투명, 눌리지 않는 창 (아래 화면 조작을 막지 않음). */
+    private void showAlert(List<String> warnings) {
+        h.removeCallbacks(hideAlert);
+        hideAlert.run();
+        try {
+            LinearLayout v = new LinearLayout(this);
+            v.setOrientation(LinearLayout.VERTICAL);
+            v.setGravity(Gravity.CENTER_HORIZONTAL);
+            TextView icon = new TextView(this);
+            icon.setText("⚠");
+            icon.setTextColor(0xFFF59E0B);
+            icon.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(150));
+            icon.setShadowLayer(px(8), 0, px(2), 0xE6000000);
+            icon.setGravity(Gravity.CENTER);
+            v.addView(icon);
+            for (String x : warnings) {
+                TextView t = new TextView(this);
+                t.setText(x);
+                t.setTextColor(Color.WHITE);
+                t.setTypeface(Typeface.DEFAULT_BOLD);
+                t.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(56));
+                t.setShadowLayer(px(8), 0, px(2), 0xF0000000);
+                t.setGravity(Gravity.CENTER);
+                v.addView(t);
+            }
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.TYPE_SYSTEM_ALERT,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT);
+            lp.gravity = Gravity.CENTER;
+            lp.setTitle("PalisadeAaWidgetAlert");
+            wm.addView(v, lp);
+            alertView = v;
+            h.postDelayed(hideAlert, 5000);
+        } catch (Throwable ignored) {
+            alertView = null;
+        }
+    }
     private int mainColor = 0xFFFFFFFF, subColor = 0xCCFFFFFF, labelColor = 0x99FFFFFF;
     private boolean textShadow;
 
@@ -544,6 +600,8 @@ public class OverlayService extends Service {
     }
 
     private void removeWindow() {
+        h.removeCallbacks(hideAlert);
+        hideAlert.run();
         if (!shown || root == null) {
             shown = false;
             return;
@@ -564,6 +622,16 @@ public class OverlayService extends Service {
         java.util.Set<String> hidden = hiddenItems(prefs);
         List<String> w = hidden.contains("warn") ? new java.util.ArrayList<String>() : s.warnings();
         if (hidden.contains("urea")) w.remove(VehicleState.UREA_WARN);
+        // 새로 생긴 경고는 화면 가운데에 5초 동안 크게 띄웁니다 (경고 줄을 꺼도 팝업은 따로 켜고 끕니다).
+        if (fresh) {
+            List<String> all = s.warnings();
+            if (hidden.contains("urea")) all.remove(VehicleState.UREA_WARN);
+            List<String> fresh1 = new java.util.ArrayList<String>();
+            for (String x : all) if (!lastWarnings.contains(x)) fresh1.add(x);
+            lastWarnings.clear();
+            lastWarnings.addAll(all);
+            if (!fresh1.isEmpty() && !hidden.contains("alertPopup")) showAlert(fresh1);
+        }
         int full = prefs.getInt(K_FUEL_FULL, 0);
         // 가득 값 자동: 지금 주행가능거리가 저장한 최대치보다 크면 그것을 새 최대치(100%)로 삼습니다 (사용자 요청 2026-12-03).
         Integer nowRange = fresh ? s.rangeKm() : null;

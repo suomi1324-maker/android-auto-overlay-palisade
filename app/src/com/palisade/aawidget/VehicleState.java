@@ -251,9 +251,7 @@ public final class VehicleState {
             if (x != null && x == 1) open++;
         }
         if (open > 0) w.add("창문 " + open + "개 열림");
-        Integer sr = i("sunroof");
-        // 0 = 닫힘. 3 도 닫힌 채로 나왔습니다(실차 0.1.14). 1 만 열림으로 봅니다.
-        if (sr != null && sr == 1) w.add("선루프 열림");
+        // 선루프 열림은 경고에서 뺐습니다 (사용자 요청 2026-12-03).
         return w;
     }
 
@@ -274,7 +272,7 @@ public final class VehicleState {
 
     /** 켜고 끄기만 하는 항목 {키, 설정 화면 이름, 처음 설치했을 때 켜짐/꺼짐} */
     public static final String[][] ITEMS = {
-            {"warn", "경고", "on"}, {"urea", "요소수 경고", "on"},
+            {"warn", "경고 줄", "on"}, {"alertPopup", "경고 팝업 (가운데 5초)", "on"}, {"urea", "요소수 경고", "on"},
             {"fuelBar", "연료 막대", "on"}, {"labels", "큰 값 아래 작은 이름", "on"},
     };
 
