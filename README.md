@@ -21,7 +21,7 @@ Gen5W 헤드유닛(Android 4.4, NEMESIS 설치된 팰리세이드 LX2)에서 **�
 | `collector/` | root 로 도는 수집기 (app_process). 순정 바인더 서비스의 인자 없는 조회 메서드만 부릅니다 |
 | `app/` | 상태 창 앱 (API 19, 오버레이 + 설정 화면 + 미디어 리스너) |
 | `package/` | NEMESIS 1.1 패키지 정의와 설치·제거 스크립트 |
-| `hmgapi-shortcut/` | 순정 메뉴·별(★) 버튼 바로가기 HMG-API 모드와, 그것을 설치하는 NEMESIS 패키지 |
+| `hmgapi-shortcut/` | 순정 메뉴·별(★) 버튼 바로가기 HMG-API 모드. 상태 창 패키지에 같이 들어가고, HMG-API가 있으면 설치 때 함께 설치됩니다 |
 | `test/` | PC 에서 도는 시험 (가짜 차량 서비스) |
 
 ## 빌드
