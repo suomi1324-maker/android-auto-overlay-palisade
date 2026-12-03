@@ -43,7 +43,15 @@ public class OverlayService extends Service {
     public static final String K_MODE = "mode";       // "aa" | "always" | "off"
     public static final String K_CORNER = "corner";   // 0 왼쪽 위, 1 오른쪽 위, 2 왼쪽 아래, 3 오른쪽 아래
     public static final String K_COMPACT = "compact";
-    public static final String K_ALPHA = "alpha";     // 배경 불투명도 40~100
+    public static final String K_ALPHA = "alpha";     // 배경 불투명도 0~100 (0 = 완전 투명)
+    public static final String K_TEXT_COLOR = "textColor"; // TEXT_COLORS 번호
+    public static final String K_BG_COLOR = "bgColor";     // BG_COLORS 번호
+    public static final String K_SIZE_LOCK = "sizeLock";   // true 면 창 오른쪽 아래 손잡이로 크기를 못 바꿈
+    public static final int SIZE_MIN = 40, SIZE_MAX = 250;
+    public static final String[] TEXT_COLOR_NAMES = {"흰색", "노랑", "하늘", "초록", "주황", "검정"};
+    public static final int[] TEXT_COLORS = {0xFFFFFFFF, 0xFFFDE047, 0xFF7DD3FC, 0xFF86EFAC, 0xFFFDBA74, 0xFF111111};
+    public static final String[] BG_COLOR_NAMES = {"남색", "검정", "회색", "흰색", "파랑", "초록"};
+    public static final int[] BG_COLORS = {0x080E18, 0x000000, 0x374151, 0xF8FAFC, 0x1E3A8A, 0x14532D};
     // 가득 주유 뒤 사용자가 저장한 주행가능거리 km (0 = 아직 없음). 예전 "fuelFull"(게이지 단계)은 연료량이 아니어서 버립니다.
     public static final String K_FUEL_FULL = "fuelFullRange";
     public static final String K_SIZE = "size";       // 창 크기 % (60~140, 글자·여백이 함께 커지고 작아짐)
@@ -230,7 +238,7 @@ public class OverlayService extends Service {
         DisplayMetrics dm = getResources().getDisplayMetrics();
         int w = Math.max(dm.widthPixels, dm.heightPixels);
         // 화면 기준 배율 × 설정의 창 크기(%)
-        int size = Math.max(50, Math.min(150, prefs.getInt(K_SIZE, 100)));
+        int size = Math.max(SIZE_MIN, Math.min(SIZE_MAX, prefs.getInt(K_SIZE, 100)));
         return w / 1920f * size / 100f;
     }
 
@@ -243,6 +251,8 @@ public class OverlayService extends Service {
         t.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(sizePx));
         t.setTextColor(color);
         t.setSingleLine(true);
+        // 배경이 옅으면 지도 위에서도 읽히게 글자에 그림자를 줍니다.
+        if (textShadow) t.setShadowLayer(Math.max(2, px(3)), 0, Math.max(1, px(1)), mainColor == 0xFF111111 ? 0xCCFFFFFF : 0xE6000000);
         if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
         return t;
     }
@@ -266,7 +276,7 @@ public class OverlayService extends Service {
         c.setOrientation(LinearLayout.VERTICAL);
         c.setGravity(Gravity.CENTER_HORIZONTAL);
         c.addView(value);
-        TextView l = text(14, 0xFF94A3B8, false);
+        TextView l = text(14, labelColor, false);
         l.setText(label);
         c.addView(l);
         cellLabels.add(l);
@@ -275,17 +285,23 @@ public class OverlayService extends Service {
 
     private void buildViews() {
         cellLabels.clear();
-        int alpha = Math.max(40, Math.min(100, prefs.getInt(K_ALPHA, 80)));
+        int alpha = Math.max(0, Math.min(100, prefs.getInt(K_ALPHA, 80)));
+        mainColor = TEXT_COLORS[Math.max(0, Math.min(TEXT_COLORS.length - 1, prefs.getInt(K_TEXT_COLOR, 0)))];
+        subColor = (mainColor & 0x00FFFFFF) | 0xCC000000;   // 작은 글씨는 조금 옅게
+        labelColor = (mainColor & 0x00FFFFFF) | 0x99000000;
+        textShadow = alpha < 50;
+        int bgRgb = BG_COLORS[Math.max(0, Math.min(BG_COLORS.length - 1, prefs.getInt(K_BG_COLOR, 0)))];
         LinearLayout box = new FitBox(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(px(20), px(12), px(20), px(12));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.argb(alpha * 255 / 100, 8, 14, 24));
+        bg.setColor(((alpha * 255 / 100) << 24) | bgRgb);
         bg.setCornerRadius(px(20));
-        bg.setStroke(Math.max(1, px(2)), 0x6638BDF8);
+        // 완전 투명이면 테두리도 없앱니다.
+        if (alpha > 0) bg.setStroke(Math.max(1, px(2)), 0x6638BDF8);
         box.setBackgroundDrawable(bg);
 
-        compactLine = text(22, Color.WHITE, true);
+        compactLine = text(22, mainColor, true);
         // 화면보다 길면 자르지 않고 두 줄로 접습니다.
         compactLine.setSingleLine(false);
         compactLine.setMaxLines(4);
@@ -297,7 +313,7 @@ public class OverlayService extends Service {
         bigCells.clear();
         bigFlow = null;
         for (String[] it : VehicleState.VALUES) {
-            TextView v = text(30, Color.WHITE, true);
+            TextView v = text(30, mainColor, true);
             bigValues.put(it[0], v);
             bigCells.put(it[0], cell(v, it[2]));
         }
@@ -309,12 +325,12 @@ public class OverlayService extends Service {
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(10));
         bp.topMargin = px(8);
         fullBox.addView(fuelBar, bp);
-        detail = text(18, 0xFFCBD5E1, false);
+        detail = text(18, subColor, false);
         wrap(detail);
         detail.setGravity(Gravity.CENTER_HORIZONTAL);
         detail.setPadding(0, px(6), 0, 0);
         fullBox.addView(detail);
-        extra = text(18, 0xFFCBD5E1, false);
+        extra = text(18, subColor, false);
         extra.setGravity(Gravity.CENTER_HORIZONTAL);
         wrap(extra);
         fullBox.addView(extra);
@@ -325,9 +341,21 @@ public class OverlayService extends Service {
         box.addView(fullBox);
 
 
-        status = text(15, 0xFF94A3B8, false);
+        status = text(15, labelColor, false);
         status.setGravity(Gravity.CENTER_HORIZONTAL);
         box.addView(status);
+
+        // 오른쪽 아래 손잡이: 끌어서 창 크기를 바꿉니다. 설정에서 크기를 잠그면 숨깁니다.
+        if (!prefs.getBoolean(K_SIZE_LOCK, false)) {
+            final TextView grip = text(20, labelColor, true);
+            grip.setText("◢");
+            LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            glp.gravity = Gravity.RIGHT;
+            grip.setPadding(px(16), 0, 0, 0);
+            box.addView(grip, glp);
+            attachResize(grip);
+        }
 
         // 누르면 작게/크게, 길게 누르면 설정 화면
         box.setOnClickListener(new View.OnClickListener() {
@@ -379,6 +407,50 @@ public class OverlayService extends Service {
     }
 
     private WindowManager.LayoutParams winParams;
+    private int mainColor = 0xFFFFFFFF, subColor = 0xCCFFFFFF, labelColor = 0x99FFFFFF;
+    private boolean textShadow;
+
+    /** 손잡이를 끌면 크기(%)를 보여 주고, 놓으면 그 크기로 창을 다시 만듭니다. */
+    private void attachResize(final TextView grip) {
+        grip.setOnTouchListener(new View.OnTouchListener() {
+            float downX;
+            int startSize, startW, newSize;
+
+            public boolean onTouch(View view, android.view.MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case android.view.MotionEvent.ACTION_DOWN:
+                        downX = e.getRawX();
+                        startSize = Math.max(SIZE_MIN, Math.min(SIZE_MAX, prefs.getInt(K_SIZE, 100)));
+                        newSize = startSize;
+                        startW = root == null ? 1 : Math.max(1, root.getWidth());
+                        return true;
+                    case android.view.MotionEvent.ACTION_MOVE:
+                        newSize = Math.max(SIZE_MIN, Math.min(SIZE_MAX,
+                                Math.round(startSize * (startW + (e.getRawX() - downX)) / startW)));
+                        grip.setText(newSize + "% ◢");
+                        return true;
+                    case android.view.MotionEvent.ACTION_UP:
+                        if (newSize != startSize) {
+                            prefs.edit().putInt(K_SIZE, newSize).commit();
+                            h.post(new Runnable() {
+                                public void run() {
+                                    removeWindow();
+                                    addWindow();
+                                    render();
+                                }
+                            });
+                        } else {
+                            grip.setText("◢");
+                        }
+                        return true;
+                    case android.view.MotionEvent.ACTION_CANCEL:
+                        grip.setText("◢");
+                        return true;
+                }
+                return false;
+            }
+        });
+    }
 
     /**
      * 끌어서 옮기기. 손가락이 조금(12px) 이상 움직이면 끌기로 보고 누르기·길게 누르기를 취소합니다.
@@ -516,7 +588,7 @@ public class OverlayService extends Service {
             TextView tv = bigValues.get(k);
             tv.setText(v);
             boolean orange = ("battery".equals(k) && s.batteryLow()) || ("fuel".equals(k) && lowFuel);
-            tv.setTextColor(orange ? 0xFFF59E0B : Color.WHITE);
+            tv.setTextColor(orange ? 0xFFF59E0B : mainColor);
         }
         String flow = bigShown.toString();
         if (!flow.equals(bigFlow)) { // 바뀔 때만 다시 놓습니다

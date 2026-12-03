@@ -22,12 +22,12 @@ public class SettingsActivity extends Activity {
     private volatile Integer lastFuelLevel;
     private TextView info;
     private final Handler h = new Handler();
-    private LinearLayout modeRow, cornerRow, alphaRow, itemBox, sizeRow;
+    private LinearLayout modeRow, cornerRow, alphaRow, itemBox, sizeRow, textColorRow, bgColorRow;
 
     static final String[][] MODES = {{"aa", "안드로이드 오토일 때"}, {"always", "항상"}, {"off", "끄기"}};
     static final String[] CORNERS = {"왼쪽 위", "오른쪽 위", "왼쪽 아래", "오른쪽 아래"};
-    static final int[] ALPHAS = {50, 70, 85, 100};
-    static final int[] SIZES = {60, 75, 90, 100, 120, 140};
+    static final int[] TRANSPARENCY = {0, 20, 40, 60, 80, 100}; // 배경 투명도 % (100 = 완전 투명)
+    static final int[] SIZE_STEPS = {-10, -5, 5, 10};
 
     @Override
     protected void onCreate(Bundle b) {
@@ -55,11 +55,19 @@ public class SettingsActivity extends Activity {
         cornerRow = row();
         col.addView(cornerRow);
         col.addView(label("창 크기 (글자도 같이 바뀝니다)"));
+        col.addView(small("버튼으로 바꾸거나, 창 오른쪽 아래 ◢ 손잡이를 끌어서 바꿉니다 (놓으면 적용). "
+                + "잠그면 손잡이가 사라져 잘못 눌러 크기가 바뀌지 않습니다."));
         sizeRow = row();
         col.addView(sizeRow);
-        col.addView(label("배경 진하기"));
+        col.addView(label("배경 투명도 (100% = 완전 투명)"));
         alphaRow = row();
         col.addView(alphaRow);
+        col.addView(label("글자색"));
+        textColorRow = row();
+        col.addView(textColorRow);
+        col.addView(label("배경색"));
+        bgColorRow = row();
+        col.addView(bgColorRow);
 
         Button preview = button("15초 미리보기");
         preview.setOnClickListener(new View.OnClickListener() {
@@ -316,28 +324,67 @@ public class SettingsActivity extends Activity {
             cornerRow.addView(bt);
         }
         sizeRow.removeAllViews();
-        int size = prefs.getInt(OverlayService.K_SIZE, 100);
-        for (final int z : SIZES) {
-            Button bt = choice(z + "%", z == size);
+        final int size = Math.max(OverlayService.SIZE_MIN, Math.min(OverlayService.SIZE_MAX, prefs.getInt(OverlayService.K_SIZE, 100)));
+        final boolean locked = prefs.getBoolean(OverlayService.K_SIZE_LOCK, false);
+        for (int i = 0; i < SIZE_STEPS.length; i++) {
+            final int step = SIZE_STEPS[i];
+            if (i == SIZE_STEPS.length / 2) {
+                TextView cur = new TextView(this);
+                cur.setText(size + "%");
+                cur.setTextColor(Color.WHITE);
+                cur.setGravity(Gravity.CENTER);
+                cur.setTextSize(TypedValue.COMPLEX_UNIT_PX, 28);
+                sizeRow.addView(cur, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            }
+            Button bt = button((step > 0 ? "+" : "−") + Math.abs(step) + "%");
+            bt.setEnabled(!locked);
             bt.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
+                    int z = Math.max(OverlayService.SIZE_MIN, Math.min(OverlayService.SIZE_MAX, size + step));
                     prefs.edit().putInt(OverlayService.K_SIZE, z).commit();
                     changed();
                 }
             });
-            sizeRow.addView(bt);
+            sizeRow.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         }
+        Button lock = choice(locked ? "크기 잠김 (풀기)" : "크기 잠그기", locked);
+        lock.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                prefs.edit().putBoolean(OverlayService.K_SIZE_LOCK, !locked).commit();
+                changed();
+            }
+        });
+        sizeRow.addView(lock, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.6f));
+
         alphaRow.removeAllViews();
-        int alpha = prefs.getInt(OverlayService.K_ALPHA, 80);
-        for (final int a : ALPHAS) {
-            Button bt = choice(a + "%", Math.abs(a - alpha) <= 5);
+        int transparency = 100 - Math.max(0, Math.min(100, prefs.getInt(OverlayService.K_ALPHA, 80)));
+        for (final int t : TRANSPARENCY) {
+            Button bt = choice(t + "%", Math.abs(t - transparency) < 10);
             bt.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
-                    prefs.edit().putInt(OverlayService.K_ALPHA, a).commit();
+                    prefs.edit().putInt(OverlayService.K_ALPHA, 100 - t).commit();
                     changed();
                 }
             });
-            alphaRow.addView(bt);
+            alphaRow.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        colorRow(textColorRow, OverlayService.K_TEXT_COLOR, OverlayService.TEXT_COLOR_NAMES);
+        colorRow(bgColorRow, OverlayService.K_BG_COLOR, OverlayService.BG_COLOR_NAMES);
+    }
+
+    private void colorRow(LinearLayout r, final String key, String[] names) {
+        r.removeAllViews();
+        int cur = prefs.getInt(key, 0);
+        for (int i = 0; i < names.length; i++) {
+            final int c = i;
+            Button bt = choice(names[i], i == cur);
+            bt.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    prefs.edit().putInt(key, c).commit();
+                    changed();
+                }
+            });
+            r.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         }
     }
 
