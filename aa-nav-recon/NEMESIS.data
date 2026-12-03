@@ -1,0 +1,19 @@
+[nemesis]
+version=1.1
+id=palisade.aanavrecon
+name=Palisade AA 길안내 분석 (읽기 전용)
+type=service
+package-version=0.1.0
+short-desc="안드로이드 오토 길안내 중 로그 기록 (읽기 전용)"
+detailed-desc="설치 직후와 다음 시동 2번, 각 45분 동안 로그와 화면 상태를 기록합니다. 설치에 쓴 USB(또는 palisade-aanav 폴더가 있는 USB)를 꽂으면 결과와 분석용 시스템 파일 사본을 USB로 복사합니다. 설정, 계기판, 차량 장치에는 아무것도 보내지 않습니다."
+os="any"
+models="any"
+postinstall=scripts/postinstall.sh
+preuninstall=scripts/preuninstall.sh
+
+[service.0]
+name=recorder
+kind=sh
+path=svc/aanav.sh
+uid=root
+mode=restart

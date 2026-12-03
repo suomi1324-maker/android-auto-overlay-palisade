@@ -87,3 +87,17 @@ EON
 rm -f "$OUT/palisade-aawidget-shortcut-usb.zip"
 (cd "$B/sc" && zip -q -r -X "$OUT/palisade-aawidget-shortcut-usb.zip" NEMESIS.data packages)
 ls -l "$OUT/palisade-aawidget-shortcut-usb.zip"
+
+echo "== AA 길안내 분석 패키지 (읽기 전용)"
+R=$HERE/aa-nav-recon
+mkdir -p "$B/nr/packages"
+(cd "$R" && chmod 755 svc/*.sh scripts/*.sh && zip -q -r -X "$B/nr/packages/palisade.aanavrecon.zip" NEMESIS.data svc scripts)
+cat > "$B/nr/NEMESIS.data" <<'EON'
+[nemesis]
+version=1.0
+type=install
+path=packages/palisade.aanavrecon.zip
+EON
+rm -f "$OUT/palisade-aanav-recon-usb.zip"
+(cd "$B/nr" && zip -q -r -X "$OUT/palisade-aanav-recon-usb.zip" NEMESIS.data packages)
+ls -l "$OUT/palisade-aanav-recon-usb.zip"
