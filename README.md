@@ -10,6 +10,8 @@ Shows your car's status as a small widget on top of Android Auto.
 
 ![Warning popup](docs/alert.png)
 
+![Settings in tabs with text size per line](docs/settings.png)
+
 _Example images: the background is a simplified drawing of the Android Auto screen, and the box in the top-right corner is this app's status widget. On-screen labels are in Korean because the app's interface is Korean._
 
 A NEMESIS package for the Gen5W head unit (Android 4.4, Hyundai Palisade LX2 with NEMESIS installed) that draws a **small vehicle status window over the Android Auto screen**.
