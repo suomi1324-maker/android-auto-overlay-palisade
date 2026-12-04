@@ -84,7 +84,11 @@ public class SettingsActivity extends Activity {
 
         // 항목
         p = pages[1];
-        p.addView(label("항목마다 나올 줄 (한 줄에 3개까지)"));
+        p.addView(label("표시 항목"));
+        TextView notice = small("※ 각 줄에는 3개씩만 표시됩니다. 같은 줄에 3개보다 많이 고르면 다음 줄로 넘어갑니다.");
+        notice.setTextColor(0xFFF59E0B);
+        notice.setPadding(0, 0, 0, 10);
+        p.addView(notice);
         itemBox = new LinearLayout(this);
         itemBox.setOrientation(LinearLayout.VERTICAL);
         p.addView(itemBox);
@@ -298,29 +302,34 @@ public class SettingsActivity extends Activity {
                     LinearLayout.LayoutParams.WRAP_CONTENT));
         }
         itemBox.removeAllViews();
-        // 값마다 한 줄: 이름 + [끔][큰 줄][2줄][3줄] 중 하나를 바로 고릅니다. 같은 줄 안에서는 이 목록 순서대로 나옵니다.
+        // 항목마다 이름 + [표시줄 ○○ ▾] 버튼 하나. 누르면 첫줄·둘째줄·셋째줄·끔 중에서 고릅니다. 두 칸씩 놓습니다.
+        LinearLayout pair = null;
+        int idx = 0;
         for (final String[] it : VehicleState.VALUES) {
             final int ln = OverlayService.lineOf(prefs, it[0]);
-            LinearLayout r = row();
-            r.setGravity(Gravity.CENTER_VERTICAL);
+            if (idx % 2 == 0) {
+                pair = row();
+                itemBox.addView(pair, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT));
+            }
             TextView name = new TextView(this);
             name.setText(it[1]);
             name.setTextColor(ln != 0 ? Color.WHITE : 0xFF94A3B8);
             name.setTextSize(TypedValue.COMPLEX_UNIT_PX, 26);
-            r.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.4f));
-            for (final int choiceLine : new int[]{1, 2, 3, 0}) {
-                Button bt = choice(LINE_NAMES[choiceLine], choiceLine == ln);
-                bt.setOnClickListener(new View.OnClickListener() {
-                    public void onClick(View v) {
-                        prefs.edit().putInt(OverlayService.K_LINE_PREFIX + it[0], choiceLine).commit();
-                        changed();
-                    }
-                });
-                r.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            }
-            itemBox.addView(r, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT));
+            name.setGravity(Gravity.CENTER_VERTICAL);
+            name.setPadding(idx % 2 == 1 ? 40 : 0, 0, 0, 0);
+            pair.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.3f));
+            Button bt = button("표시줄  " + LINE_NAMES[ln] + " ▾");
+            bt.setTextColor(0xFF38BDF8);
+            bt.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    pickLine(it, ln);
+                }
+            });
+            pair.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            idx++;
         }
+        if (idx % 2 == 1) pair.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 2.3f));
         // 켜고 끄기만 하는 항목은 3개씩
         LinearLayout r = null;
         int n = 0;
@@ -461,7 +470,29 @@ public class SettingsActivity extends Activity {
         return bt;
     }
 
-    static final String[] LINE_NAMES = {"끔", "큰 줄", "2줄", "3줄"};
+    static final String[] LINE_NAMES = {"끔", "첫줄", "둘째줄", "셋째줄"};
+
+    /** 표시줄 고르기 창: 첫줄 · 둘째줄 · 셋째줄 · 끔. 누르면 바로 저장하고 닫습니다. */
+    private void pickLine(final String[] it, int cur) {
+        final int[] lines = {1, 2, 3, 0};
+        String[] names = new String[lines.length];
+        int checked = 0;
+        for (int i = 0; i < lines.length; i++) {
+            names[i] = LINE_NAMES[lines[i]];
+            if (lines[i] == cur) checked = i;
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(it[1] + " · 표시줄")
+                .setSingleChoiceItems(names, checked, new android.content.DialogInterface.OnClickListener() {
+                    public void onClick(android.content.DialogInterface d, int which) {
+                        prefs.edit().putInt(OverlayService.K_LINE_PREFIX + it[0], lines[which]).commit();
+                        d.dismiss();
+                        changed();
+                    }
+                })
+                .setNegativeButton("닫기", null)
+                .show();
+    }
 
     private Button choice(String s, boolean on) {
         Button bt = button(on ? "● " + s : s);

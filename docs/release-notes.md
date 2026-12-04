@@ -1,10 +1,10 @@
-## Android Auto Overlay for Palisade 0.2.9
+## Android Auto Overlay for Palisade 0.3.0
 
-- The small labels under the big values on the first line are bold too.
-- Text size can be set for each line separately (big line, line 2, line 3, warning line), 60–200% in 10% steps, on top of the overall window size.
-- The settings screen is split into tabs (Basic, Items, Text & colour, Fuel, Check), so only one group of options is shown at a time. The old media diagnostic button is gone.
+- Items tab: each item now has a single "표시줄" (line) button showing its current line. Tapping it opens a picker with first line, second line, third line or off. Items are laid out two per row, so the list is much shorter.
+- A notice above the item list says each line shows at most 3 items.
 
 ### Recent changes
+- 0.2.9: Bold first-line labels, text size per line, settings split into tabs.
 - 0.2.8: Lines 2 and 3 are bold.
 - 0.2.7: The warning popup icon is drawn as a yellow triangle, so it shows on the head unit.
 - 0.2.6: Window sizing back to the 0.1.24 presets (60–140%); resize handle and size lock removed.
@@ -24,10 +24,10 @@
 - 0.1.19: Real outside temperature and coolant temperature.
 
 ### Install
-1. Unzip `palisade-aawidget-usb-0.2.9.zip` and copy `NEMESIS.data` and `packages/` to the root of a FAT32 USB stick.
+1. Unzip `palisade-aawidget-usb-0.3.0.zip` and copy `NEMESIS.data` and `packages/` to the root of a FAT32 USB stick.
 2. Plug the stick in with the ignition on; NEMESIS installs it, updating any earlier version in place.
 3. If HMG-API is installed, the stock-menu and star (★) button shortcut is installed too. No separate file is needed.
-4. For the NEMESIS package portal, upload `palisade.aawidget-0.2.9.zip`.
+4. For the NEMESIS package portal, upload `palisade.aawidget-0.3.0.zip`.
 
 ### Known limitations
 - Gear number, trunk open, tyre pressure values (kPa), engine oil temperature and urea level are not available from this car's head unit, so they are not shown.
