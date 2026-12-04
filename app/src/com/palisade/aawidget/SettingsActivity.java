@@ -18,11 +18,15 @@ import android.widget.TextView;
 public class SettingsActivity extends Activity {
 
     private SharedPreferences prefs;
-    private TextView fuelInfo, diagInfo, eventInfo;
+    private TextView fuelInfo, eventInfo;
     private volatile Integer lastFuelLevel;
     private TextView info;
     private final Handler h = new Handler();
-    private LinearLayout modeRow, cornerRow, alphaRow, itemBox, sizeRow, textColorRow, bgColorRow;
+    private LinearLayout modeRow, cornerRow, alphaRow, itemBox, sizeRow, textColorRow, bgColorRow, tabRow, fontBox;
+    static final String[] TABS = {"기본", "항목", "글씨·색", "연료", "점검"};
+    static final String[] FONT_LINES = {"큰 줄", "2줄", "3줄", "경고 줄"};
+    private final LinearLayout[] pages = new LinearLayout[TABS.length];
+    private static int tab = 0;
 
     static final String[][] MODES = {{"aa", "안드로이드 오토일 때"}, {"always", "항상"}, {"off", "끄기"}};
     static final String[] CORNERS = {"왼쪽 위", "오른쪽 위", "왼쪽 아래", "오른쪽 아래"};
@@ -46,32 +50,28 @@ public class SettingsActivity extends Activity {
         } catch (Throwable ignored) {
         }
         col.addView(title("안드로이드 오토 상태 창" + ver));
-        col.addView(small("안드로이드 오토 화면 구석에 주행가능거리, 연료, 바깥 온도, 12V 배터리를 띄웁니다. "
-                + "창을 누르면 작게/크게, 끌면 위치 이동, 길게 누르면 이 설정 화면이 열립니다."));
+        col.addView(small("창을 누르면 작게/크게, 끌면 위치 이동, 길게 누르면 이 설정 화면이 열립니다."));
 
-        col.addView(label("언제 띄울까요"));
+        // 메뉴는 탭으로 나눠 한 번에 한 묶음만 보입니다.
+        tabRow = row();
+        col.addView(tabRow);
+        for (int i = 0; i < TABS.length; i++) {
+            pages[i] = new LinearLayout(this);
+            pages[i].setOrientation(LinearLayout.VERTICAL);
+            col.addView(pages[i]);
+        }
+
+        // 기본
+        LinearLayout p = pages[0];
+        p.addView(label("언제 띄울까요"));
         modeRow = row();
-        col.addView(modeRow);
-        col.addView(label("항목마다 나올 줄 고르기 (큰 줄 · 2줄 · 3줄 · 끔, 한 줄에 3개까지)"));
-        itemBox = new LinearLayout(this);
-        itemBox.setOrientation(LinearLayout.VERTICAL);
-        col.addView(itemBox);
-        col.addView(label("위치 (창을 끌어서 옮겨도 됩니다)"));
+        p.addView(modeRow);
+        p.addView(label("위치 (창을 끌어서 옮겨도 됩니다)"));
         cornerRow = row();
-        col.addView(cornerRow);
-        col.addView(label("창 크기 (글자도 같이 바뀝니다)"));
+        p.addView(cornerRow);
+        p.addView(label("창 크기 (전체)"));
         sizeRow = row();
-        col.addView(sizeRow);
-        col.addView(label("배경 투명도 (100% = 완전 투명)"));
-        alphaRow = row();
-        col.addView(alphaRow);
-        col.addView(label("글자색"));
-        textColorRow = row();
-        col.addView(textColorRow);
-        col.addView(label("배경색"));
-        bgColorRow = row();
-        col.addView(bgColorRow);
-
+        p.addView(sizeRow);
         Button preview = button("15초 미리보기");
         preview.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
@@ -80,15 +80,37 @@ public class SettingsActivity extends Activity {
                 moveTaskToBack(true);
             }
         });
-        col.addView(preview);
+        p.addView(preview);
 
-        col.addView(label("연료 (주행가능거리로 추정)"));
-        col.addView(small("이 차는 연료량 값을 주지 않습니다 (게이지 단계로 보이던 값은 주유 전후 모두 13이라 연료량이 아니었습니다). "
-                + "그래서 지금까지 본 가장 큰 주행가능거리를 100%로 보고, 연료 칸과 막대를 그 비율로 보여 줍니다. "
-                + "주유해서 주행가능거리가 더 커지면 그 값이 자동으로 새 최대치가 됩니다. "
-                + "최대치가 너무 크게 잡혔으면 가득 주유한 뒤 '지금이 가득'을 누르세요."));
+        // 항목
+        p = pages[1];
+        p.addView(label("항목마다 나올 줄 (한 줄에 3개까지)"));
+        itemBox = new LinearLayout(this);
+        itemBox.setOrientation(LinearLayout.VERTICAL);
+        p.addView(itemBox);
+
+        // 글씨·색
+        p = pages[2];
+        p.addView(label("줄마다 글씨 크기"));
+        fontBox = new LinearLayout(this);
+        fontBox.setOrientation(LinearLayout.VERTICAL);
+        p.addView(fontBox);
+        p.addView(label("글자색"));
+        textColorRow = row();
+        p.addView(textColorRow);
+        p.addView(label("배경색"));
+        bgColorRow = row();
+        p.addView(bgColorRow);
+        p.addView(label("배경 투명도 (100% = 완전 투명)"));
+        alphaRow = row();
+        p.addView(alphaRow);
+
+        // 연료
+        p = pages[3];
+        p.addView(label("연료 (주행가능거리로 추정)"));
+        p.addView(small("지금까지 본 가장 큰 주행가능거리를 100%로 봅니다. 주유해서 더 커지면 자동으로 새 최대치가 됩니다."));
         fuelInfo = small("");
-        col.addView(fuelInfo);
+        p.addView(fuelInfo);
         LinearLayout fuelRow = row();
         Button setFull = button("지금이 가득 → 저장");
         setFull.setOnClickListener(new View.OnClickListener() {
@@ -113,36 +135,17 @@ public class SettingsActivity extends Activity {
         });
         fuelRow.addView(setFull);
         fuelRow.addView(clearFull);
-        col.addView(fuelRow);
+        p.addView(fuelRow);
 
-        col.addView(label("미디어 곡 정보"));
-        col.addView(small("안드로이드 오토에서 음악을 틀어 둔 채로 아래 버튼을 누르면, 곡 제목이 어디로 오는지 찾는 기록을 "
-                + "USB의 palisade-aawidget 폴더에 저장합니다. 그 파일을 보내 주시면 제목·가수 표시를 맞춥니다."));
-        diagInfo = small("");
-        col.addView(diagInfo);
-        Button diag = button("미디어 진단 저장 (USB)");
-        diag.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                diagInfo.setText("저장 중… (10~30초)");
-                new Thread(new Runnable() {
-                    public void run() {
-                        final String r = requestDiag();
-                        runOnUiThread(new Runnable() {
-                            public void run() {
-                                diagInfo.setText(r);
-                            }
-                        });
-                    }
-                }).start();
-            }
-        });
-        col.addView(diag);
-
-        col.addView(label("계기판 값 찾기 (TPMS·요소수 등)"));
-        col.addView(small("순정 서비스가 알림으로만 보내는 값을 3분 동안 기록해 USB의 palisade-aawidget 폴더에 저장합니다. "
-                + "누르고 그대로 3분 기다려 주세요. 주행하거나 문·창문·선루프를 여닫으면 더 많이 잡힙니다."));
+        // 점검
+        p = pages[4];
+        p.addView(label("지금 읽은 값"));
+        info = small("");
+        p.addView(info);
+        p.addView(label("계기판 값 찾기"));
+        p.addView(small("3분 동안 기록해 USB의 palisade-aawidget 폴더에 저장합니다."));
         eventInfo = small("");
-        col.addView(eventInfo);
+        p.addView(eventInfo);
         Button rec = button("이벤트 기록 3분 (USB)");
         rec.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
@@ -159,11 +162,7 @@ public class SettingsActivity extends Activity {
                 }).start();
             }
         });
-        col.addView(rec);
-
-        col.addView(label("지금 읽은 값"));
-        info = small("");
-        col.addView(info);
+        p.addView(rec);
 
         ScrollView sv = new ScrollView(this);
         sv.addView(col);
@@ -251,6 +250,53 @@ public class SettingsActivity extends Activity {
     }
 
     private void rebuildChoices() {
+        tabRow.removeAllViews();
+        for (int i = 0; i < TABS.length; i++) {
+            final int t = i;
+            Button bt = choice(TABS[i], i == tab);
+            bt.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    tab = t;
+                    rebuildChoices();
+                }
+            });
+            tabRow.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            pages[i].setVisibility(i == tab ? View.VISIBLE : View.GONE);
+        }
+        fontBox.removeAllViews();
+        for (int i = 0; i < FONT_LINES.length; i++) {
+            final String key = OverlayService.K_FONT_PREFIX + (i + 1);
+            final int cur = Math.max(OverlayService.FONT_MIN, Math.min(OverlayService.FONT_MAX, prefs.getInt(key, 100)));
+            LinearLayout r = row();
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            TextView name = new TextView(this);
+            name.setText(FONT_LINES[i]);
+            name.setTextColor(Color.WHITE);
+            name.setTextSize(TypedValue.COMPLEX_UNIT_PX, 26);
+            r.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.2f));
+            for (final int step : new int[]{-10, 0, 10}) {
+                if (step == 0) {
+                    TextView v = new TextView(this);
+                    v.setText(cur + "%");
+                    v.setTextColor(0xFF38BDF8);
+                    v.setGravity(Gravity.CENTER);
+                    v.setTextSize(TypedValue.COMPLEX_UNIT_PX, 28);
+                    r.addView(v, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                    continue;
+                }
+                Button bt = button(step < 0 ? "작게 −" : "크게 +");
+                bt.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        int z = Math.max(OverlayService.FONT_MIN, Math.min(OverlayService.FONT_MAX, cur + step));
+                        prefs.edit().putInt(key, z).commit();
+                        changed();
+                    }
+                });
+                r.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            }
+            fontBox.addView(r, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
         itemBox.removeAllViews();
         // 값마다 한 줄: 이름 + [끔][큰 줄][2줄][3줄] 중 하나를 바로 고릅니다. 같은 줄 안에서는 이 목록 순서대로 나옵니다.
         for (final String[] it : VehicleState.VALUES) {

@@ -53,6 +53,14 @@ public class OverlayService extends Service {
     public static final int[] BG_COLORS = {0x080E18, 0x000000, 0x374151, 0xF8FAFC, 0x1E3A8A, 0x14532D};
     // 가득 주유 뒤 사용자가 저장한 주행가능거리 km (0 = 아직 없음). 예전 "fuelFull"(게이지 단계)은 연료량이 아니어서 버립니다.
     public static final String K_FUEL_FULL = "fuelFullRange";
+    /** 줄별 글씨 크기 % (fs1 큰 줄, fs2 둘째 줄, fs3 셋째 줄, fs4 경고 줄). 창 크기와 곱해집니다. */
+    public static final String K_FONT_PREFIX = "fs";
+    public static final int FONT_MIN = 60, FONT_MAX = 200;
+
+    private float fs(int line) {
+        return Math.max(FONT_MIN, Math.min(FONT_MAX, prefs.getInt(K_FONT_PREFIX + line, 100))) / 100f;
+    }
+
     public static final String K_SIZE = "size";       // 창 크기 % (60~140, 글자·여백이 함께 커지고 작아짐)
     public static final String K_POS_X = "posX";     // 끌어서 옮긴 위치 (왼쪽 위 기준 px, -1 = 모서리 설정 사용)
     public static final String K_POS_Y = "posY";
@@ -275,7 +283,7 @@ public class OverlayService extends Service {
         c.setOrientation(LinearLayout.VERTICAL);
         c.setGravity(Gravity.CENTER_HORIZONTAL);
         c.addView(value);
-        TextView l = text(14, labelColor, false);
+        TextView l = text(14 * fs(1), labelColor, true);
         l.setText(label);
         c.addView(l);
         cellLabels.add(l);
@@ -300,7 +308,7 @@ public class OverlayService extends Service {
         if (alpha > 0) bg.setStroke(Math.max(1, px(2)), 0x6638BDF8);
         box.setBackgroundDrawable(bg);
 
-        compactLine = text(22, mainColor, true);
+        compactLine = text(22 * fs(1), mainColor, true);
         // 화면보다 길면 자르지 않고 두 줄로 접습니다.
         compactLine.setSingleLine(false);
         compactLine.setMaxLines(4);
@@ -312,7 +320,7 @@ public class OverlayService extends Service {
         bigCells.clear();
         bigFlow = null;
         for (String[] it : VehicleState.VALUES) {
-            TextView v = text(30, mainColor, true);
+            TextView v = text(30 * fs(1), mainColor, true);
             bigValues.put(it[0], v);
             bigCells.put(it[0], cell(v, it[2]));
         }
@@ -324,16 +332,16 @@ public class OverlayService extends Service {
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(10));
         bp.topMargin = px(8);
         fullBox.addView(fuelBar, bp);
-        detail = text(18, subColor, true);
+        detail = text(18 * fs(2), subColor, true);
         wrap(detail);
         detail.setGravity(Gravity.CENTER_HORIZONTAL);
         detail.setPadding(0, px(6), 0, 0);
         fullBox.addView(detail);
-        extra = text(18, subColor, true);
+        extra = text(18 * fs(3), subColor, true);
         extra.setGravity(Gravity.CENTER_HORIZONTAL);
         wrap(extra);
         fullBox.addView(extra);
-        warn = text(18, 0xFFF59E0B, true);
+        warn = text(18 * fs(4), 0xFFF59E0B, true);
         wrap(warn);
         warn.setGravity(Gravity.CENTER_HORIZONTAL);
         fullBox.addView(warn);
