@@ -18,7 +18,7 @@ import android.widget.TextView;
 public class SettingsActivity extends Activity {
 
     private SharedPreferences prefs;
-    private TextView fuelInfo, eventInfo;
+    private TextView fuelInfo, eventInfo, recentApps;
     private volatile Integer lastFuelLevel;
     private TextView info;
     private final Handler h = new Handler();
@@ -28,7 +28,7 @@ public class SettingsActivity extends Activity {
     private final LinearLayout[] pages = new LinearLayout[TABS.length];
     private static int tab = 0;
 
-    static final String[][] MODES = {{"aa", "안드로이드 오토일 때"}, {"always", "항상"}, {"off", "끄기"}};
+    static final String[][] MODES = {{"aa", "안드로이드 오토"}, {"aacp", "AA + 카플레이"}, {"always", "항상"}, {"off", "끄기"}};
     static final String[] CORNERS = {"왼쪽 위", "오른쪽 위", "왼쪽 아래", "오른쪽 아래"};
     static final int[] TRANSPARENCY = {0, 20, 40, 60, 80, 100}; // 배경 투명도 % (100 = 완전 투명)
     static final int[] SIZES = {60, 75, 90, 100, 120, 140};
@@ -143,6 +143,9 @@ public class SettingsActivity extends Activity {
 
         // 점검
         p = pages[4];
+        p.addView(label("최근 화면에 나온 앱 (카플레이에서 안 뜨면 이 목록을 보내 주세요)"));
+        recentApps = small("");
+        p.addView(recentApps);
         p.addView(label("지금 읽은 값"));
         info = small("");
         p.addView(info);
@@ -200,6 +203,8 @@ public class SettingsActivity extends Activity {
                     runOnUiThread(new Runnable() {
                         public void run() {
                             info.setText(txt);
+                            String ra = prefs.getString(OverlayService.K_RECENT_APPS, "");
+                            recentApps.setText(ra.length() == 0 ? "아직 없음" : ra);
                             showFuelInfo();
                         }
                     });

@@ -40,7 +40,8 @@ import java.util.List;
 public class OverlayService extends Service {
 
     public static final String PREFS = "aawidget";
-    public static final String K_MODE = "mode";       // "aa" | "always" | "off"
+    public static final String K_MODE = "mode";       // "aa" | "aacp"(AA·카플레이) | "always" | "off"
+    public static final String K_RECENT_APPS = "recentApps"; // 최근 맨 앞에 온 앱 (카플레이 앱 이름 확인용)
     public static final String K_CORNER = "corner";   // 0 왼쪽 위, 1 오른쪽 위, 2 왼쪽 아래, 3 오른쪽 아래
     public static final String K_COMPACT = "compact";
     public static final String K_ALPHA = "alpha";     // 배경 불투명도 0~100 (0 = 완전 투명)
@@ -155,7 +156,9 @@ public class OverlayService extends Service {
         String mode = prefs.getString(K_MODE, "aa");
         topPackage = topPackage();
         boolean preview = SystemClock.uptimeMillis() < previewUntil;
-        boolean want = preview || "always".equals(mode) || ("aa".equals(mode) && isAndroidAuto(topPackage));
+        noteTop(topPackage);
+        boolean want = preview || "always".equals(mode) || ("aa".equals(mode) && isAndroidAuto(topPackage))
+                || ("aacp".equals(mode) && (isAndroidAuto(topPackage) || isCarPlay(topPackage)));
         if (!want) {
             removeWindow();
             return;
@@ -163,6 +166,30 @@ public class OverlayService extends Service {
         fetchAsync();
         if (!shown) addWindow();
         render();
+    }
+
+    /** 카플레이 화면 앱: 이름에 carplay 가 들어간 패키지 (헤드유닛마다 이름이 달라 넓게 봅니다). */
+    static boolean isCarPlay(String pkg) {
+        if (pkg == null) return false;
+        String l = pkg.toLowerCase(java.util.Locale.US);
+        return l.contains("carplay") || l.contains("car_play") || l.contains("cplay");
+    }
+
+    private String lastNoted = "";
+
+    /** 맨 앞 앱이 바뀌면 최근 5개를 저장합니다. 설정의 점검 탭에서 카플레이 앱 이름을 확인할 수 있습니다. */
+    private void noteTop(String pkg) {
+        if (pkg == null || pkg.length() == 0 || pkg.equals(lastNoted) || pkg.equals(getPackageName())) return;
+        lastNoted = pkg;
+        String old = prefs.getString(K_RECENT_APPS, "");
+        StringBuilder sb = new StringBuilder(pkg);
+        int n = 1;
+        for (String x : old.split("\n")) {
+            if (x.length() == 0 || x.equals(pkg) || n >= 5) continue;
+            sb.append('\n').append(x);
+            n++;
+        }
+        prefs.edit().putString(K_RECENT_APPS, sb.toString()).commit();
     }
 
     static boolean isAndroidAuto(String pkg) {
