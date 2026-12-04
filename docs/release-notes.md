@@ -1,9 +1,9 @@
-## Android Auto Overlay for Palisade 0.2.6
+## Android Auto Overlay for Palisade 0.2.7
 
-- Window sizing is back to how it worked in 0.1.24: pick the size in the settings (60, 75, 90, 100, 120 or 140%). The resize handle, the size lock and the 0.2.4/0.2.5 window-fitting changes are removed. A saved size above 150% is treated as 150%.
-- Colours, transparency, the warning popup and the version in the settings title stay.
+- Warning popup: the ⚠ icon now shows on the head unit. It is drawn as a yellow triangle with a black exclamation mark instead of a very large text character, which Android 4.4 did not render (only the panel and the warning text appeared).
 
 ### Recent changes
+- 0.2.6: Window sizing back to the 0.1.24 presets (60–140%); resize handle and size lock removed.
 - 0.2.5: Second attempt at the narrow-window fix; settings title shows the version.
 - 0.2.4: First attempt at the narrow-window fix.
 - 0.2.3: Warning popup: the ⚠ icon is three times larger and shown in yellow with white text on a black panel with a yellow border, so it stands out on the map. Its size follows the screen, not the widget size setting.
@@ -20,10 +20,10 @@
 - 0.1.19: Real outside temperature and coolant temperature.
 
 ### Install
-1. Unzip `palisade-aawidget-usb-0.2.6.zip` and copy `NEMESIS.data` and `packages/` to the root of a FAT32 USB stick.
+1. Unzip `palisade-aawidget-usb-0.2.7.zip` and copy `NEMESIS.data` and `packages/` to the root of a FAT32 USB stick.
 2. Plug the stick in with the ignition on; NEMESIS installs it, updating any earlier version in place.
 3. If HMG-API is installed, the stock-menu and star (★) button shortcut is installed too. No separate file is needed.
-4. For the NEMESIS package portal, upload `palisade.aawidget-0.2.6.zip`.
+4. For the NEMESIS package portal, upload `palisade.aawidget-0.2.7.zip`.
 
 ### Known limitations
 - Gear number, trunk open, tyre pressure values (kPa), engine oil temperature and urea level are not available from this car's head unit, so they are not shown.

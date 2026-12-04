@@ -426,12 +426,14 @@ public class OverlayService extends Service {
             bg.setStroke(Math.max(2, Math.round(4 * k)), 0xFFF59E0B);
             v.setBackgroundDrawable(bg);
             v.setPadding(Math.round(70 * k), Math.round(20 * k), Math.round(70 * k), Math.round(36 * k));
-            TextView icon = new TextView(this);
-            icon.setText("⚠");
-            icon.setTextColor(0xFFFACC15);
-            icon.setIncludeFontPadding(false);
-            icon.setTextSize(TypedValue.COMPLEX_UNIT_PX, Math.round(Math.max(250, 450 - 90 * (warnings.size() - 1)) * k)); // 경고가 여럿이면 화면에 들어가게 줄임
-            icon.setGravity(Gravity.CENTER);
+            // ⚠ 글자 대신 직접 그린 아이콘 (큰 글자는 4.4에서 안 그려짐). 경고가 여럿이면 화면에 들어가게 줄입니다.
+            WarnIcon icon = new WarnIcon(this, Math.round(Math.max(220, 380 - 70 * (warnings.size() - 1)) * k));
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            ilp.gravity = Gravity.CENTER_HORIZONTAL;
+            ilp.topMargin = Math.round(20 * k);
+            ilp.bottomMargin = Math.round(16 * k);
+            icon.setLayoutParams(ilp);
             v.addView(icon);
             for (String x : warnings) {
                 TextView t = new TextView(this);
