@@ -1,8 +1,9 @@
-## Android Auto Overlay for Palisade 0.2.7
+## Android Auto Overlay for Palisade 0.2.8
 
-- Warning popup: the ⚠ icon now shows on the head unit. It is drawn as a yellow triangle with a black exclamation mark instead of a very large text character, which Android 4.4 did not render (only the panel and the warning text appeared).
+- The second and third lines of the widget are now bold, so they are easier to read on the map. The warning line was already bold.
 
 ### Recent changes
+- 0.2.7: The warning popup icon is drawn as a yellow triangle, so it shows on the head unit.
 - 0.2.6: Window sizing back to the 0.1.24 presets (60–140%); resize handle and size lock removed.
 - 0.2.5: Second attempt at the narrow-window fix; settings title shows the version.
 - 0.2.4: First attempt at the narrow-window fix.
@@ -20,10 +21,10 @@
 - 0.1.19: Real outside temperature and coolant temperature.
 
 ### Install
-1. Unzip `palisade-aawidget-usb-0.2.7.zip` and copy `NEMESIS.data` and `packages/` to the root of a FAT32 USB stick.
+1. Unzip `palisade-aawidget-usb-0.2.8.zip` and copy `NEMESIS.data` and `packages/` to the root of a FAT32 USB stick.
 2. Plug the stick in with the ignition on; NEMESIS installs it, updating any earlier version in place.
 3. If HMG-API is installed, the stock-menu and star (★) button shortcut is installed too. No separate file is needed.
-4. For the NEMESIS package portal, upload `palisade.aawidget-0.2.7.zip`.
+4. For the NEMESIS package portal, upload `palisade.aawidget-0.2.8.zip`.
 
 ### Known limitations
 - Gear number, trunk open, tyre pressure values (kPa), engine oil temperature and urea level are not available from this car's head unit, so they are not shown.

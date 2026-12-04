@@ -324,12 +324,12 @@ public class OverlayService extends Service {
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(10));
         bp.topMargin = px(8);
         fullBox.addView(fuelBar, bp);
-        detail = text(18, subColor, false);
+        detail = text(18, subColor, true);
         wrap(detail);
         detail.setGravity(Gravity.CENTER_HORIZONTAL);
         detail.setPadding(0, px(6), 0, 0);
         fullBox.addView(detail);
-        extra = text(18, subColor, false);
+        extra = text(18, subColor, true);
         extra.setGravity(Gravity.CENTER_HORIZONTAL);
         wrap(extra);
         fullBox.addView(extra);
