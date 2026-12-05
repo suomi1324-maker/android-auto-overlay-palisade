@@ -10,29 +10,29 @@ import java.util.regex.Pattern;
  * 고장코드 지우기(04)나 다른 서비스는 허용 목록에 없어 보낼 수 없습니다.
  * PID 와 풀이식은 palisade-obd 0.2.2~0.2.3 실차 결과(2026-12-05, ECU 7E8 디젤)로 확인한 것만 씁니다.
  */
-final class ObdParse {
+public final class ObdParse {
 
     private ObdParse() {
     }
 
-    static final Pattern ALLOW = Pattern.compile("AT(Z|E0|L0|S0|H1|SP0|AT1)|01[0-9A-F]{2}");
+    public static final Pattern ALLOW = Pattern.compile("AT(Z|E0|L0|S0|H1|SP0|AT1)|01[0-9A-F]{2}");
 
     /** 허용 목록에 없는 명령이면 SecurityException. 보내기 직전에 꼭 부릅니다. */
-    static String check(String cmd) {
+    public static String check(String cmd) {
         if (cmd == null || !ALLOW.matcher(cmd).matches()) throw new SecurityException("OBD 명령 거부: " + cmd);
         return cmd;
     }
 
     /** 매번 읽는 PID: 차속, 연료 소비율, 흡기 압력, 엔진 부하, 스로틀 */
-    static final String[] FAST = {"0D", "5E", "0B", "04", "11"};
+    public static final String[] FAST = {"0D", "5E", "0B", "04", "11"};
     /** 돌아가며 읽는 PID: 흡기 온도, 공기 유량, 연료 레일 압력, EGR, ECU 전압, 실제 토크, DPF 온도, 배기 온도, 대기압 */
-    static final String[] SLOW = {"0F", "10", "23", "2C", "42", "62", "7C", "78", "33"};
+    public static final String[] SLOW = {"7C", "8B", "0F", "10", "23", "2C", "42", "7C", "8B", "62", "78", "33"};
 
     /** PID → 수집기 출력 키 */
-    static String key(String pid) {
+    public static String key(String pid) {
         String[][] m = {{"0D", "obdSpeed"}, {"5E", "obdFuel"}, {"0B", "obdMap"}, {"04", "obdLoad"}, {"11", "obdThr"},
                 {"0F", "obdIat"}, {"10", "obdMaf"}, {"23", "obdRail"}, {"2C", "obdEgr"}, {"42", "obdVolt"},
-                {"62", "obdTorque"}, {"7C", "obdDpf"}, {"78", "obdEgt"}, {"33", "obdBaro"}};
+                {"62", "obdTorque"}, {"7C", "obdDpf"}, {"78", "obdEgt"}, {"33", "obdBaro"}, {"8B", "obdRegen"}};
         for (String[] x : m) if (x[0].equals(pid)) return x[1];
         return null;
     }
@@ -41,7 +41,7 @@ final class ObdParse {
      * "41 pid" 뒤의 데이터 바이트. 헤더 켜짐(ATH1), 공백 꺼짐(ATS0) 응답에서 한 프레임짜리만 봅니다.
      * 엔진 ECU(7E8) 답을 먼저 쓰고, 없으면 처음 온 ECU 답을 씁니다. 없으면 null.
      */
-    static int[] data(String resp, String pid) {
+    public static int[] data(String resp, String pid) {
         if (resp == null) return null;
         int[] first = null;
         for (String raw : resp.split("[\\r\\n|]+")) {
@@ -61,7 +61,7 @@ final class ObdParse {
     }
 
     /** 수집기 한 줄에 넣을 값 (단위 없는 숫자). 풀 수 없으면 null. */
-    static String decode(String pid, int[] b) {
+    public static String decode(String pid, int[] b) {
         if (b == null || b.length == 0) return null;
         int a = b[0];
         int ab = b.length >= 2 ? a * 256 + b[1] : -1;
@@ -69,6 +69,12 @@ final class ObdParse {
         if ("04".equals(pid) || "11".equals(pid) || "2C".equals(pid)) return f1(a * 100.0 / 255);
         if ("0F".equals(pid)) return String.valueOf(a - 40);
         if ("62".equals(pid)) return String.valueOf(a - 125);
+        if ("8B".equals(pid)) {
+            // SAE J1979 PID 8B 디젤 후처리 상태: A = 지원 표시(bit0 = DPF 재생 상태), B bit0 = 재생 중.
+            // 실차 정차 중에는 A 한 바이트(00)만 왔습니다. 지원 표시가 없으면 값을 만들지 않습니다.
+            if (b.length < 2 || (a & 1) == 0) return null;
+            return String.valueOf(b[1] & 1);
+        }
         if (ab < 0) return null;
         if ("5E".equals(pid)) return f2(ab / 20.0);
         if ("10".equals(pid)) return f2(ab / 100.0);
@@ -84,23 +90,23 @@ final class ObdParse {
     }
 
     /** 응답이 차량 쪽 문제(시동 꺼짐 등)를 말하는지 */
-    static boolean noVehicle(String resp) {
+    public static boolean noVehicle(String resp) {
         if (resp == null) return true;
         String r = resp.toUpperCase(Locale.US);
         return r.contains("UNABLE") || r.contains("CAN ERROR") || r.contains("BUS") || r.contains("STOPPED")
                 || r.contains("NO DATA") || r.contains("ERROR");
     }
 
-    static String f1(double x) {
+    public static String f1(double x) {
         return String.format(Locale.US, "%.1f", x);
     }
 
-    static String f2(double x) {
+    public static String f2(double x) {
         return String.format(Locale.US, "%.2f", x);
     }
 
     /** 수집기 설정 한 줄 "key=value" 에서 값 (palisade-obd.conf 형식). */
-    static String conf(String text, String key) {
+    public static String conf(String text, String key) {
         if (text == null) return null;
         for (String l : text.split("\n")) {
             l = l.trim();
@@ -115,7 +121,7 @@ final class ObdParse {
     }
 
     /** OBD 어댑터처럼 보이는 블루투스 이름 */
-    static boolean obdLike(String name) {
+    public static boolean obdLike(String name) {
         return name != null && name.matches("(?i).*(obd|elm|v-?link|vgate|icar|konnwei|veepeak|carista|vlinker|kiwi|scan).*");
     }
 }

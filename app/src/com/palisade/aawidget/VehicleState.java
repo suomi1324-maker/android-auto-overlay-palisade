@@ -149,6 +149,15 @@ public final class VehicleState {
     }
 
     public static final String UREA_WARN = "요소수 경고";
+    public static final String DPF_WARN = "DPF 재생 중";
+
+    /** DPF 재생 중: PID 8B 재생 비트, 또는 DPF 입구 온도(PID 7C) 450°C 이상 (공회전 117°C, 재생 때 보통 500~600°C) */
+    public boolean dpfRegen() {
+        Integer r = i("obdRegen");
+        if (r != null && r == 1) return true;
+        Double t = d("obdDpf");
+        return t != null && t >= 450 && t < 1000;
+    }
 
     public boolean batteryLow() {
         Integer b = i("bat12v");
@@ -230,6 +239,7 @@ public final class VehicleState {
         if (low != null && low == 1) w.add("연료 부족");
         Integer urea = i("urea");
         if (urea != null && urea != 0) w.add(UREA_WARN);
+        if (dpfRegen()) w.add(DPF_WARN);
         Integer washer = i("washer");
         if (washer != null && washer == 1) w.add("워셔액 부족");
         if (batteryLow()) w.add("12V 배터리 낮음");
@@ -280,7 +290,7 @@ public final class VehicleState {
 
     /** 켜고 끄기만 하는 항목 {키, 설정 화면 이름, 처음 설치했을 때 켜짐/꺼짐} */
     public static final String[][] ITEMS = {
-            {"warn", "경고 줄", "on"}, {"alertPopup", "경고 팝업 (가운데 5초)", "on"}, {"urea", "요소수 경고", "on"},
+            {"warn", "경고 줄", "on"}, {"dpfWarn", "DPF 재생 경고 (OBD)", "on"}, {"alertPopup", "경고 팝업 (가운데 5초)", "on"}, {"urea", "요소수 경고", "on"},
             {"fuelBar", "연료 막대", "on"}, {"labels", "큰 값 아래 작은 이름", "on"},
     };
 

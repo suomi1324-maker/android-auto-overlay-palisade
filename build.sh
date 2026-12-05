@@ -43,6 +43,14 @@ echo "== 수집기 (collector.jar)"
 $JAVAC -bootclasspath "$AJAR" -d "$B/col" $(find "$HERE/collector/src" -name '*.java')
 dex "$B/pkg/lib/collector.jar" "$B/col"
 
+echo "== OBD 점검기 (obd.jar): 점검·고장코드와 상태 창 실시간 읽기"
+mkdir -p "$B/obd/cls" "$B/obd/host" "$B/pkg/obd/lib"
+$JAVAC -d "$B/obd/host" "$HERE"/obd/src/com/palisade/obd/Guard.java "$HERE"/obd/src/com/palisade/obd/Obd.java \
+  "$HERE"/obd/src/com/palisade/obd/Elm.java "$HERE"/obd/src/com/palisade/obd/Privacy.java $(find "$HERE/obd/test" -name '*.java')
+java -Dfile.encoding=UTF-8 -cp "$B/obd/host" com.palisade.obd.HostTest
+$JAVAC -bootclasspath "$AJAR" -d "$B/obd/cls" $(find "$HERE/obd/src" -name '*.java') "$HERE/collector/src/com/palisade/aawidget/collector/ObdParse.java"
+dex "$B/pkg/obd/lib/obd.jar" "$B/obd/cls"
+
 echo "== 상태 창 앱 (aawidget.apk)"
 "$AAPT" package -f -m -J "$B/app/gen" -M "$HERE/app/AndroidManifest.xml" -S "$HERE/app/res" -I "$AJAR" -F "$B/app/unsigned.apk"
 $JAVAC -bootclasspath "$AJAR" -d "$B/app/classes" $(find "$HERE/app/src" "$B/app/gen" -name '*.java')
@@ -62,10 +70,12 @@ fi
 
 echo "== NEMESIS 패키지"
 cp -r "$HERE/package/NEMESIS.data" "$HERE/package/svc" "$HERE/package/scripts" "$B/pkg/"
+cp -r "$HERE/package/obd/bin" "$HERE/package/obd/conf" "$B/pkg/obd/"
+chmod 755 "$B/pkg/obd/bin/"*.sh
 # 바로가기(HMG-API 모드)도 같은 패키지에 넣습니다: HMG-API가 있으면 postinstall 이 설치합니다.
 cp -r "$HERE/hmgapi-shortcut/nemesis/mod" "$B/pkg/"
 chmod 755 "$B/pkg/svc/"*.sh "$B/pkg/scripts/"*.sh
-(cd "$B/pkg" && zip -q -r -X ../usb/packages/palisade.aawidget.zip NEMESIS.data svc scripts lib app mod)
+(cd "$B/pkg" && zip -q -r -X ../usb/packages/palisade.aawidget.zip NEMESIS.data svc scripts lib app mod obd)
 cat > "$B/usb/NEMESIS.data" <<'EON'
 [nemesis]
 version=1.0

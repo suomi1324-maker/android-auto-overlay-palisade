@@ -3,6 +3,9 @@
 # HMG-API가 있으면 같이 든 바로가기 모드(순정 메뉴·별 버튼)도 설치합니다. 없으면 건너뜁니다(상태 창은 그대로 설치).
 mkdir -p /data/local/tmp/palisade-aawidget 2>/dev/null
 chmod 755 /data/local/tmp/palisade-aawidget 2>/dev/null
+chmod 755 obd/bin/*.sh 2>/dev/null
+mkdir -p /data/local/tmp/palisade-obd/sessions 2>/dev/null
+chmod 700 /data/local/tmp/palisade-obd 2>/dev/null
 toast() {
   [ "$(getprop sys.boot_completed)" = 1 ] || return 0
   am broadcast -a com.hkmc.intent.action.TOAST -e com.hkmc.intent.extra.TOAST_MESSAGE "$1" \

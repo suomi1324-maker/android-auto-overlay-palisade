@@ -33,10 +33,11 @@ import java.util.concurrent.TimeUnit;
  */
 public class Main {
 
-    static final String VERSION = "0.1.12";
+    static final String VERSION = "0.1.13";
     static final int DIAG_PORT = 47821;
     static final int EVENT_PORT = 47822; // 설정 화면의 "이벤트 기록": 순정 서비스 알림을 3분 동안 기록
     static final int PORT = 47820;
+    static final int OBD_PORT = 47823; // 설정 화면의 "OBD 점검": 같은 패키지의 OBD 점검기(obd/bin/run.sh)를 root 로 실행
     static final String STATE_DIR = "/data/local/tmp/palisade-aawidget";
 
     static final String HSCAN = "tm_hscan_service";
@@ -157,6 +158,13 @@ public class Main {
             }, "aawidget-events");
             ev.setDaemon(true);
             ev.start();
+            Thread ob = new Thread(new Runnable() {
+                public void run() {
+                    serveObdCheck();
+                }
+            }, "aawidget-obdcheck");
+            ob.setDaemon(true);
+            ob.start();
             int tick = 0;
             while (true) {
                 if (tick % 60 == 0) bind(); // 순정 서비스가 재시작됐을 때 다시 붙습니다.
@@ -369,6 +377,30 @@ public class Main {
             }
         } catch (Throwable t) {
             System.err.println("aawidget: event server failed: " + t);
+        }
+    }
+
+    /** OBD 점검 한 번 (읽기 전용, USB 에 지우기 지시 파일이 있으면 그 지시대로). 시작 안내 글을 돌려줍니다. */
+    static void serveObdCheck() {
+        try {
+            ServerSocket ss = new ServerSocket(OBD_PORT, 2, InetAddress.getByName("127.0.0.1"));
+            while (true) {
+                Socket s = ss.accept();
+                try {
+                    String r = run("/system/bin/sh", "/data/nemesis/apps/palisade.aawidget/obd/bin/run.sh");
+                    OutputStream out = s.getOutputStream();
+                    out.write((r == null || r.length() == 0 ? "OBD 점검기를 실행하지 못했습니다" : r).getBytes("UTF-8"));
+                    out.flush();
+                } catch (Throwable ignored) {
+                } finally {
+                    try {
+                        s.close();
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            System.err.println("aawidget: obd check server failed: " + t);
         }
     }
 

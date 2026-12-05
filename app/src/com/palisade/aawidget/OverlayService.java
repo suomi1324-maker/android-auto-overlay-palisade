@@ -613,10 +613,12 @@ public class OverlayService extends Service {
         java.util.Set<String> hidden = hiddenItems(prefs);
         List<String> w = hidden.contains("warn") ? new java.util.ArrayList<String>() : s.warnings();
         if (hidden.contains("urea")) w.remove(VehicleState.UREA_WARN);
+        if (hidden.contains("dpfWarn")) w.remove(VehicleState.DPF_WARN);
         // 새로 생긴 경고는 화면 가운데에 5초 동안 크게 띄웁니다 (경고 줄을 꺼도 팝업은 따로 켜고 끕니다).
         if (fresh) {
             List<String> all = s.warnings();
             if (hidden.contains("urea")) all.remove(VehicleState.UREA_WARN);
+            if (hidden.contains("dpfWarn")) all.remove(VehicleState.DPF_WARN);
             List<String> fresh1 = new java.util.ArrayList<String>();
             for (String x : all) if (!lastWarnings.contains(x)) fresh1.add(x);
             lastWarnings.clear();
