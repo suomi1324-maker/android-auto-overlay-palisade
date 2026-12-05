@@ -71,6 +71,8 @@ public class OverlayService extends Service {
     public static final String ACTION_SAY_TEST = "com.palisade.aawidget.SAY_TEST";
     /** 음성 안내 결과 (점검 탭에 보여 줌) */
     public static final String K_TTS_STATUS = "ttsStatus";
+    public static final String K_TTS_ENGINE = "ttsEngine"; // 음성 엔진 패키지 ("" = 헤드유닛 기본)
+    public static final String K_TTS_PITCH = "ttsPitch";   // 음높이 % (100 = 보통, 높이면 여성에 가까운 소리)
     public static final String DPF_SPEECH = "DPF가 재생중입니다. 시속 60킬로미터 이상, 알피엠 1500 이상을 유지해주세요.";
 
     static final String[] AA_PREFIXES = {"com.google.android.projection", "com.google.android.gms.car"};
@@ -615,6 +617,7 @@ public class OverlayService extends Service {
     private android.speech.tts.TextToSpeech tts;
     private boolean ttsReady;
     private String pendingSay;
+    private String ttsEngine; // 지금 만든 tts 의 엔진
     /** DPF 재생 안내: 재생 한 번에 한 번만 읽습니다. 재생 표시가 5분 넘게 없어야 다음 재생에서 다시 읽습니다. */
     private boolean dpfSpoken;
     private long dpfGoneSince;
@@ -625,6 +628,15 @@ public class OverlayService extends Service {
     }
 
     private void say(final String msg) {
+        String eng = prefs.getString(K_TTS_ENGINE, "");
+        if (tts != null && !eng.equals(ttsEngine)) { // 설정에서 엔진을 바꿨으면 다시 만듭니다
+            try {
+                tts.shutdown();
+            } catch (Throwable ignored) {
+            }
+            tts = null;
+            ttsReady = false;
+        }
         if (tts != null && ttsReady) {
             speakNow(msg);
             return;
@@ -632,7 +644,8 @@ public class OverlayService extends Service {
         pendingSay = msg;
         if (tts != null) return; // 준비 중
         try {
-            tts = new android.speech.tts.TextToSpeech(this, new android.speech.tts.TextToSpeech.OnInitListener() {
+            ttsEngine = eng;
+            android.speech.tts.TextToSpeech.OnInitListener l = new android.speech.tts.TextToSpeech.OnInitListener() {
                 public void onInit(int st) {
                     if (st != android.speech.tts.TextToSpeech.SUCCESS) {
                         ttsStatus("음성 엔진 없음 (" + st + ")");
@@ -647,7 +660,9 @@ public class OverlayService extends Service {
                     if (pendingSay != null) speakNow(pendingSay);
                     pendingSay = null;
                 }
-            });
+            };
+            tts = eng.length() == 0 ? new android.speech.tts.TextToSpeech(this, l)
+                    : new android.speech.tts.TextToSpeech(this, l, eng);
         } catch (Throwable t) {
             ttsStatus("음성 엔진 오류 " + t.getClass().getSimpleName());
             tts = null;
@@ -657,12 +672,14 @@ public class OverlayService extends Service {
     private void speakNow(String msg) {
         try {
             int lang = tts.setLanguage(java.util.Locale.KOREAN);
+            int pitch = Math.max(50, Math.min(200, prefs.getInt(K_TTS_PITCH, 100)));
+            tts.setPitch(pitch / 100f);
             java.util.HashMap<String, String> p = new java.util.HashMap<String, String>();
             p.put(android.speech.tts.TextToSpeech.Engine.KEY_PARAM_STREAM, String.valueOf(android.media.AudioManager.STREAM_MUSIC));
             int r = tts.speak(msg, android.speech.tts.TextToSpeech.QUEUE_FLUSH, p);
             String eng = tts.getDefaultEngine();
             ttsStatus("읽음 " + (r == 0 ? "성공" : "실패 " + r) + " · 엔진 " + eng
-                    + (lang < 0 ? " · 한국어 미지원(" + lang + ")" : " · 한국어"));
+                    + (lang < 0 ? " · 한국어 미지원(" + lang + ")" : " · 한국어") + " · 음높이 " + pitch + "%");
         } catch (Throwable t) {
             ttsStatus("읽기 오류 " + t.getClass().getSimpleName());
         }

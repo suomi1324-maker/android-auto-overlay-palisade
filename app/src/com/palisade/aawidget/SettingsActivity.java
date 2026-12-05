@@ -209,6 +209,42 @@ public class SettingsActivity extends Activity {
             }
         });
         p.addView(tb);
+        // 목소리: 안드로이드 4.4 는 남녀 목소리를 고르는 기능이 없어, 엔진(깔린 것 중)과 음높이로 바꿉니다.
+        LinearLayout vr = row();
+        final Button engBt = button("엔진  " + engineLabel(prefs.getString(OverlayService.K_TTS_ENGINE, "")) + " ▾");
+        engBt.setTextColor(0xFF38BDF8);
+        engBt.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                pickEngine(engBt);
+            }
+        });
+        vr.addView(engBt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        final Button pitchBt = button("음높이  " + pitchName(prefs.getInt(OverlayService.K_TTS_PITCH, 100)) + " ▾");
+        pitchBt.setTextColor(0xFF38BDF8);
+        pitchBt.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                final int[] vals = {80, 100, 120, 140, 160};
+                String[] names = new String[vals.length];
+                int cur = prefs.getInt(OverlayService.K_TTS_PITCH, 100), checked = 1;
+                for (int i = 0; i < vals.length; i++) {
+                    names[i] = pitchName(vals[i]);
+                    if (vals[i] == cur) checked = i;
+                }
+                new android.app.AlertDialog.Builder(SettingsActivity.this)
+                        .setTitle("음높이")
+                        .setSingleChoiceItems(names, checked, new android.content.DialogInterface.OnClickListener() {
+                            public void onClick(android.content.DialogInterface d, int which) {
+                                prefs.edit().putInt(OverlayService.K_TTS_PITCH, vals[which]).commit();
+                                pitchBt.setText("음높이  " + pitchName(vals[which]) + " ▾");
+                                d.dismiss();
+                            }
+                        })
+                        .setNegativeButton("닫기", null)
+                        .show();
+            }
+        });
+        vr.addView(pitchBt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        p.addView(vr);
 
         ScrollView sv = new ScrollView(this);
         sv.addView(col);
@@ -566,6 +602,63 @@ public class SettingsActivity extends Activity {
                 })
                 .setNegativeButton("닫기", null)
                 .show();
+    }
+
+    static String pitchName(int p) {
+        if (p <= 80) return "낮게 80%";
+        if (p == 100) return "보통 100%";
+        if (p == 120) return "조금 높게 120% (여성 느낌)";
+        if (p == 140) return "높게 140% (여성 느낌)";
+        return "아주 높게 " + p + "%";
+    }
+
+    private String engineLabel(String pkg) {
+        return pkg == null || pkg.length() == 0 ? "기본" : pkg;
+    }
+
+    /** 깔린 음성 엔진 목록에서 고릅니다. 목록을 얻으려고 잠깐 엔진을 하나 띄웁니다. */
+    private void pickEngine(final Button engBt) {
+        final android.speech.tts.TextToSpeech[] holder = new android.speech.tts.TextToSpeech[1];
+        try {
+            holder[0] = new android.speech.tts.TextToSpeech(this, new android.speech.tts.TextToSpeech.OnInitListener() {
+                public void onInit(int st) {
+                    final java.util.List<String> pkgs = new java.util.ArrayList<String>();
+                    final java.util.List<String> names = new java.util.ArrayList<String>();
+                    pkgs.add("");
+                    names.add("기본 (헤드유닛 설정)");
+                    try {
+                        for (android.speech.tts.TextToSpeech.EngineInfo e : holder[0].getEngines()) {
+                            pkgs.add(e.name);
+                            names.add(e.label + " (" + e.name + ")");
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                    try {
+                        holder[0].shutdown();
+                    } catch (Throwable ignored) {
+                    }
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            String cur = prefs.getString(OverlayService.K_TTS_ENGINE, "");
+                            int checked = Math.max(0, pkgs.indexOf(cur));
+                            new android.app.AlertDialog.Builder(SettingsActivity.this)
+                                    .setTitle("음성 엔진 (깔린 것 " + (pkgs.size() - 1) + "개)")
+                                    .setSingleChoiceItems(names.toArray(new String[0]), checked, new android.content.DialogInterface.OnClickListener() {
+                                        public void onClick(android.content.DialogInterface d, int which) {
+                                            prefs.edit().putString(OverlayService.K_TTS_ENGINE, pkgs.get(which)).commit();
+                                            engBt.setText("엔진  " + engineLabel(pkgs.get(which)) + " ▾");
+                                            d.dismiss();
+                                        }
+                                    })
+                                    .setNegativeButton("닫기", null)
+                                    .show();
+                        }
+                    });
+                }
+            });
+        } catch (Throwable t) {
+            android.widget.Toast.makeText(this, "음성 엔진 목록을 못 읽었습니다", android.widget.Toast.LENGTH_SHORT).show();
+        }
     }
 
     static String valueName(String key) {
