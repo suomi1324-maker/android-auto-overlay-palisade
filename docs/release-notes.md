@@ -1,6 +1,6 @@
 ## Android Auto Overlay for Palisade 0.3.11
 
-- The survey also covers windows ("열선·통풍·창문 조사 실행"): window, sunroof and IMS functions of the stock services, and system files that contain `requestWindowAndIMSCmd` or `setDoor_RemoteWindow`. Still read-only; no window command is sent.
+- The survey also covers windows ("열선·통풍·창문 조사 실행"): window, sunroof and IMS functions of the stock services, and system files that contain `requestWindowAndIMSCmd` or `setDoor_RemoteWindow`. Air conditioning and heater too: every function of the climate (DATC) service is listed, the numbered climate getters (`getClimateInfo`, `getVRClimateStatus`, `getRearClimateInfo`) are read for numbers 0-63 to map what each number means, and files with `setFrontClimateControl`, `setRearClimateControl`, `setVRClimateStatus` or `requestTeleHeatingCmd` are copied. Still read-only; no window or climate command is sent. The button is now "차량 제어 조사 실행".
 
 ### 0.3.10
 

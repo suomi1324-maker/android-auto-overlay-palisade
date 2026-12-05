@@ -193,11 +193,11 @@ public class SettingsActivity extends Activity {
         });
         p.addView(ob);
 
-        p.addView(label("열선·통풍·창문 조사 (읽기 전용)"));
-        p.addView(small("열선·통풍 자동 켜기를 만들기 전 조사입니다. 순정 공조·차체 서비스의 열선·통풍·창문 함수 목록과 관련 시스템 파일을 USB palisade-climate 폴더에 복사합니다 (수십 MB, 1~3분). 차에는 아무것도 보내지 않습니다."));
+        p.addView(label("열선·통풍·창문·공조 조사 (읽기 전용)"));
+        p.addView(small("열선·통풍 자동 켜기를 만들기 전 조사입니다. 순정 공조·차체 서비스의 열선·통풍·창문·에어컨·히터 함수 목록과 관련 시스템 파일을 USB palisade-climate 폴더에 복사합니다 (수십 MB, 1~3분). 차에는 아무것도 보내지 않습니다."));
         final TextView climInfo = small("");
         p.addView(climInfo);
-        Button cb = button("열선·통풍·창문 조사 실행");
+        Button cb = button("차량 제어 조사 실행");
         cb.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 climInfo.setText("조사 중… (1~3분)");

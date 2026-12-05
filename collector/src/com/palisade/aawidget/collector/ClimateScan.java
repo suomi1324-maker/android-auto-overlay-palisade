@@ -28,7 +28,9 @@ final class ClimateScan {
     static final String[] WORDS = {"setVRClimateStatus", "requestSeatHeaterVentInfo", "SeatHeat", "SeatVent",
             "SeatHeater", "HeatedSeat", "VentSeat", "setFrontClimateControl", "requestHeatingSeatProfileCmd",
             // 창문 (사용자 요청 2026-12-05): 이름만 찾습니다. 창문 명령은 부르지 않습니다.
-            "requestWindowAndIMSCmd", "setDoor_RemoteWindow", "onWindowOpenStateChanged"};
+            "requestWindowAndIMSCmd", "setDoor_RemoteWindow", "onWindowOpenStateChanged",
+            // 에어컨·히터 (사용자 요청 2026-12-05): 이름만 찾습니다.
+            "setRearClimateControl", "setVRClimateFloatVal", "requestTeleHeatingCmd", "getVRClimateStatus"};
     static final String[] SERVICES = {"com.hkmc.micom.datc", "com.hkmc.micom.bcm", "com.hkmc.micom.usm"};
 
     static String run() {
@@ -110,8 +112,9 @@ final class ClimateScan {
                 }
             }
             Object proxy = stub == null ? null : stub.getMethod("asInterface", IBinder.class).invoke(null, b);
+            boolean all = name.endsWith(".datc"); // 공조 서비스는 함수 전부
             for (Method m : iface.getMethods()) {
-                if (!interesting(m.getName())) continue;
+                if (!all && !interesting(m.getName())) continue;
                 StringBuilder sig = new StringBuilder(m.getReturnType().getSimpleName()).append(' ').append(m.getName()).append('(');
                 Class<?>[] pt = m.getParameterTypes();
                 for (int i = 0; i < pt.length; i++) sig.append(i > 0 ? ", " : "").append(pt[i].getName());
@@ -128,6 +131,26 @@ final class ClimateScan {
                     }
                 }
                 rep.append('\n');
+            }
+            // 공조 상태를 번호로 묻는 조회 함수: 0~63 번 값을 적어 번호 뜻을 찾습니다 (조회만).
+            if (proxy != null) {
+                for (String g : new String[]{"getClimateInfo", "getVRClimateStatus", "getRearClimateInfo"}) {
+                    Method m = null;
+                    try {
+                        m = iface.getMethod(g, int.class);
+                    } catch (Throwable ignored) {
+                    }
+                    if (m == null) continue;
+                    rep.append("  ").append(g).append(" 0~63:");
+                    for (int i = 0; i < 64; i++) {
+                        try {
+                            rep.append(' ').append(i).append('=').append(m.invoke(proxy, i));
+                        } catch (Throwable t) {
+                            rep.append(' ').append(i).append("=x");
+                        }
+                    }
+                    rep.append('\n');
+                }
             }
         } catch (Throwable t) {
             rep.append("(오류 ").append(t).append(")\n");
