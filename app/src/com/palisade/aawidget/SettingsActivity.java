@@ -193,6 +193,28 @@ public class SettingsActivity extends Activity {
         });
         p.addView(ob);
 
+        p.addView(label("열선·통풍 조사 (읽기 전용)"));
+        p.addView(small("열선·통풍 자동 켜기를 만들기 전 조사입니다. 순정 공조·차체 서비스의 함수 목록과 관련 시스템 파일을 USB palisade-climate 폴더에 복사합니다 (수십 MB, 1~3분). 차에는 아무것도 보내지 않습니다."));
+        final TextView climInfo = small("");
+        p.addView(climInfo);
+        Button cb = button("열선·통풍 조사 실행");
+        cb.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                climInfo.setText("조사 중… (1~3분)");
+                new Thread(new Runnable() {
+                    public void run() {
+                        final String r = request(47824, 300000);
+                        runOnUiThread(new Runnable() {
+                            public void run() {
+                                climInfo.setText(r);
+                            }
+                        });
+                    }
+                }).start();
+            }
+        });
+        p.addView(cb);
+
         p.addView(label("음성 안내"));
         p.addView(small("DPF 재생이 시작되면 한 번 읽어 줍니다: \"" + OverlayService.DPF_SPEECH + "\""));
         java.io.File vf = OverlayService.voiceFile("dpf");
