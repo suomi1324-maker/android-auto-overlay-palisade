@@ -49,6 +49,7 @@ public final class Elm {
         public String clearReply = "";
         public final Map<String, List<String>> afterStored = new TreeMap<String, List<String>>();
         public final Map<String, List<String>> afterPending = new TreeMap<String, List<String>>();
+        public String tpmsRaw = "";            // BCM 7A0 22C00B 원본 (풀이 확인 전)
         public long millis;
         public int commands;
     }
@@ -253,6 +254,13 @@ public final class Elm {
         }
         readDtcs(r.dtcStored, r.dtcPending, r.dtcPermanent);
         r.dtcRead = true;
+        // 타이어 공기압: 표준 OBD 에 없어 BCM 에 읽기(22 C00B)만 묻습니다. 끝나면 기본 헤더로 되돌립니다.
+        try {
+            cmd("ATSH7A0", 2000);
+            r.tpmsRaw = cmd("22C00B", 3000);
+        } finally {
+            cmd("ATSH7DF", 2000);
+        }
         r.millis = System.currentTimeMillis() - t0;
         r.commands = sent;
         return r;
@@ -329,6 +337,8 @@ public final class Elm {
             for (String s : r.noAnswer) o.append("  ").append(s).append('\n');
         }
         if (r.dtcRead) dtcReport(r, o);
+        o.append("\n== 타이어 공기압 (BCM 7A0, 22 C00B 읽기, 풀이 확인 전)\n");
+        o.append(r.tpmsRaw.isEmpty() ? "(묻지 않음)" : pretty(r.tpmsRaw)).append('\n');
         o.append(String.format(Locale.US, "\n걸린 시간 %.1f초, 보낸 명령 %d개 (모두 읽기 전용 허용 목록 통과)\n", r.millis / 1000.0, r.commands));
     }
 
@@ -391,6 +401,7 @@ public final class Elm {
          .append(",\"voltage\":").append(q(r.voltage))
          .append(",\"vehicle_ok\":").append(r.vehicleOk)
          .append(",\"vehicle_error\":").append(q(r.vehicleError))
+         .append(",\"tpms_raw\":").append(q(pretty(r.tpmsRaw)))
          .append(",\"protocol\":").append(r.protocol)
          .append(",\"protocol_name\":").append(q(r.protocolName))
          .append(",\"supported_count\":").append(r.supported.size())
