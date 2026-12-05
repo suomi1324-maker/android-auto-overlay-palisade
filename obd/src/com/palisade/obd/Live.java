@@ -207,7 +207,7 @@ public final class Live {
             int ok = 0;
             for (String pid : batch) {
                 String r = elm.cmd("01" + pid, 2500);
-                String v = ObdParse.decode(pid, ObdParse.data(r.replace(" ", ""), pid));
+                String v = ObdParse.value(r.replace(" ", ""), pid);
                 if (v == null) continue;
                 ok++;
                 String k = ObdParse.key(pid);

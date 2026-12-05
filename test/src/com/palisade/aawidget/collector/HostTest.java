@@ -99,7 +99,8 @@ public class HostTest {
         eq("9", ObdParse.decode("62", ObdParse.data("7E803416286", "62")), "실제 토크");
         eq("116.9", ObdParse.decode("7C", ObdParse.data("7E805417C000621", "7C")), "DPF 온도");
         eq("123.6", ObdParse.decode("78", ObdParse.data("7E80741780006640621", "78")), "배기 온도");
-        eq("null", ObdParse.data("7E8100C417000000000\n7E82100000000000155", "70"), "여러 프레임은 건너뜀");
+        eq("[0, 0, 0, 0, 0, 0, 0, 0, 0, 1]", java.util.Arrays.toString(ObdParse.data("7E8100C417000000000\n7E82100000000000155", "70")), "여러 프레임 조립 (70)");
+        eq("null", ObdParse.value("7E8100C417000000000\n7E82100000000000155", "70"), "풀이식 없는 PID 는 값 없음");
         eq("null", ObdParse.data("NO DATA", "0D"), "NO DATA");
         eq("null", ObdParse.data("SEARCHING...\nUNABLE TO CONNECT", "0D"), "시동 꺼짐");
         eq(true, ObdParse.noVehicle("CAN ERROR"), "차량 오류");
@@ -120,6 +121,10 @@ public class HostTest {
         eq("", VehicleState.parse("t=1;obd=nocar").lineText(java.util.Arrays.asList("boost", "fuelRate", "intake"), 0), "OBD 값 없으면 빈 줄");
         eq("OBD: 연결됨", o.obdStatus(), "OBD 상태");
         eq(3, VehicleState.defaultLine("boost"), "부스트 기본 셋째 줄");
+        String r85 = "7E803418500\n7EF100C418507000700\n7EF2107C10000000006AA";
+        eq("75.7", ObdParse.value(r85, "85"), "요소수 잔량 (7EF 여러 프레임, 7E8 은 지원 없음)");
+        eq("요소수 76%", VehicleState.parse("t=1;obdUrea=75.7").small("ureaLvl", 0), "요소수 잔량 표시");
+        eq("[0, 0, 141, 95, 237, 0, 27, 138, 153, 0, 0, 0, 0]", java.util.Arrays.toString(ObdParse.data("7E8100F417F00008D5F\n7E821ED001B8A990000\n7E8220000555555555555", "7F")), "여러 프레임 조립 (7F)");
         eq("null", ObdParse.decode("8B", ObdParse.data("7E803418B00", "8B")), "8B 실차(지원 표시 없음)");
         eq("1", ObdParse.decode("8B", ObdParse.data("7E807418B0101320010", "8B")), "8B 재생 중 비트");
         eq("[DPF 재생 중]", VehicleState.parse("t=1;obdRegen=1").warnings(), "DPF 재생 비트 경고");

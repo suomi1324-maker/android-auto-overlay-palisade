@@ -285,7 +285,7 @@ public final class VehicleState {
             {"maf", "공기 유량 (OBD)", "공기 유량", "0"}, {"rail", "연료 레일 압력 (OBD)", "레일 압력", "0"},
             {"egr", "EGR (OBD)", "EGR", "0"}, {"ecuVolt", "ECU 전압 (OBD)", "전압", "0"},
             {"torque", "엔진 토크 (OBD)", "토크", "0"}, {"dpf", "DPF 온도 (OBD)", "DPF", "0"},
-            {"egt", "배기 온도 (OBD)", "배기", "0"},
+            {"egt", "배기 온도 (OBD)", "배기", "0"}, {"ureaLvl", "요소수 잔량 (OBD)", "요소수", "3"},
     };
 
     /** 켜고 끄기만 하는 항목 {키, 설정 화면 이름, 처음 설치했을 때 켜짐/꺼짐} */
@@ -413,6 +413,7 @@ public final class VehicleState {
             Double r = d("obdRail");
             return r != null && r > 0 && r < 300000 ? String.format(Locale.US, "레일 압력 %.1f MPa", r / 1000.0) : null;
         }
+        if ("ureaLvl".equals(key)) return within(d("obdUrea"), 0, 100, "요소수 ", "%", true);
         if ("egr".equals(key)) return within(d("obdEgr"), 0, 100, "EGR ", "%", true);
         if ("ecuVolt".equals(key)) return within(d("obdVolt"), 5, 20, "전압 ", " V", false);
         if ("torque".equals(key)) return within(d("obdTorque"), -125, 130, "토크 ", "%", true);

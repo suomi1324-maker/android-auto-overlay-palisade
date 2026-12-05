@@ -26,38 +26,72 @@ public final class ObdParse {
     /** 매번 읽는 PID: 차속, 연료 소비율, 흡기 압력, 엔진 부하, 스로틀 */
     public static final String[] FAST = {"0D", "5E", "0B", "04", "11"};
     /** 돌아가며 읽는 PID: 흡기 온도, 공기 유량, 연료 레일 압력, EGR, ECU 전압, 실제 토크, DPF 온도, 배기 온도, 대기압 */
-    public static final String[] SLOW = {"7C", "8B", "0F", "10", "23", "2C", "42", "7C", "8B", "62", "78", "33"};
+    public static final String[] SLOW = {"7C", "8B", "0F", "10", "23", "2C", "42", "7C", "8B", "62", "78", "33", "85"};
 
     /** PID → 수집기 출력 키 */
     public static String key(String pid) {
         String[][] m = {{"0D", "obdSpeed"}, {"5E", "obdFuel"}, {"0B", "obdMap"}, {"04", "obdLoad"}, {"11", "obdThr"},
                 {"0F", "obdIat"}, {"10", "obdMaf"}, {"23", "obdRail"}, {"2C", "obdEgr"}, {"42", "obdVolt"},
-                {"62", "obdTorque"}, {"7C", "obdDpf"}, {"78", "obdEgt"}, {"33", "obdBaro"}, {"8B", "obdRegen"}};
+                {"62", "obdTorque"}, {"7C", "obdDpf"}, {"78", "obdEgt"}, {"33", "obdBaro"}, {"8B", "obdRegen"}, {"85", "obdUrea"}};
         for (String[] x : m) if (x[0].equals(pid)) return x[1];
         return null;
     }
 
     /**
-     * "41 pid" 뒤의 데이터 바이트. 헤더 켜짐(ATH1), 공백 꺼짐(ATS0) 응답에서 한 프레임짜리만 봅니다.
-     * 엔진 ECU(7E8) 답을 먼저 쓰고, 없으면 처음 온 ECU 답을 씁니다. 없으면 null.
+     * ECU 별 "41 pid" 뒤의 데이터 바이트 (헤더 켜짐 ATH1, 공백 꺼짐 ATS0 응답).
+     * 한 프레임(PCI 0N)과 여러 프레임(ISO-TP 1LLL + 2N…)을 모두 풉니다. 엔진 ECU(7E8)가 맨 앞입니다.
      */
-    public static int[] data(String resp, String pid) {
-        if (resp == null) return null;
-        int[] first = null;
-        for (String raw : resp.split("[\\r\\n|]+")) {
-            String l = raw.replace(" ", "").toUpperCase(Locale.US);
-            if (l.length() < 9 || !l.matches("[0-9A-F]+")) continue;
-            if (l.charAt(3) != '0') continue; // 한 프레임(PCI 0N)만
-            int len = Character.digit(l.charAt(4), 16);
-            if (len < 2 || l.length() < 5 + 2 * len) continue;
-            String d = l.substring(5, 5 + 2 * len);
+    public static java.util.Map<String, int[]> dataAll(String resp, String pid) {
+        java.util.Map<String, StringBuilder> buf = new java.util.LinkedHashMap<String, StringBuilder>();
+        java.util.Map<String, Integer> want = new java.util.HashMap<String, Integer>();
+        if (resp != null) {
+            for (String raw : resp.split("[\\r\\n|]+")) {
+                String l = raw.replace(" ", "").toUpperCase(Locale.US);
+                if (l.length() < 7 || !l.matches("[0-9A-F]+")) continue;
+                String hdr = l.substring(0, 3);
+                char pci = l.charAt(3);
+                if (pci == '0') {
+                    int len = Character.digit(l.charAt(4), 16);
+                    if (len < 2 || l.length() < 5 + 2 * len) continue;
+                    buf.put(hdr, new StringBuilder(l.substring(5, 5 + 2 * len)));
+                    want.put(hdr, len);
+                } else if (pci == '1' && l.length() >= 7) {
+                    want.put(hdr, Integer.parseInt(l.substring(4, 7), 16));
+                    buf.put(hdr, new StringBuilder(l.substring(7)));
+                } else if (pci == '2' && buf.containsKey(hdr)) {
+                    buf.get(hdr).append(l.substring(5));
+                }
+            }
+        }
+        java.util.Map<String, int[]> outMap = new java.util.LinkedHashMap<String, int[]>();
+        java.util.List<String> order = new java.util.ArrayList<String>(buf.keySet());
+        if (order.remove("7E8")) order.add(0, "7E8");
+        for (String hdr : order) {
+            String d = buf.get(hdr).toString();
+            int len = want.get(hdr);
+            if (d.length() < 2 * len) continue; // 다 못 받음
+            d = d.substring(0, 2 * len);
             if (!d.startsWith("41" + pid)) continue;
             int[] b = new int[len - 2];
             for (int k = 0; k < b.length; k++) b[k] = Integer.parseInt(d.substring(4 + 2 * k, 6 + 2 * k), 16);
-            if (l.startsWith("7E8")) return b;
-            if (first == null) first = b;
+            outMap.put(hdr, b);
         }
-        return first;
+        return outMap;
+    }
+
+    /** 엔진 ECU(7E8) 답, 없으면 처음 온 ECU 답. 없으면 null. */
+    public static int[] data(String resp, String pid) {
+        java.util.Iterator<int[]> it = dataAll(resp, pid).values().iterator();
+        return it.hasNext() ? it.next() : null;
+    }
+
+    /** 값을 풀 수 있는 첫 ECU 의 값 (7E8 먼저). 요소수(85)처럼 다른 ECU 가 주는 값도 찾습니다. */
+    public static String value(String resp, String pid) {
+        for (int[] b : dataAll(resp, pid).values()) {
+            String v = decode(pid, b);
+            if (v != null) return v;
+        }
+        return null;
     }
 
     /** 수집기 한 줄에 넣을 값 (단위 없는 숫자). 풀 수 없으면 null. */
@@ -69,6 +103,11 @@ public final class ObdParse {
         if ("04".equals(pid) || "11".equals(pid) || "2C".equals(pid)) return f1(a * 100.0 / 255);
         if ("0F".equals(pid)) return String.valueOf(a - 40);
         if ("62".equals(pid)) return String.valueOf(a - 125);
+        if ("85".equals(pid)) {
+            // PID 85 NOx 환원제(요소수): A bit2 = 탱크 잔량 지원, F = 잔량 (×100/255 %). 실차 7EF: C1 → 76%
+            if (b.length < 6 || (a & 4) == 0) return null;
+            return f1(b[5] * 100.0 / 255);
+        }
         if ("8B".equals(pid)) {
             // SAE J1979 PID 8B 디젤 후처리 상태: A = 지원 표시(bit0 = DPF 재생 상태), B bit0 = 재생 중.
             // 실차 정차 중에는 A 한 바이트(00)만 왔습니다. 지원 표시가 없으면 값을 만들지 않습니다.

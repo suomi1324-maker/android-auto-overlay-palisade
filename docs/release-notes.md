@@ -1,4 +1,10 @@
-## Android Auto Overlay for Palisade 0.3.4
+## Android Auto Overlay for Palisade 0.3.5
+
+- DEF (urea) tank level from OBD PID 85 ("요소수 잔량 (OBD)", line 3 by default). On this car the value comes from ECU 7EF as a multi-frame answer (76% on 2026-12-05).
+- Multi-frame (ISO-TP) OBD answers are now decoded, and a value is taken from whichever ECU supports it.
+- Fuel level is not available over OBD on this car (PID 2F is not supported); the range-based estimate stays.
+
+### 0.3.4
 
 - One package: the Bluetooth OBD check (read-only check, trouble codes, Drive upload, clearing only by the USB order file) now ships inside the widget package under `obd/`. Run it from the new "OBD 점검 실행" button in the Check tab. The separate palisade.obd package is no longer needed.
 - Live OBD values come from the same OBD program as the check, started by the collector as its own process (`obd.jar live`), instead of from inside the collector.
@@ -40,7 +46,7 @@
 - 0.1.19: Real outside temperature and coolant temperature.
 
 ### Install
-1. Unzip `palisade-aawidget-usb-0.3.4.zip` and copy `NEMESIS.data` and `packages/` to the root of a FAT32 USB stick.
+1. Unzip `palisade-aawidget-usb-0.3.5.zip` and copy `NEMESIS.data` and `packages/` to the root of a FAT32 USB stick.
 2. Plug the stick in with the ignition on; NEMESIS installs it, updating any earlier version in place.
 3. If HMG-API is installed, the stock-menu and star (★) button shortcut is installed too. No separate file is needed.
 4. For the NEMESIS package portal, upload `palisade.aawidget-0.3.1.zip`.
