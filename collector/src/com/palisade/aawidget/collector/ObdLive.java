@@ -93,7 +93,10 @@ final class ObdLive {
 
     static void loop() {
         try {
-            if (Looper.myLooper() == null) Looper.prepare();
+            // OBD 점검 패키지(실차에서 연결 성공)와 같게 메인 Looper 를 만들어 둡니다.
+            // 이 헤드유닛의 블루투스 클래스가 메인 Looper 를 찾을 때 없으면 실패할 수 있습니다.
+            if (Looper.getMainLooper() == null && Looper.myLooper() == null) Looper.prepareMainLooper();
+            else if (Looper.myLooper() == null) Looper.prepare();
         } catch (Throwable ignored) {
         }
         int fails = 0;
