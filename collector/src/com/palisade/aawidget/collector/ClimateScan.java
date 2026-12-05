@@ -17,7 +17,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 /**
- * 열선·통풍 자동 켜기 준비 (사용자 요청 2026-12-05, "분석 먼저, 그다음 수동 시험"): 읽기만 합니다.
+ * 열선·통풍 자동 켜기와 창문 명령 조사 (사용자 요청 2026-12-05, "분석 먼저, 그다음 수동 시험"): 읽기만 합니다.
  *  1. 순정 공조(DATC)·차체(BCM) 서비스의 함수 목록과 번호, 지금 공조 상태 값을 적습니다 (조회 함수만 부름).
  *  2. /system 의 앱·프레임워크 파일 중 열선·통풍 관련 함수 이름이 든 파일을 찾아 USB palisade-climate/ 로 복사합니다.
  *     odex 를 풀려면 프레임워크 파일이 필요해서 /system/framework 도 같이 복사합니다.
@@ -26,7 +26,9 @@ import java.util.zip.ZipFile;
 final class ClimateScan {
 
     static final String[] WORDS = {"setVRClimateStatus", "requestSeatHeaterVentInfo", "SeatHeat", "SeatVent",
-            "SeatHeater", "HeatedSeat", "VentSeat", "setFrontClimateControl"};
+            "SeatHeater", "HeatedSeat", "VentSeat", "setFrontClimateControl", "requestHeatingSeatProfileCmd",
+            // 창문 (사용자 요청 2026-12-05): 이름만 찾습니다. 창문 명령은 부르지 않습니다.
+            "requestWindowAndIMSCmd", "setDoor_RemoteWindow", "onWindowOpenStateChanged"};
     static final String[] SERVICES = {"com.hkmc.micom.datc", "com.hkmc.micom.bcm", "com.hkmc.micom.usm"};
 
     static String run() {
@@ -135,7 +137,8 @@ final class ClimateScan {
     static boolean interesting(String m) {
         String l = m.toLowerCase(Locale.US);
         return l.contains("seat") || l.contains("heat") || l.contains("vent") || l.contains("climate")
-                || l.contains("vr") || l.contains("datcstatus") || l.contains("steer");
+                || l.contains("vr") || l.contains("datcstatus") || l.contains("steer")
+                || l.contains("window") || l.contains("wdw") || l.contains("sunroof") || l.contains("ims");
     }
 
     /** 객체면 필드 이름=값 목록 */

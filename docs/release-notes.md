@@ -1,4 +1,8 @@
-## Android Auto Overlay for Palisade 0.3.10
+## Android Auto Overlay for Palisade 0.3.11
+
+- The survey also covers windows ("열선·통풍·창문 조사 실행"): window, sunroof and IMS functions of the stock services, and system files that contain `requestWindowAndIMSCmd` or `setDoor_RemoteWindow`. Still read-only; no window command is sent.
+
+### 0.3.10
 
 - Seat heater and ventilation survey (read-only), the first step towards switching the driver's seat heater on at engine start when it is 9°C or colder outside and ventilation at 28°C or warmer. "열선·통풍 조사 실행" in the Check tab writes, to `palisade-climate/<time>/` on the USB stick: the seat, heat, vent and climate functions of the stock climate (DATC), body (BCM) and user-settings (USM) services with their transaction numbers and the current values of their argument-less getters, and copies of the system files that contain the candidate function names plus `/system/framework` (needed to read odex files). No set or request function is called; nothing is sent to the car.
 - Collector 0.1.15.
