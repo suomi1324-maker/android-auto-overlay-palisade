@@ -3,7 +3,7 @@
 D=/data/local/tmp/palisade-aanav
 p=$(cat "$D/logcat.pid" 2>/dev/null)
 [ -n "$p" ] && kill "$p" 2>/dev/null
-if [ -f "$D/exported" ]; then
+if [ -f "$D/export-complete" ]; then
   rm -r "$D" 2>/dev/null
 fi
 exit 0

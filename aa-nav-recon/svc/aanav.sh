@@ -42,7 +42,7 @@ stamp() {
 # Copy a file (cat, since toolbox may have no cp)
 copy_file() { # copy_file <src> <dst>
   [ -f "$1" ] || return 0
-  mkdir -p "${2%/*}" 2>/dev/null
+  mkdir -p "${2%/*}" 2>/dev/null || return 1
   cat "$1" > "$2" 2>/dev/null
 }
 
@@ -101,39 +101,49 @@ wanted() {
 
 copy_system() { # copy_system <target dir on USB>
   T=$1
-  [ -f "$T/done" ] && return 0
-  mkdir -p "$T"
-  pm list packages -f > "$T/packages.txt" 2>&1
+  [ -f "$T/copy-complete" ] && return 0
+  mkdir -p "$T" || return 1
+  pm list packages -f > "$T/packages.txt" 2>&1 || return 1
+  : > "$T/copied-apps.txt" || return 1
   while read -r l; do
     l=${l#package:}
     p=${l%=*}
     n=${l##*=}
     [ -n "$p" ] || continue
     if wanted "$p $n"; then
-      echo "$n $p" >> "$T/copied-apps.txt"
-      copy_file "$SYS$p" "$T$p"
-      copy_file "$SYS${p%.apk}.odex" "$T${p%.apk}.odex"
+      echo "$n $p" >> "$T/copied-apps.txt" || return 1
+      copy_file "$SYS$p" "$T$p" || return 1
+      copy_file "$SYS${p%.apk}.odex" "$T${p%.apk}.odex" || return 1
     fi
   done < "$T/packages.txt"
   for dir in /system/framework /system/framework/arm; do
     for f in "$SYS$dir"/*; do
-      [ -f "$f" ] && copy_file "$f" "$T$dir/${f##*/}"
+      [ -f "$f" ] || continue
+      copy_file "$f" "$T$dir/${f##*/}" || return 1
     done
   done
   k=0
   for dir in /system/lib /system/vendor/lib /vendor/lib; do
     k=$((k + 1))
-    { echo "$dir"; ls -l "$SYS$dir"; } > "$T/ls-lib-$k.txt" 2>&1
+    {
+      echo "$dir" || return 1
+      if [ -d "$SYS$dir" ]; then
+        ls -l "$SYS$dir" || return 1
+      fi
+    } > "$T/ls-lib-$k.txt" 2>&1 || return 1
     for f in "$SYS$dir"/*; do
       [ -f "$f" ] || continue
-      wanted "${f##*/}" && copy_file "$f" "$T$dir/${f##*/}"
+      wanted "${f##*/}" || continue
+      copy_file "$f" "$T$dir/${f##*/}" || return 1
     done
   done
   for f in "$SYS"/*.rc; do
-    [ -f "$f" ] && copy_file "$f" "$T/rc/${f##*/}"
+    [ -f "$f" ] || continue
+    copy_file "$f" "$T/rc/${f##*/}" || return 1
   done
-  service list > "$T/service-list.txt" 2>&1
-  : > "$T/done"
+  service list > "$T/service-list.txt" 2>&1 || return 1
+  sync || return 1
+  : > "$T/copy-complete"
 }
 
 find_usb() {
@@ -151,18 +161,23 @@ find_usb() {
 
 export_to() { # export_to <USB>
   U=$1/palisade-aanav
-  mkdir -p "$U"
-  toast "AA 길안내 분석: USB로 복사 중입니다. 끝났다는 알림이 나올 때까지 USB를 빼지 마세요"
+  mkdir -p "$U" || return 1
+  for S in "$D"/session-*; do
+    [ -d "$S" ] || continue
+    [ -f "$S/done" ] || return 1
+  done
+  if [ "$1" != "$last" ]; then
+    toast "AA 길안내 분석: USB로 복사 중입니다. 끝났다는 알림이 나올 때까지 USB를 빼지 마세요"
+  fi
   for S in "$D"/session-*; do
     [ -d "$S" ] || continue
     for f in "$S"/*; do
-      [ -f "$f" ] && copy_file "$f" "$U/${S##*/}/${f##*/}"
+      [ -f "$f" ] || continue
+      copy_file "$f" "$U/${S##*/}/${f##*/}" || return 1
     done
   done
-  copy_system "$U/system"
+  copy_system "$U/system" || return 1
   sync
-  : > "$D/exported"
-  toast "AA 길안내 분석: USB 복사 끝. 이제 USB를 빼도 됩니다"
 }
 
 main() {
@@ -173,7 +188,7 @@ main() {
   if [ "$n" -lt "$SESSIONS" ]; then
     n=$((n + 1))
     echo "$n" > "$D/count"
-    rm -f "$D/exported"
+    rm -f "$D/export-complete"
     toast "AA 길안내 분석: 기록 시작 ($n/$SESSIONS, ${REC_MIN}분). 안드로이드 오토 길안내를 켜 주세요"
     ( record_session "$D/session-$n-$(stamp)"
       toast "AA 길안내 분석: 기록 끝 ($n/$SESSIONS). 설치에 쓴 USB를 꽂으면 결과를 복사합니다" ) &
@@ -182,8 +197,15 @@ main() {
   while :; do
     u=$(find_usb)
     if [ -n "$u" ] && { [ "$u" != "$last" ] || [ -f "$D/pending" ]; }; then
-      rm -f "$D/pending"
-      export_to "$u"
+      rm -f "$D/pending" "$D/export-complete"
+      if export_to "$u" && : > "$D/export-complete"; then
+        toast "AA 길안내 분석: USB 복사 끝. 이제 USB를 빼도 됩니다"
+      else
+        : > "$D/pending"
+        if [ "$u" != "$last" ]; then
+          toast "AA 길안내 분석: USB 복사 대기 중. 원본 기록은 보존됩니다"
+        fi
+      fi
     fi
     last=$u
     # PC test: wait for the recording to end, check once more, then exit.
