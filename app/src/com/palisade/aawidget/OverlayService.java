@@ -68,6 +68,24 @@ public class OverlayService extends Service {
     public static final String K_SHOW_PREFIX = "show_"; // show_range 등: false 면 상태 창에서 숨김
     public static final String ACTION_PREVIEW = "com.palisade.aawidget.PREVIEW";
     public static final String ACTION_REFRESH = "com.palisade.aawidget.REFRESH";
+    public static final String ACTION_SAY_TEST = "com.palisade.aawidget.SAY_TEST";
+    /** 음성 안내 결과 (점검 탭에 보여 줌) */
+    public static final String K_TTS_STATUS = "ttsStatus";
+    public static final String K_TTS_ENGINE = "ttsEngine"; // 음성 엔진 패키지 ("" = 헤드유닛 기본)
+    public static final String K_TTS_PITCH = "ttsPitch";   // 음높이 % (100 = 보통, 높이면 여성에 가까운 소리)
+    /** 미리 녹음한 음성 파일 폴더 (수집기가 패키지 voice/ 와 USB palisade-voice/ 에서 복사) */
+    public static final String VOICE_DIR = "/data/local/tmp/palisade-aawidget/voice";
+
+    /** name 의 녹음 파일 (dpf.mp3 등). 없으면 null. */
+    public static File voiceFile(String name) {
+        for (String ext : new String[]{".mp3", ".ogg", ".m4a", ".wav"}) {
+            File f = new File(VOICE_DIR, name + ext);
+            if (f.isFile() && f.canRead() && f.length() > 0) return f;
+        }
+        return null;
+    }
+
+    public static final String DPF_SPEECH = "DPF가 재생중입니다. 시속 60킬로미터 이상, 알피엠 1500 이상을 유지해주세요.";
 
     static final String[] AA_PREFIXES = {"com.google.android.projection", "com.google.android.gms.car"};
     static final int PORT = 47820;
@@ -110,6 +128,7 @@ public class OverlayService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && ACTION_SAY_TEST.equals(intent.getAction())) announce("dpf", DPF_SPEECH);
         if (intent != null && ACTION_PREVIEW.equals(intent.getAction())) {
             previewUntil = SystemClock.uptimeMillis() + 15000L;
         }
@@ -123,6 +142,20 @@ public class OverlayService extends Service {
 
     @Override
     public void onDestroy() {
+        if (player != null) {
+            try {
+                player.release();
+            } catch (Throwable ignored) {
+            }
+            player = null;
+        }
+        if (tts != null) {
+            try {
+                tts.shutdown();
+            } catch (Throwable ignored) {
+            }
+            tts = null;
+        }
         h.removeCallbacks(tick);
         removeWindow();
         super.onDestroy();
@@ -165,6 +198,7 @@ public class OverlayService extends Service {
         }
         fetchAsync();
         if (!shown) addWindow();
+        if (shown) syncMinis();
         render();
     }
 
@@ -504,13 +538,20 @@ public class OverlayService extends Service {
      * 놓으면 위치를 저장합니다. 조금만 움직였으면 평소처럼 누르기/길게 누르기로 동작합니다.
      */
     private void attachDrag(final View v) {
+        attachDrag(v, null);
+    }
+
+    /** mini 가 null 이면 큰 창, 아니면 작은 창을 옮깁니다. */
+    private void attachDrag(final View v, final Mini mini) {
         v.setOnTouchListener(new View.OnTouchListener() {
             float downX, downY;
             int startX, startY;
             boolean dragging;
 
             public boolean onTouch(View view, android.view.MotionEvent e) {
-                if (winParams == null) return false;
+                WindowManager.LayoutParams wp = mini == null ? winParams : mini.lp;
+                View win = mini == null ? root : mini.view;
+                if (wp == null || win == null) return false;
                 switch (e.getActionMasked()) {
                     case android.view.MotionEvent.ACTION_DOWN: {
                         downX = e.getRawX();
@@ -532,11 +573,11 @@ public class OverlayService extends Service {
                         }
                         if (!dragging) return false;
                         DisplayMetrics dm = getResources().getDisplayMetrics();
-                        winParams.gravity = Gravity.TOP | Gravity.LEFT;
-                        winParams.x = Math.max(0, Math.min(dm.widthPixels - view.getWidth(), Math.round(startX + dx)));
-                        winParams.y = Math.max(0, Math.min(dm.heightPixels - view.getHeight(), Math.round(startY + dy)));
+                        wp.gravity = Gravity.TOP | Gravity.LEFT;
+                        wp.x = Math.max(0, Math.min(dm.widthPixels - view.getWidth(), Math.round(startX + dx)));
+                        wp.y = Math.max(0, Math.min(dm.heightPixels - view.getHeight(), Math.round(startY + dy)));
                         try {
-                            wm.updateViewLayout(root, winParams);
+                            wm.updateViewLayout(win, wp);
                         } catch (Throwable ignored) {
                         }
                         return true;
@@ -545,7 +586,8 @@ public class OverlayService extends Service {
                     case android.view.MotionEvent.ACTION_CANCEL:
                         if (dragging) {
                             dragging = false;
-                            prefs.edit().putInt(K_POS_X, winParams.x).putInt(K_POS_Y, winParams.y).commit();
+                            if (mini == null) prefs.edit().putInt(K_POS_X, wp.x).putInt(K_POS_Y, wp.y).commit();
+                            else prefs.edit().putInt(mini.pre + "x", wp.x).putInt(mini.pre + "y", wp.y).commit();
                             return true;
                         }
                         return false;
@@ -590,11 +632,285 @@ public class OverlayService extends Service {
         }
     }
 
+    // ------------------------------------------------------------ 음성 안내 (0.3.8)
+    private android.speech.tts.TextToSpeech tts;
+    private boolean ttsReady;
+    private String pendingSay;
+    private String ttsEngine; // 지금 만든 tts 의 엔진
+    /** DPF 재생 안내: 재생 한 번에 한 번만 읽습니다. 재생 표시가 5분 넘게 없어야 다음 재생에서 다시 읽습니다. */
+    private boolean dpfSpoken;
+    private long dpfGoneSince;
+
+    private void ttsStatus(String s) {
+        prefs.edit().putString(K_TTS_STATUS, new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
+                .format(new java.util.Date()) + " " + s).apply();
+    }
+
+    private android.media.MediaPlayer player;
+
+    /** 녹음 파일(voice/name.*)이 있으면 그것을 틀고, 없으면 음성 엔진으로 읽습니다. */
+    private void announce(String name, String text) {
+        File f = voiceFile(name);
+        if (f != null) {
+            try {
+                if (player != null) player.release();
+                player = new android.media.MediaPlayer();
+                player.setAudioStreamType(android.media.AudioManager.STREAM_MUSIC);
+                player.setDataSource(f.getPath());
+                player.setOnCompletionListener(new android.media.MediaPlayer.OnCompletionListener() {
+                    public void onCompletion(android.media.MediaPlayer mp) {
+                        mp.release();
+                        if (player == mp) player = null;
+                    }
+                });
+                player.prepare();
+                player.start();
+                ttsStatus("녹음 파일 재생 " + f.getName());
+                return;
+            } catch (Throwable t) {
+                ttsStatus("녹음 파일 재생 실패 " + f.getName() + " " + t.getClass().getSimpleName() + " · 음성 엔진으로 읽음");
+                if (player != null) {
+                    try {
+                        player.release();
+                    } catch (Throwable ignored) {
+                    }
+                    player = null;
+                }
+            }
+        }
+        say(text);
+    }
+
+    private void say(final String msg) {
+        String eng = prefs.getString(K_TTS_ENGINE, "");
+        if (tts != null && !eng.equals(ttsEngine)) { // 설정에서 엔진을 바꿨으면 다시 만듭니다
+            try {
+                tts.shutdown();
+            } catch (Throwable ignored) {
+            }
+            tts = null;
+            ttsReady = false;
+        }
+        if (tts != null && ttsReady) {
+            speakNow(msg);
+            return;
+        }
+        pendingSay = msg;
+        if (tts != null) return; // 준비 중
+        try {
+            ttsEngine = eng;
+            android.speech.tts.TextToSpeech.OnInitListener l = new android.speech.tts.TextToSpeech.OnInitListener() {
+                public void onInit(int st) {
+                    if (st != android.speech.tts.TextToSpeech.SUCCESS) {
+                        ttsStatus("음성 엔진 없음 (" + st + ")");
+                        try {
+                            tts.shutdown();
+                        } catch (Throwable ignored) {
+                        }
+                        tts = null;
+                        return;
+                    }
+                    ttsReady = true;
+                    if (pendingSay != null) speakNow(pendingSay);
+                    pendingSay = null;
+                }
+            };
+            tts = eng.length() == 0 ? new android.speech.tts.TextToSpeech(this, l)
+                    : new android.speech.tts.TextToSpeech(this, l, eng);
+        } catch (Throwable t) {
+            ttsStatus("음성 엔진 오류 " + t.getClass().getSimpleName());
+            tts = null;
+        }
+    }
+
+    private void speakNow(String msg) {
+        try {
+            int lang = tts.setLanguage(java.util.Locale.KOREAN);
+            int pitch = Math.max(50, Math.min(200, prefs.getInt(K_TTS_PITCH, 100)));
+            tts.setPitch(pitch / 100f);
+            java.util.HashMap<String, String> p = new java.util.HashMap<String, String>();
+            p.put(android.speech.tts.TextToSpeech.Engine.KEY_PARAM_STREAM, String.valueOf(android.media.AudioManager.STREAM_MUSIC));
+            int r = tts.speak(msg, android.speech.tts.TextToSpeech.QUEUE_FLUSH, p);
+            String eng = tts.getDefaultEngine();
+            ttsStatus("읽음 " + (r == 0 ? "성공" : "실패 " + r) + " · 엔진 " + eng
+                    + (lang < 0 ? " · 한국어 미지원(" + lang + ")" : " · 한국어") + " · 음높이 " + pitch + "%");
+        } catch (Throwable t) {
+            ttsStatus("읽기 오류 " + t.getClass().getSimpleName());
+        }
+    }
+
+    private void dpfVoice(VehicleState s, boolean fresh, java.util.Set<String> hidden) {
+        if (!fresh) return;
+        long now = SystemClock.uptimeMillis();
+        if (s.dpfRegen()) {
+            dpfGoneSince = 0;
+            if (!dpfSpoken && !hidden.contains("dpfWarn") && !hidden.contains("dpfVoice")) {
+                dpfSpoken = true;
+                announce("dpf", DPF_SPEECH);
+            }
+        } else if (dpfSpoken) {
+            if (dpfGoneSince == 0) dpfGoneSince = now;
+            else if (now - dpfGoneSince > 5 * 60 * 1000L) dpfSpoken = false;
+        }
+    }
+
+    // ------------------------------------------------------------ 작은 창 2개 (0.3.8)
+    /** 작은 창 n (1, 2) 설정: mini1_a, mini1_b = 값 키 ("" 없음), mini1_x, mini1_y = 끌어 놓은 위치 */
+    public static final String K_MINI_PREFIX = "mini";
+    public static final int MINI_COUNT = 2;
+
+    static final class Mini {
+        final int n;
+        final String pre;
+        View view;
+        WindowManager.LayoutParams lp;
+        final TextView[] values = new TextView[2];
+        final TextView[] labels = new TextView[2];
+        final View[] cells = new View[2];
+        String keys; // 창을 만들 때 고른 값 (바뀌면 다시 만듭니다)
+        int color;   // 이 창의 글자색
+
+        Mini(int n) {
+            this.n = n;
+            this.pre = K_MINI_PREFIX + n + "_";
+        }
+    }
+
+    private final Mini[] minis = {new Mini(1), new Mini(2)};
+
+    /** 작은 창마다 따로 정하는 모양: mini1_size(글자 크기 %), mini1_tc(글자색 번호), mini1_bg(배경색 번호), mini1_alpha(불투명도).
+     *  -1 이면 큰 창 설정을 따릅니다. */
+    public static final String MS_SIZE = "size", MS_TEXT = "tc", MS_BG = "bg", MS_ALPHA = "alpha";
+
+    static int miniStyle(SharedPreferences p, int n, String what) {
+        return p.getInt(K_MINI_PREFIX + n + "_" + what, MS_SIZE.equals(what) ? 100 : -1);
+    }
+
+    static String miniKey(SharedPreferences p, int n, int slot) {
+        return p.getString(K_MINI_PREFIX + n + "_" + (slot == 0 ? "a" : "b"), "");
+    }
+
+    private void syncMinis() {
+        for (Mini m : minis) {
+            String a = miniKey(prefs, m.n, 0), b = miniKey(prefs, m.n, 1);
+            String keys = a + "|" + b;
+            boolean want = a.length() > 0 || b.length() > 0;
+            if (m.view != null && (!want || !keys.equals(m.keys))) removeMini(m);
+            if (want && m.view == null) addMini(m, a, b);
+        }
+    }
+
+    private void addMini(final Mini m, String a, String b) {
+        try {
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.HORIZONTAL);
+            box.setGravity(Gravity.CENTER_VERTICAL);
+            box.setPadding(px(14), px(8), px(14), px(8));
+            int a0 = miniStyle(prefs, m.n, MS_ALPHA), b0 = miniStyle(prefs, m.n, MS_BG), t0 = miniStyle(prefs, m.n, MS_TEXT);
+            int alpha = Math.max(0, Math.min(100, a0 >= 0 ? a0 : prefs.getInt(K_ALPHA, 80)));
+            int bgRgb = BG_COLORS[Math.max(0, Math.min(BG_COLORS.length - 1, b0 >= 0 ? b0 : prefs.getInt(K_BG_COLOR, 0)))];
+            m.color = t0 >= 0 ? TEXT_COLORS[Math.min(TEXT_COLORS.length - 1, t0)] : mainColor;
+            int lblColor = (m.color & 0x00FFFFFF) | 0x99000000;
+            float sz = Math.max(50, Math.min(250, miniStyle(prefs, m.n, MS_SIZE))) / 100f;
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(((alpha * 255 / 100) << 24) | bgRgb);
+            bg.setCornerRadius(px(16));
+            if (alpha > 0) bg.setStroke(Math.max(1, px(2)), 0x6638BDF8);
+            box.setBackgroundDrawable(bg);
+            String[] ks = {a, b};
+            for (int k = 0; k < 2; k++) {
+                if (ks[k].length() == 0) continue;
+                TextView v = text(30 * sz, m.color, true);
+                miniShadow(v, alpha, m.color);
+                LinearLayout c = new LinearLayout(this);
+                c.setOrientation(LinearLayout.VERTICAL);
+                c.setGravity(Gravity.CENTER_HORIZONTAL);
+                c.addView(v);
+                TextView l = text(14 * sz, lblColor, true);
+                miniShadow(l, alpha, m.color);
+                l.setText(VehicleState.bigLabel(ks[k]));
+                c.addView(l);
+                m.values[k] = v;
+                m.labels[k] = l;
+                m.cells[k] = c;
+                LinearLayout.LayoutParams cp = cellParams();
+                cp.leftMargin = px(8);
+                cp.rightMargin = px(8);
+                box.addView(c, cp);
+            }
+            box.setOnLongClickListener(new View.OnLongClickListener() {
+                public boolean onLongClick(View v) {
+                    Intent i = new Intent(OverlayService.this, SettingsActivity.class);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                    return true;
+                }
+            });
+            WindowManager.LayoutParams lp = params();
+            lp.gravity = Gravity.TOP | Gravity.LEFT;
+            int x = prefs.getInt(m.pre + "x", -1), y = prefs.getInt(m.pre + "y", -1);
+            if (x >= 0 && y >= 0) {
+                lp.x = x;
+                lp.y = y;
+            } else { // 처음엔 왼쪽 위에 아래로 차례로
+                lp.x = px(24);
+                lp.y = px(24 + (m.n - 1) * 130);
+            }
+            lp.setTitle("PalisadeAaWidgetMini" + m.n);
+            wm.addView(box, lp);
+            m.view = box;
+            m.lp = lp;
+            m.keys = a + "|" + b;
+            attachDrag(box, m);
+        } catch (Throwable t) {
+            m.view = null;
+        }
+    }
+
+    /** 작은 창은 자기 불투명도·글자색으로 그림자를 정합니다 (배경이 옅으면 그림자). */
+    private void miniShadow(TextView t, int alpha, int color) {
+        if (alpha < 50) t.setShadowLayer(Math.max(2, px(3)), 0, Math.max(1, px(1)), color == 0xFF111111 ? 0xCCFFFFFF : 0xE6000000);
+        else t.setShadowLayer(0, 0, 0, 0);
+    }
+
+    private void removeMini(Mini m) {
+        if (m.view != null) {
+            try {
+                wm.removeView(m.view);
+            } catch (Throwable ignored) {
+            }
+        }
+        m.view = null;
+        m.lp = null;
+        m.keys = null;
+        for (int k = 0; k < 2; k++) {
+            m.values[k] = null;
+            m.labels[k] = null;
+            m.cells[k] = null;
+        }
+    }
+
+    private void renderMinis(VehicleState s, int full, boolean lowFuel, java.util.Set<String> hidden) {
+        for (Mini m : minis) {
+            if (m.view == null) continue;
+            String[] ks = {miniKey(prefs, m.n, 0), miniKey(prefs, m.n, 1)};
+            for (int k = 0; k < 2; k++) {
+                if (m.values[k] == null) continue;
+                String v = s.big(ks[k], full);
+                m.values[k].setText(v == null ? "--" : v);
+                boolean orange = ("battery".equals(ks[k]) && s.batteryLow()) || ("fuel".equals(ks[k]) && lowFuel);
+                m.values[k].setTextColor(orange ? 0xFFF59E0B : m.color);
+                m.labels[k].setVisibility(hidden.contains("labels") ? View.GONE : View.VISIBLE);
+            }
+        }
+    }
+
     private void removeWindow() {
         h.removeCallbacks(hideAlert);
         hideAlert.run();
         if (!shown || root == null) {
             shown = false;
+            for (Mini m : minis) removeMini(m);
             return;
         }
         try {
@@ -603,6 +919,7 @@ public class OverlayService extends Service {
         }
         shown = false;
         root = null;
+        for (Mini m : minis) removeMini(m);
     }
 
     private void render() {
@@ -613,10 +930,12 @@ public class OverlayService extends Service {
         java.util.Set<String> hidden = hiddenItems(prefs);
         List<String> w = hidden.contains("warn") ? new java.util.ArrayList<String>() : s.warnings();
         if (hidden.contains("urea")) w.remove(VehicleState.UREA_WARN);
+        if (hidden.contains("dpfWarn")) w.remove(VehicleState.DPF_WARN);
         // 새로 생긴 경고는 화면 가운데에 5초 동안 크게 띄웁니다 (경고 줄을 꺼도 팝업은 따로 켜고 끕니다).
         if (fresh) {
             List<String> all = s.warnings();
             if (hidden.contains("urea")) all.remove(VehicleState.UREA_WARN);
+            if (hidden.contains("dpfWarn")) all.remove(VehicleState.DPF_WARN);
             List<String> fresh1 = new java.util.ArrayList<String>();
             for (String x : all) if (!lastWarnings.contains(x)) fresh1.add(x);
             lastWarnings.clear();
@@ -692,6 +1011,8 @@ public class OverlayService extends Service {
         compactLine.setText(c);
 
         for (TextView l : cellLabels) l.setVisibility(hidden.contains("labels") ? View.GONE : View.VISIBLE);
+        renderMinis(s, full, lowFuel, hidden);
+        dpfVoice(s, fresh, hidden);
         // 미디어 줄(곡 정보·재생 버튼)은 뺐습니다: 이 헤드유닛에서 안드로이드 오토 음악은 곡 정보를 넘기지 않고
         // 미디어 키도 받지 않았습니다 (실차, 2026-12-03).
 

@@ -29,6 +29,11 @@ case "$(cat /proc/$PPID/cmdline 2>/dev/null)" in
        mkdir -p "$KEEP" && cat "$PREF" > "$KEEP/aawidget.xml" && chmod 600 "$KEEP/aawidget.xml" && echo "설정을 보관했습니다"
      fi ;;
 esac
+# OBD 실시간 읽기 프로세스를 멈춥니다 (수집기가 띄운 obd.jar live).
+for pid in $(ls /proc 2>/dev/null); do
+  case "$pid" in *[!0-9]*) continue ;; esac
+  case "$(cat /proc/$pid/cmdline 2>/dev/null)" in *com.palisade.obd.Main*) kill "$pid" 2>/dev/null ;; esac
+done
 rm -r /data/local/tmp/palisade-aawidget 2>/dev/null
 # 켰던 알림 접근(곡 정보용)에서 이 앱만 뺍니다.
 ML=com.palisade.aawidget/com.palisade.aawidget.MediaListener

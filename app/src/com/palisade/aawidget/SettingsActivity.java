@@ -18,7 +18,7 @@ import android.widget.TextView;
 public class SettingsActivity extends Activity {
 
     private SharedPreferences prefs;
-    private TextView fuelInfo, eventInfo, recentApps;
+    private TextView fuelInfo, eventInfo, obdInfo, recentApps;
     private volatile Integer lastFuelLevel;
     private TextView info;
     private final Handler h = new Handler();
@@ -171,6 +171,106 @@ public class SettingsActivity extends Activity {
         });
         p.addView(rec);
 
+        p.addView(label("OBD 점검"));
+        p.addView(small("지원 PID 개수, 값, 고장코드를 한 번 읽어 Drive 와 USB 의 palisade-obd 폴더에 저장합니다 (1~5분, 읽기 전용)."));
+        obdInfo = small("");
+        p.addView(obdInfo);
+        Button ob = button("OBD 점검 실행");
+        ob.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                obdInfo.setText("시작하는 중…");
+                new Thread(new Runnable() {
+                    public void run() {
+                        final String r = request(47823, 30000);
+                        runOnUiThread(new Runnable() {
+                            public void run() {
+                                obdInfo.setText(r);
+                            }
+                        });
+                    }
+                }).start();
+            }
+        });
+        p.addView(ob);
+
+        p.addView(label("열선·통풍·창문·공조 조사 (읽기 전용)"));
+        p.addView(small("열선·통풍 자동 켜기를 만들기 전 조사입니다. 순정 공조·차체 서비스의 열선·통풍·창문·에어컨·히터 함수 목록과 관련 시스템 파일을 USB palisade-climate 폴더에 복사합니다 (수십 MB, 1~3분). 차에는 아무것도 보내지 않습니다."));
+        final TextView climInfo = small("");
+        p.addView(climInfo);
+        Button cb = button("차량 제어 조사 실행");
+        cb.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                climInfo.setText("조사 중… (1~3분)");
+                new Thread(new Runnable() {
+                    public void run() {
+                        final String r = request(47824, 300000);
+                        runOnUiThread(new Runnable() {
+                            public void run() {
+                                climInfo.setText(r);
+                            }
+                        });
+                    }
+                }).start();
+            }
+        });
+        p.addView(cb);
+
+        p.addView(label("음성 안내"));
+        p.addView(small("DPF 재생이 시작되면 한 번 읽어 줍니다: \"" + OverlayService.DPF_SPEECH + "\""));
+        java.io.File vf = OverlayService.voiceFile("dpf");
+        p.addView(small(vf != null ? "녹음 파일 사용: " + vf.getName() + " (음성 엔진 설정은 파일이 없을 때만 씀)"
+                : "녹음 파일 없음: USB 의 palisade-voice/dpf.mp3 를 넣고 다시 켜면 그 목소리로 나옵니다. 지금은 음성 엔진으로 읽습니다."));
+        final TextView ttsInfo = small(prefs.getString(OverlayService.K_TTS_STATUS, "아직 읽은 적 없음"));
+        p.addView(ttsInfo);
+        Button tb = button("음성 시험");
+        tb.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                startService(new Intent(OverlayService.ACTION_SAY_TEST, null, SettingsActivity.this, OverlayService.class));
+                h.postDelayed(new Runnable() {
+                    public void run() {
+                        ttsInfo.setText(prefs.getString(OverlayService.K_TTS_STATUS, "결과 없음 (음성 엔진 응답 없음)"));
+                    }
+                }, 4000);
+            }
+        });
+        p.addView(tb);
+        // 목소리: 안드로이드 4.4 는 남녀 목소리를 고르는 기능이 없어, 엔진(깔린 것 중)과 음높이로 바꿉니다.
+        LinearLayout vr = row();
+        final Button engBt = button("엔진  " + engineLabel(prefs.getString(OverlayService.K_TTS_ENGINE, "")) + " ▾");
+        engBt.setTextColor(0xFF38BDF8);
+        engBt.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                pickEngine(engBt);
+            }
+        });
+        vr.addView(engBt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        final Button pitchBt = button("음높이  " + pitchName(prefs.getInt(OverlayService.K_TTS_PITCH, 100)) + " ▾");
+        pitchBt.setTextColor(0xFF38BDF8);
+        pitchBt.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                final int[] vals = {80, 100, 120, 140, 160};
+                String[] names = new String[vals.length];
+                int cur = prefs.getInt(OverlayService.K_TTS_PITCH, 100), checked = 1;
+                for (int i = 0; i < vals.length; i++) {
+                    names[i] = pitchName(vals[i]);
+                    if (vals[i] == cur) checked = i;
+                }
+                new android.app.AlertDialog.Builder(SettingsActivity.this)
+                        .setTitle("음높이")
+                        .setSingleChoiceItems(names, checked, new android.content.DialogInterface.OnClickListener() {
+                            public void onClick(android.content.DialogInterface d, int which) {
+                                prefs.edit().putInt(OverlayService.K_TTS_PITCH, vals[which]).commit();
+                                pitchBt.setText("음높이  " + pitchName(vals[which]) + " ▾");
+                                d.dismiss();
+                            }
+                        })
+                        .setNegativeButton("닫기", null)
+                        .show();
+            }
+        });
+        vr.addView(pitchBt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        p.addView(vr);
+
         ScrollView sv = new ScrollView(this);
         sv.addView(col);
         setContentView(sv);
@@ -253,6 +353,9 @@ public class SettingsActivity extends Activity {
                 .append(" · 12V ").append(s.battery())
                 .append(" · 에어컨 상태값 ").append(s.v.get("acOn") == null ? "--" : s.v.get("acOn")).append('\n');
         sb.append(s.detailLine()).append('\n');
+        sb.append(s.obdStatus()).append('\n');
+        sb.append("드라이브 모드 원값: 험로 ").append(s.v.get("terrain")).append(" · 현재 ").append(s.v.get("dmCur"))
+                .append(" · 종류 ").append(s.v.get("dmType")).append(" · 알림 ").append(s.v.get("dmBcm")).append('\n');
         sb.append("경고: ").append(s.warnings().isEmpty() ? "없음" : OverlayService.join(s.warnings())).append('\n');
         sb.append("원본: ").append(line);
         return sb.toString();
@@ -358,6 +461,51 @@ public class SettingsActivity extends Activity {
         }
         for (int k = n % 3; k > 0 && k < 3; k++) {
             r.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        }
+        // 작은 창 2개: 창마다 값 2개까지 (큰 창이나 다른 작은 창과 겹쳐도 됨). 둘 다 없음이면 창을 띄우지 않습니다.
+        itemBox.addView(label("작은 창 (창마다 값 2개, 겹쳐도 됨 · 끌어서 옮김)"));
+        for (int m = 1; m <= OverlayService.MINI_COUNT; m++) {
+            LinearLayout mr = row();
+            mr.setGravity(Gravity.CENTER_VERTICAL);
+            TextView name = new TextView(this);
+            boolean any = false;
+            for (int slot = 0; slot < 2; slot++) any |= OverlayService.miniKey(prefs, m, slot).length() > 0;
+            name.setText("작은 창 " + m + (any ? "" : " (꺼짐)"));
+            name.setTextColor(any ? Color.WHITE : 0xFF94A3B8);
+            name.setTextSize(TypedValue.COMPLEX_UNIT_PX, 26);
+            mr.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            for (int slot = 0; slot < 2; slot++) {
+                final int fm = m, fs = slot;
+                String cur = OverlayService.miniKey(prefs, m, slot);
+                Button bt = button((slot == 0 ? "값 1  " : "값 2  ") + (cur.length() == 0 ? "없음" : valueName(cur)) + " ▾");
+                bt.setTextColor(0xFF38BDF8);
+                bt.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        pickMini(fm, fs);
+                    }
+                });
+                mr.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.5f));
+            }
+            itemBox.addView(mr, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT));
+            // 이 작은 창만의 모양: 글자 크기, 글자색, 배경색, 투명도 (기본 = 큰 창과 같게)
+            LinearLayout sr = row();
+            final int fm2 = m;
+            String[][] st = {
+                    {OverlayService.MS_SIZE, "글자 크기"}, {OverlayService.MS_TEXT, "글자색"},
+                    {OverlayService.MS_BG, "배경색"}, {OverlayService.MS_ALPHA, "투명도"}};
+            for (final String[] x : st) {
+                Button bt = button(x[1] + "  " + miniStyleName(x[0], OverlayService.miniStyle(prefs, m, x[0])) + " ▾");
+                bt.setTextSize(TypedValue.COMPLEX_UNIT_PX, 22);
+                bt.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        pickMiniStyle(fm2, x[0], x[1]);
+                    }
+                });
+                sr.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            }
+            itemBox.addView(sr, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT));
         }
         modeRow.removeAllViews();
         String mode = prefs.getString(OverlayService.K_MODE, "aa");
@@ -491,6 +639,135 @@ public class SettingsActivity extends Activity {
                 .setSingleChoiceItems(names, checked, new android.content.DialogInterface.OnClickListener() {
                     public void onClick(android.content.DialogInterface d, int which) {
                         prefs.edit().putInt(OverlayService.K_LINE_PREFIX + it[0], lines[which]).commit();
+                        d.dismiss();
+                        changed();
+                    }
+                })
+                .setNegativeButton("닫기", null)
+                .show();
+    }
+
+    static String pitchName(int p) {
+        if (p <= 80) return "낮게 80%";
+        if (p == 100) return "보통 100%";
+        if (p == 120) return "조금 높게 120% (여성 느낌)";
+        if (p == 140) return "높게 140% (여성 느낌)";
+        return "아주 높게 " + p + "%";
+    }
+
+    private String engineLabel(String pkg) {
+        return pkg == null || pkg.length() == 0 ? "기본" : pkg;
+    }
+
+    /** 깔린 음성 엔진 목록에서 고릅니다. 목록을 얻으려고 잠깐 엔진을 하나 띄웁니다. */
+    private void pickEngine(final Button engBt) {
+        final android.speech.tts.TextToSpeech[] holder = new android.speech.tts.TextToSpeech[1];
+        try {
+            holder[0] = new android.speech.tts.TextToSpeech(this, new android.speech.tts.TextToSpeech.OnInitListener() {
+                public void onInit(int st) {
+                    final java.util.List<String> pkgs = new java.util.ArrayList<String>();
+                    final java.util.List<String> names = new java.util.ArrayList<String>();
+                    pkgs.add("");
+                    names.add("기본 (헤드유닛 설정)");
+                    try {
+                        for (android.speech.tts.TextToSpeech.EngineInfo e : holder[0].getEngines()) {
+                            pkgs.add(e.name);
+                            names.add(e.label + " (" + e.name + ")");
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                    try {
+                        holder[0].shutdown();
+                    } catch (Throwable ignored) {
+                    }
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            String cur = prefs.getString(OverlayService.K_TTS_ENGINE, "");
+                            int checked = Math.max(0, pkgs.indexOf(cur));
+                            new android.app.AlertDialog.Builder(SettingsActivity.this)
+                                    .setTitle("음성 엔진 (깔린 것 " + (pkgs.size() - 1) + "개)")
+                                    .setSingleChoiceItems(names.toArray(new String[0]), checked, new android.content.DialogInterface.OnClickListener() {
+                                        public void onClick(android.content.DialogInterface d, int which) {
+                                            prefs.edit().putString(OverlayService.K_TTS_ENGINE, pkgs.get(which)).commit();
+                                            engBt.setText("엔진  " + engineLabel(pkgs.get(which)) + " ▾");
+                                            d.dismiss();
+                                        }
+                                    })
+                                    .setNegativeButton("닫기", null)
+                                    .show();
+                        }
+                    });
+                }
+            });
+        } catch (Throwable t) {
+            android.widget.Toast.makeText(this, "음성 엔진 목록을 못 읽었습니다", android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    static final int[] MINI_SIZES = {60, 80, 100, 120, 150, 180, 220};
+    static final int[] MINI_ALPHAS = {-1, 100, 80, 60, 40, 20, 0}; // 불투명도
+
+    static String miniStyleName(String what, int v) {
+        if (OverlayService.MS_SIZE.equals(what)) return v + "%";
+        if (v < 0) return "큰 창과 같게";
+        if (OverlayService.MS_TEXT.equals(what)) return OverlayService.TEXT_COLOR_NAMES[Math.min(v, OverlayService.TEXT_COLOR_NAMES.length - 1)];
+        if (OverlayService.MS_BG.equals(what)) return OverlayService.BG_COLOR_NAMES[Math.min(v, OverlayService.BG_COLOR_NAMES.length - 1)];
+        return "투명 " + (100 - v) + "%";
+    }
+
+    /** 작은 창 n 의 글자 크기·글자색·배경색·투명도 고르기 */
+    private void pickMiniStyle(final int n, final String what, String title) {
+        final int[] vals;
+        if (OverlayService.MS_SIZE.equals(what)) vals = MINI_SIZES;
+        else if (OverlayService.MS_ALPHA.equals(what)) vals = MINI_ALPHAS;
+        else {
+            int len = (OverlayService.MS_TEXT.equals(what) ? OverlayService.TEXT_COLORS : OverlayService.BG_COLORS).length;
+            vals = new int[len + 1];
+            vals[0] = -1;
+            for (int i = 0; i < len; i++) vals[i + 1] = i;
+        }
+        String[] names = new String[vals.length];
+        int cur = OverlayService.miniStyle(prefs, n, what), checked = 0;
+        for (int i = 0; i < vals.length; i++) {
+            names[i] = miniStyleName(what, vals[i]);
+            if (vals[i] == cur) checked = i;
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("작은 창 " + n + " · " + title)
+                .setSingleChoiceItems(names, checked, new android.content.DialogInterface.OnClickListener() {
+                    public void onClick(android.content.DialogInterface d, int which) {
+                        prefs.edit().putInt(OverlayService.K_MINI_PREFIX + n + "_" + what, vals[which]).commit();
+                        d.dismiss();
+                        changed();
+                    }
+                })
+                .setNegativeButton("닫기", null)
+                .show();
+    }
+
+    static String valueName(String key) {
+        for (String[] it : VehicleState.VALUES) if (it[0].equals(key)) return it[1];
+        return key;
+    }
+
+    /** 작은 창 n 의 값 slot 고르기: 없음 + 모든 값. */
+    private void pickMini(final int n, final int slot) {
+        final String[] keys = new String[VehicleState.VALUES.length + 1];
+        String[] names = new String[keys.length];
+        keys[0] = "";
+        names[0] = "없음";
+        String cur = OverlayService.miniKey(prefs, n, slot);
+        int checked = 0;
+        for (int i = 0; i < VehicleState.VALUES.length; i++) {
+            keys[i + 1] = VehicleState.VALUES[i][0];
+            names[i + 1] = VehicleState.VALUES[i][1];
+            if (keys[i + 1].equals(cur)) checked = i + 1;
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("작은 창 " + n + " · 값 " + (slot + 1))
+                .setSingleChoiceItems(names, checked, new android.content.DialogInterface.OnClickListener() {
+                    public void onClick(android.content.DialogInterface d, int which) {
+                        prefs.edit().putString(OverlayService.K_MINI_PREFIX + n + "_" + (slot == 0 ? "a" : "b"), keys[which]).commit();
                         d.dismiss();
                         changed();
                     }

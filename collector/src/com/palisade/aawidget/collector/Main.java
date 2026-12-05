@@ -33,10 +33,12 @@ import java.util.concurrent.TimeUnit;
  */
 public class Main {
 
-    static final String VERSION = "0.1.10";
+    static final String VERSION = "0.1.15";
     static final int DIAG_PORT = 47821;
     static final int EVENT_PORT = 47822; // 설정 화면의 "이벤트 기록": 순정 서비스 알림을 3분 동안 기록
     static final int PORT = 47820;
+    static final int CLIMATE_PORT = 47824; // 설정 화면의 "열선·통풍 조사": 함수 목록과 관련 시스템 파일을 USB 로 (읽기 전용)
+    static final int OBD_PORT = 47823; // 설정 화면의 "OBD 점검": 같은 패키지의 OBD 점검기(obd/bin/run.sh)를 root 로 실행
     static final String STATE_DIR = "/data/local/tmp/palisade-aawidget";
 
     static final String HSCAN = "tm_hscan_service";
@@ -100,11 +102,17 @@ public class Main {
             {"tpRr", HSCAN, "getRearRightTirePressureStatus"},
             {"tread", HSCAN, "getTread_Warn"},
             {"engOil", HSCAN, "getEngineOilStatus"},
+            // 드라이브 모드 (0.3.8, 값 풀이는 실차 확인 전). 주차 중 기록: getTerrainMode 15 -> 0,
+            // getIndividualDriveMode 의 mCurrentDrviceMode 15 (15 = 값 없음으로 봅니다).
+            {"terrain", SYSTEM, "getTerrainMode"},
+            {"dmCur", SYSTEM, "getIndividualDriveMode", "field:mCurrentDrviceMode"},
+            {"dmType", SYSTEM, "getIndividualDriveMode", "field:mDriveModeType"},
     };
 
     static class Read {
         String key, service, method;
         boolean byteArg; // 인자로 (byte) 0 하나를 넘기는 조회 메서드
+        String field;    // 돌려받은 객체에서 이 필드만 씁니다
         Method m;
         Object target;
         boolean dead;
@@ -157,6 +165,20 @@ public class Main {
             }, "aawidget-events");
             ev.setDaemon(true);
             ev.start();
+            Thread ob = new Thread(new Runnable() {
+                public void run() {
+                    serveObdCheck();
+                }
+            }, "aawidget-obdcheck");
+            ob.setDaemon(true);
+            ob.start();
+            Thread cl = new Thread(new Runnable() {
+                public void run() {
+                    serveClimateScan();
+                }
+            }, "aawidget-climate");
+            cl.setDaemon(true);
+            cl.start();
             int tick = 0;
             while (true) {
                 if (tick % 60 == 0) bind(); // 순정 서비스가 재시작됐을 때 다시 붙습니다.
@@ -181,6 +203,10 @@ public class Main {
             Class.forName("com.palisade.aawidget.collector.Live").getDeclaredMethod("ensure").invoke(null);
         } catch (Throwable ignored) {
         }
+        try { // 블루투스 OBD 어댑터 현재값 (ObdLive). 안드로이드 클래스를 써서 PC 시험에서는 없습니다.
+            Class.forName("com.palisade.aawidget.collector.ObdLive").getDeclaredMethod("ensure").invoke(null);
+        } catch (Throwable ignored) {
+        }
         Map<String, Object> proxies = new HashMap<String, Object>();
         Map<String, Class<?>> ifaces = new HashMap<String, Class<?>>();
         if (reads.isEmpty()) {
@@ -190,6 +216,7 @@ public class Main {
                 x.service = r[1];
                 x.method = r[2];
                 x.byteArg = r.length > 3 && "byte0".equals(r[3]);
+                x.field = r.length > 3 && r[3].startsWith("field:") ? r[3].substring(6) : null;
                 reads.add(x);
             }
         }
@@ -224,6 +251,19 @@ public class Main {
         }
     }
 
+    /** 객체의 필드 하나 (상위 클래스까지 찾습니다). 없으면 null. */
+    static Object fieldOf(Object o, String name) {
+        for (Class<?> c = o.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            try {
+                java.lang.reflect.Field f = c.getDeclaredField(name);
+                f.setAccessible(true);
+                return f.get(o);
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
     static void pollOnce() {
         for (final Read r : reads) {
             if (r.m == null || r.dead) {
@@ -237,6 +277,7 @@ public class Main {
             });
             try {
                 Object v = f.get(800, TimeUnit.MILLISECONDS);
+                if (v != null && r.field != null) v = fieldOf(v, r.field);
                 r.value = v == null ? null : String.valueOf(v);
             } catch (java.util.concurrent.TimeoutException te) {
                 f.cancel(true);
@@ -264,6 +305,11 @@ public class Main {
         }
         try {
             Class.forName("com.palisade.aawidget.collector.Live").getDeclaredMethod("append", StringBuilder.class, long.class)
+                    .invoke(null, sb, now);
+        } catch (Throwable ignored) {
+        }
+        try {
+            Class.forName("com.palisade.aawidget.collector.ObdLive").getDeclaredMethod("append", StringBuilder.class, long.class)
                     .invoke(null, sb, now);
         } catch (Throwable ignored) {
         }
@@ -360,6 +406,58 @@ public class Main {
             }
         } catch (Throwable t) {
             System.err.println("aawidget: event server failed: " + t);
+        }
+    }
+
+    /** OBD 점검 한 번 (읽기 전용, USB 에 지우기 지시 파일이 있으면 그 지시대로). 시작 안내 글을 돌려줍니다. */
+    static void serveClimateScan() {
+        try {
+            ServerSocket ss = new ServerSocket(CLIMATE_PORT, 2, InetAddress.getByName("127.0.0.1"));
+            while (true) {
+                Socket s = ss.accept();
+                try {
+                    String r;
+                    try {
+                        r = (String) Class.forName("com.palisade.aawidget.collector.ClimateScan").getDeclaredMethod("run").invoke(null);
+                    } catch (Throwable t) {
+                        r = "조사 실패: " + t;
+                    }
+                    OutputStream out = s.getOutputStream();
+                    out.write(r.getBytes("UTF-8"));
+                    out.flush();
+                } catch (Throwable ignored) {
+                } finally {
+                    try {
+                        s.close();
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            System.err.println("aawidget: climate scan server failed: " + t);
+        }
+    }
+
+    static void serveObdCheck() {
+        try {
+            ServerSocket ss = new ServerSocket(OBD_PORT, 2, InetAddress.getByName("127.0.0.1"));
+            while (true) {
+                Socket s = ss.accept();
+                try {
+                    String r = run("/system/bin/sh", "/data/nemesis/apps/palisade.aawidget/obd/bin/run.sh");
+                    OutputStream out = s.getOutputStream();
+                    out.write((r == null || r.length() == 0 ? "OBD 점검기를 실행하지 못했습니다" : r).getBytes("UTF-8"));
+                    out.flush();
+                } catch (Throwable ignored) {
+                } finally {
+                    try {
+                        s.close();
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            System.err.println("aawidget: obd check server failed: " + t);
         }
     }
 

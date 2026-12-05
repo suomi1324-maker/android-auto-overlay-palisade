@@ -31,6 +31,8 @@ final class Live {
     static final String[][] WATCH = {
             {Main.HSCAN, "addAdvancedACNListener", "onChangedAdvancedAcn", "engineTemperature_value:coolant,rpm:rpm", "engineTemperature_unit"},
             {"com.hkmc.micom.datc", "registerDATCListener", "onDatcStatus", "mAmbientTempC:ambient", ""},
+            // 드라이브 모드가 바뀔 때 오는 알림 (int 하나). 계기판 조사 0.1.1 에서 주차 중 -1 이 한 번 왔습니다.
+            {"com.hkmc.micom.bcm", "registerBCMListener", "onDriveModeChanged", "int:dmBcm", ""},
     };
 
     static final Map<String, IBinder> registered = new HashMap<String, IBinder>();
@@ -125,7 +127,11 @@ final class Live {
                     Method m = null;
                     for (Method x : iface.getMethods()) if (x.getName().equals(w[2])) m = x;
                     Class<?>[] pt = m == null ? null : m.getParameterTypes();
-                    if (pt != null && pt.length == 1 && Parcelable.class.isAssignableFrom(pt[0]) && data.readInt() != 0) {
+                    if (pt != null && pt.length == 1 && pt[0] == int.class && w[3].startsWith("int:")) {
+                        String key = w[3].substring(4);
+                        values.put(key, String.valueOf(data.readInt()));
+                        times.put(key, System.currentTimeMillis());
+                    } else if (pt != null && pt.length == 1 && Parcelable.class.isAssignableFrom(pt[0]) && data.readInt() != 0) {
                         Object creator = pt[0].getField("CREATOR").get(null);
                         Object o = creator.getClass().getMethod("createFromParcel", Parcel.class).invoke(creator, data);
                         take(o);
@@ -171,7 +177,7 @@ final class Live {
     static void append(StringBuilder sb, long now) {
         for (Map.Entry<String, String> e : values.entrySet()) {
             Long t = times.get(e.getKey());
-            if (!"ambient".equals(e.getKey()) && (t == null || now - t > 20000L)) continue;
+            if (!"ambient".equals(e.getKey()) && !"dmBcm".equals(e.getKey()) && (t == null || now - t > 20000L)) continue;
             sb.append(';').append(e.getKey()).append('=').append(e.getValue().replace(';', ',').replace('=', ':'));
         }
     }

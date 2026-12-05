@@ -1,9 +1,65 @@
-## Android Auto Overlay for Palisade 0.3.1
+## Android Auto Overlay for Palisade 0.3.11
 
-- New "AA + 카플레이" (AA + CarPlay) choice under "언제 띄울까요" (when to show) in the Basic tab: the widget also shows while CarPlay is on screen. CarPlay is recognised by an app package name containing "carplay".
-- The Check tab lists the last five apps that were on screen, to find the CarPlay app name if this head unit uses a different one.
+- The survey also covers windows ("열선·통풍·창문 조사 실행"): window, sunroof and IMS functions of the stock services, and system files that contain `requestWindowAndIMSCmd` or `setDoor_RemoteWindow`. Air conditioning and heater too: every function of the climate (DATC) service is listed, the numbered climate getters (`getClimateInfo`, `getVRClimateStatus`, `getRearClimateInfo`) are read for numbers 0-63 to map what each number means, and files with `setFrontClimateControl`, `setRearClimateControl`, `setVRClimateStatus` or `requestTeleHeatingCmd` are copied. Still read-only; no window or climate command is sent. The button is now "차량 제어 조사 실행".
+
+### 0.3.10
+
+- Seat heater and ventilation survey (read-only), the first step towards switching the driver's seat heater on at engine start when it is 9°C or colder outside and ventilation at 28°C or warmer. "열선·통풍 조사 실행" in the Check tab writes, to `palisade-climate/<time>/` on the USB stick: the seat, heat, vent and climate functions of the stock climate (DATC), body (BCM) and user-settings (USM) services with their transaction numbers and the current values of their argument-less getters, and copies of the system files that contain the candidate function names plus `/system/framework` (needed to read odex files). No set or request function is called; nothing is sent to the car.
+- Collector 0.1.15.
+
+### 0.3.9
+
+- Gear number from the transmission (TCU, header 7E1) with the read-only requests `22 01A0` and `22 01A4`. The widget shows "D6" style when the lever reads D and the TCU reports a gear 1-8. Transmission fluid temperature is a new item ("미션오일 온도 (OBD)", off by default).
+- The OBD check also reads those two TCU records, decodes the tyre record (`22 C00B`) per wheel, and writes both raw answers and decodings to the report. The bit offsets are checked against the car: the decoder picks the offset at which the lever position and fluid temperature are plausible.
+- The drive log adds `tcu_gear`, `lever`, `atf_c` and the raw TCU answers.
+- Allowlist: `ATSH7E1`, `22 01A0`, `22 01A4` added (read service only); the header goes back to 7DF after each read.
+- Signal definitions: OBDb (https://github.com/OBDb), Hyundai Palisade signal set, CC BY-SA 4.0. Not confirmed on this car yet.
+
+### 0.3.8
+
+- Two extra small widgets. Each shows up to two values picked from the same list as the main widget ("작은 창" in the Items tab); a value may also appear in the main widget or the other small widget. A small widget with no values is not shown. Each one is dragged on its own and remembers its position, and has its own text size (60-220%), text colour, background colour and transparency; each style starts as 'same as the main widget'.
+- Drive mode ("드라이브 모드", line 2 by default). The collector (0.1.14) reads `getTerrainMode` and `getIndividualDriveMode` from the system service and listens for the body control module's `onDriveModeChanged`, all read-only. The mode numbers are not mapped to names yet, so the widget shows "모드 <n>" (or "험로 <n>" for terrain mode) until they are confirmed on the car. The Check tab shows the raw values.
+- Voice notice for DPF regeneration: when regeneration starts, the head unit's text-to-speech reads "DPF가 재생중입니다. 시속 60킬로미터 이상, 알피엠 1500 이상을 유지해주세요." once. It is read again only after the regeneration sign has been gone for five minutes. Toggle: "DPF 재생 음성 안내". The Check tab has a "음성 시험" button and shows the last speech result (engine, Korean support).
+- Recorded voice files: if `dpf.mp3` (or .ogg/.m4a/.wav) is in the package's `voice/` folder or in `palisade-voice/` on the USB stick, the collector copies it to `/data/local/tmp/palisade-aawidget/voice/` at start and the notice plays that recording instead of text-to-speech. The package now ships `voice/dpf.mp3`, the notice in a Korean female voice (Microsoft Edge neural voice SunHi), so the notice plays without any speech engine on the head unit.
+- Voice choice for the notice: pick any installed text-to-speech engine and a pitch (80–160%). Android 4.4 has no male/female voice setting, so a female-sounding voice comes either from an engine that speaks with one or from a higher pitch.
+
+### 0.3.7
+
+- Gear number: reads OBD PID A4 and shows "D6" style when the car reports it (on 2026-12-05 it reported no gear in P).
+- Drive log for calibrating a gear estimate: while moving, speed, RPM, load, throttle and the raw PID A4 answer go to `palisade-obd/drive-<date>.csv` on the USB stick. No location data.
+- OBD RPM is read every cycle.
+
+### 0.3.6
+
+- OBD check: also asks the body control module (header 7A0) for the tyre pressure record with the read-only request 22 C00B, then restores the default header, and writes the raw answer to the report. The widget will show tyre pressures once the answer's layout is confirmed on this car.
+
+### 0.3.5
+
+- DEF (urea) tank level from OBD PID 85 ("요소수 잔량 (OBD)", line 3 by default). On this car the value comes from ECU 7EF as a multi-frame answer (76% on 2026-12-05).
+- Multi-frame (ISO-TP) OBD answers are now decoded, and a value is taken from whichever ECU supports it.
+- Fuel level is not available over OBD on this car (PID 2F is not supported); the range-based estimate stays.
+
+### 0.3.4
+
+- One package: the Bluetooth OBD check (read-only check, trouble codes, Drive upload, clearing only by the USB order file) now ships inside the widget package under `obd/`. Run it from the new "OBD 점검 실행" button in the Check tab. The separate palisade.obd package is no longer needed.
+- Live OBD values come from the same OBD program as the check, started by the collector as its own process (`obd.jar live`), instead of from inside the collector.
+- DPF regeneration warning: "DPF 재생 중" in the warning line and the centre popup when PID 8B reports regeneration or the DPF inlet temperature (PID 7C) is 450°C or more. It can be turned off with "DPF 재생 경고 (OBD)".
+
+### 0.3.3
+
+- OBD diagnostics: the Check tab shows how many times the collector tried the adapter and the last failure reason, and the collector keeps a log in `/data/local/tmp/palisade-aawidget/obd.log`. Retries are capped at one minute.
+
+### 0.3.2
+
+- Bluetooth OBD values in the widget. The collector connects to an ELM327 Bluetooth OBD adapter on its own (RFCOMM channel 1, no pairing, so no stock "authentication failed" popup) and reads live values once a second while the widget is on screen.
+- New items, each with its own line picker (marked "(OBD)" in the settings): boost pressure, fuel flow (L/h), intake air temperature, instant fuel economy, engine load, throttle, air flow (MAF), fuel rail pressure, EGR, ECU voltage, engine torque, DPF temperature, exhaust temperature. Boost, fuel flow and intake temperature start on line 3; the rest start off.
+- Read-only: the collector can send only a few adapter setup commands and Mode 01 current-value requests. Clearing trouble codes and every other OBD service are not on its allowlist.
+- Adapter address: taken from `palisade-obd.conf` (`mac=`) on the USB stick or from the OBD check package, or from an already paired device named like an OBD adapter. The collector keeps its own copy of the address.
+- The Check tab shows the OBD connection state. While the OBD check package (palisade.obd 0.2.4 or later) runs a check, the widget lets go of the adapter and reconnects afterwards.
+- `widget=no` in `palisade-obd.conf` turns OBD in the widget off.
 
 ### Recent changes
+- 0.3.1: The widget can also show while CarPlay is on screen ("AA + 카플레이" choice in the Basic tab).
 - 0.3.0: One "line" button per item with a picker; a notice that each line shows at most 3 items.
 - 0.2.9: Bold first-line labels, text size per line, settings split into tabs.
 - 0.2.8: Lines 2 and 3 are bold.
@@ -25,7 +81,7 @@
 - 0.1.19: Real outside temperature and coolant temperature.
 
 ### Install
-1. Unzip `palisade-aawidget-usb-0.3.1.zip` and copy `NEMESIS.data` and `packages/` to the root of a FAT32 USB stick.
+1. Unzip `palisade-aawidget-usb-0.3.7.zip` and copy `NEMESIS.data` and `packages/` to the root of a FAT32 USB stick.
 2. Plug the stick in with the ignition on; NEMESIS installs it, updating any earlier version in place.
 3. If HMG-API is installed, the stock-menu and star (★) button shortcut is installed too. No separate file is needed.
 4. For the NEMESIS package portal, upload `palisade.aawidget-0.3.1.zip`.
