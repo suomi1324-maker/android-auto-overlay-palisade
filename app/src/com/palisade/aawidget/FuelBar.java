@@ -16,6 +16,14 @@ public class FuelBar extends View {
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
     private float fraction;
+    static final int ROUND = 0, SEGMENTS = 1, FLAT = 2;
+    private int style = ROUND;
+
+    public void setStyle(int style, int trackColor) {
+        this.style = style;
+        track.setColor(trackColor);
+        invalidate();
+    }
 
     public FuelBar(Context c) {
         super(c);
@@ -36,7 +44,16 @@ public class FuelBar extends View {
 
     @Override
     protected void onDraw(Canvas c) {
-        float rad = getHeight() / 2f;
+        if (style == SEGMENTS) { // 계기판: 10칸 막대
+            float gap = Math.max(2f, getHeight() * 0.3f), w = (getWidth() - gap * 9) / 10f;
+            int on = Math.round(fraction * 10);
+            for (int i = 0; i < 10; i++) {
+                r.set(i * (w + gap), 0, i * (w + gap) + w, getHeight());
+                c.drawRect(r, i < on ? fill : track);
+            }
+            return;
+        }
+        float rad = style == FLAT ? 0 : getHeight() / 2f;
         r.set(0, 0, getWidth(), getHeight());
         c.drawRoundRect(r, rad, rad, track);
         if (fraction > 0) {

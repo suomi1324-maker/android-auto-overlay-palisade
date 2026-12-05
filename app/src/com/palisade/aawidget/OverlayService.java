@@ -47,6 +47,7 @@ public class OverlayService extends Service {
     public static final String K_ALPHA = "alpha";     // 배경 불투명도 0~100 (0 = 완전 투명)
     public static final String K_TEXT_COLOR = "textColor"; // TEXT_COLORS 번호
     public static final String K_BG_COLOR = "bgColor";     // BG_COLORS 번호
+    public static final String K_THEME = "theme";          // Theme.NAMES 번호 (0 = 기본)
     public static final int SIZE_MIN = 50, SIZE_MAX = 150;
     public static final String[] TEXT_COLOR_NAMES = {"흰색", "노랑", "하늘", "초록", "주황", "검정"};
     public static final int[] TEXT_COLORS = {0xFFFFFFFF, 0xFFFDE047, 0xFF7DD3FC, 0xFF86EFAC, 0xFFFDBA74, 0xFF111111};
@@ -321,7 +322,7 @@ public class OverlayService extends Service {
         t.setSingleLine(true);
         // 배경이 옅으면 지도 위에서도 읽히게 글자에 그림자를 줍니다.
         if (textShadow) t.setShadowLayer(Math.max(2, px(3)), 0, Math.max(1, px(1)), mainColor == 0xFF111111 ? 0xCCFFFFFF : 0xE6000000);
-        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        if (bold || theme.font != Theme.FONT_BOLD) t.setTypeface(theme.face(bold));
         return t;
     }
 
@@ -339,35 +340,86 @@ public class OverlayService extends Service {
         t.setMaxLines(8);
     }
 
-    private LinearLayout cell(TextView value, String label) {
+    private View cell(String key, TextView value, String label) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setGravity(Gravity.CENTER_HORIZONTAL);
-        c.addView(value);
+        c.setGravity(theme.labelTop ? Gravity.LEFT : Gravity.CENTER_HORIZONTAL);
         TextView l = text(14 * fs(1), labelColor, true);
         l.setText(label);
-        c.addView(l);
+        if (theme.labelTop) {
+            c.addView(l);
+            c.addView(value);
+        } else {
+            c.addView(value);
+            c.addView(l);
+        }
         cellLabels.add(l);
+        if (theme.cells == Theme.CELL_TILE) { // 타일: 칸마다 둥근 배경
+            int alpha = Math.max(0, Math.min(100, prefs.getInt(K_ALPHA, 80)));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(((Math.max(alpha, 30) * 255 / 100) << 24) | theme.cellBg);
+            bg.setCornerRadius(px(theme.radius));
+            bg.setStroke(Math.max(1, px(theme.strokeW)), theme.stroke);
+            c.setBackgroundDrawable(bg);
+            c.setPadding(px(14), px(8), px(14), px(8));
+            c.setMinimumWidth(px(130 * fs(1)));
+            return c;
+        }
+        if (theme.cells == Theme.CELL_RING) { // 링: 고리 안에 값과 이름
+            android.widget.FrameLayout f = new android.widget.FrameLayout(this);
+            int d = px(120 * fs(1));
+            RingView rv = new RingView(this, Math.max(3, px(8 * fs(1))), theme.track);
+            f.addView(rv, new android.widget.FrameLayout.LayoutParams(d, d));
+            f.addView(c, new android.widget.FrameLayout.LayoutParams(d, d, Gravity.CENTER));
+            c.setGravity(Gravity.CENTER);
+            rings.put(key, rv);
+            return f;
+        }
         return c;
     }
 
     private void buildViews() {
         cellLabels.clear();
+        rings.clear();
+        theme = Theme.get(prefs.getInt(K_THEME, 0));
         int alpha = Math.max(0, Math.min(100, prefs.getInt(K_ALPHA, 80)));
-        mainColor = TEXT_COLORS[Math.max(0, Math.min(TEXT_COLORS.length - 1, prefs.getInt(K_TEXT_COLOR, 0)))];
-        subColor = (mainColor & 0x00FFFFFF) | 0xCC000000;   // 작은 글씨는 조금 옅게
-        labelColor = (mainColor & 0x00FFFFFF) | 0x99000000;
-        textShadow = alpha < 50;
-        int bgRgb = BG_COLORS[Math.max(0, Math.min(BG_COLORS.length - 1, prefs.getInt(K_BG_COLOR, 0)))];
+        mainColor = theme.value != 0 ? theme.value : TEXT_COLORS[Math.max(0, Math.min(TEXT_COLORS.length - 1, prefs.getInt(K_TEXT_COLOR, 0)))];
+        subColor = theme.sub != 0 ? theme.sub : (mainColor & 0x00FFFFFF) | 0xCC000000;   // 작은 글씨는 조금 옅게
+        labelColor = theme.label != 0 ? theme.label : (mainColor & 0x00FFFFFF) | 0x99000000;
+        textShadow = alpha < 50 || theme.noBox;
+        int bgRgb = theme.bg >= 0 ? theme.bg : BG_COLORS[Math.max(0, Math.min(BG_COLORS.length - 1, prefs.getInt(K_BG_COLOR, 0)))];
         LinearLayout box = new FitBox(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(px(20), px(12), px(20), px(12));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(((alpha * 255 / 100) << 24) | bgRgb);
-        bg.setCornerRadius(px(20));
-        // 완전 투명이면 테두리도 없앱니다.
-        if (alpha > 0) bg.setStroke(Math.max(1, px(2)), 0x6638BDF8);
-        box.setBackgroundDrawable(bg);
+        int a8 = (alpha * 255 / 100) << 24;
+        if (theme.noBox) {
+            box.setPadding(px(4), px(4), px(4), px(4));
+        } else {
+            box.setPadding(px(theme.oneRow ? 30 : 20), px(12), px(theme.oneRow ? 30 : 20), px(12));
+            GradientDrawable bg = theme.bg2 >= 0
+                    ? new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{a8 | bgRgb, a8 | theme.bg2})
+                    : new GradientDrawable();
+            if (theme.bg2 < 0) bg.setColor(a8 | bgRgb);
+            bg.setCornerRadius(px(Math.min(theme.radius, 200)));
+            // 완전 투명이면 테두리도 없앱니다.
+            if (alpha > 0 && theme.stroke != 0) bg.setStroke(Math.max(1, px(theme.strokeW)), theme.stroke);
+            box.setBackgroundDrawable(bg);
+        }
+        if (theme.header) { // 순정: 위쪽 제목 탭과 파란 밑줄
+            LinearLayout hd = new LinearLayout(this);
+            hd.setOrientation(LinearLayout.VERTICAL);
+            TextView ht = text(15 * fs(1), 0xFFFFFFFF, false);
+            ht.setText("주행정보");
+            hd.addView(ht);
+            View ul = new View(this);
+            ul.setBackgroundColor(theme.accent);
+            hd.addView(ul, new LinearLayout.LayoutParams(px(64 * fs(1)), Math.max(2, px(3))));
+            box.addView(hd);
+            View sep = new View(this);
+            sep.setBackgroundColor(theme.stroke);
+            LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1);
+            sp.bottomMargin = px(8);
+            box.addView(sep, sp);
+        }
 
         compactLine = text(22 * fs(1), mainColor, true);
         // 화면보다 길면 자르지 않고 두 줄로 접습니다.
@@ -381,16 +433,17 @@ public class OverlayService extends Service {
         bigCells.clear();
         bigFlow = null;
         for (String[] it : VehicleState.VALUES) {
-            TextView v = text(30 * fs(1), mainColor, true);
+            TextView v = text((theme.cells == Theme.CELL_RING ? 26 : 30) * fs(1), mainColor, true);
             bigValues.put(it[0], v);
-            bigCells.put(it[0], cell(v, it[2]));
+            bigCells.put(it[0], cell(it[0], v, it[2]));
         }
         bigBox = new LinearLayout(this);
         bigBox.setOrientation(LinearLayout.VERTICAL);
         fullBox.addView(bigBox);
         // 연료 게이지 막대
         fuelBar = new FuelBar(this);
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(10));
+        fuelBar.setStyle(theme.bar, theme.track);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(theme.bar == FuelBar.FLAT ? 5 : 10));
         bp.topMargin = px(8);
         fullBox.addView(fuelBar, bp);
         detail = text(18 * fs(2), subColor, true);
@@ -402,10 +455,22 @@ public class OverlayService extends Service {
         extra.setGravity(Gravity.CENTER_HORIZONTAL);
         wrap(extra);
         fullBox.addView(extra);
-        warn = text(18 * fs(4), 0xFFF59E0B, true);
+        warn = text(18 * fs(4), theme.warnPill ? 0xFFFEF3C7 : 0xFFF59E0B, true);
         wrap(warn);
         warn.setGravity(Gravity.CENTER_HORIZONTAL);
-        fullBox.addView(warn);
+        if (theme.warnPill) { // 타일: 경고는 주황 바탕
+            GradientDrawable wb = new GradientDrawable();
+            wb.setColor(0xE678350F);
+            wb.setStroke(Math.max(1, px(2)), 0xFFF59E0B);
+            wb.setCornerRadius(px(theme.radius));
+            warn.setBackgroundDrawable(wb);
+            warn.setPadding(px(14), px(6), px(14), px(6));
+            LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            wp.topMargin = px(6);
+            fullBox.addView(warn, wp);
+        } else {
+            fullBox.addView(warn);
+        }
         box.addView(fullBox);
 
 
@@ -532,6 +597,8 @@ public class OverlayService extends Service {
     }
     private int mainColor = 0xFFFFFFFF, subColor = 0xCCFFFFFF, labelColor = 0x99FFFFFF;
     private boolean textShadow;
+    private Theme theme = Theme.get(0);
+    private final java.util.Map<String, RingView> rings = new java.util.HashMap<String, RingView>();
 
     /**
      * 끌어서 옮기기. 손가락이 조금(12px) 이상 움직이면 끌기로 보고 누르기·길게 누르기를 취소합니다.
@@ -808,14 +875,15 @@ public class OverlayService extends Service {
             box.setPadding(px(14), px(8), px(14), px(8));
             int a0 = miniStyle(prefs, m.n, MS_ALPHA), b0 = miniStyle(prefs, m.n, MS_BG), t0 = miniStyle(prefs, m.n, MS_TEXT);
             int alpha = Math.max(0, Math.min(100, a0 >= 0 ? a0 : prefs.getInt(K_ALPHA, 80)));
-            int bgRgb = BG_COLORS[Math.max(0, Math.min(BG_COLORS.length - 1, b0 >= 0 ? b0 : prefs.getInt(K_BG_COLOR, 0)))];
+            int bgRgb = b0 < 0 && theme.bg >= 0 ? theme.bg : b0 < 0 && theme.noBox ? theme.cellBg
+                    : BG_COLORS[Math.max(0, Math.min(BG_COLORS.length - 1, b0 >= 0 ? b0 : prefs.getInt(K_BG_COLOR, 0)))];
             m.color = t0 >= 0 ? TEXT_COLORS[Math.min(TEXT_COLORS.length - 1, t0)] : mainColor;
-            int lblColor = (m.color & 0x00FFFFFF) | 0x99000000;
+            int lblColor = t0 < 0 && theme.label != 0 ? theme.label : (m.color & 0x00FFFFFF) | 0x99000000;
             float sz = Math.max(50, Math.min(250, miniStyle(prefs, m.n, MS_SIZE))) / 100f;
             GradientDrawable bg = new GradientDrawable();
             bg.setColor(((alpha * 255 / 100) << 24) | bgRgb);
-            bg.setCornerRadius(px(16));
-            if (alpha > 0) bg.setStroke(Math.max(1, px(2)), 0x6638BDF8);
+            bg.setCornerRadius(px(Math.min(theme.radius, 60)));
+            if (alpha > 0 && theme.stroke != 0) bg.setStroke(Math.max(1, px(theme.strokeW)), theme.stroke);
             box.setBackgroundDrawable(bg);
             String[] ks = {a, b};
             for (int k = 0; k < 2; k++) {
@@ -967,6 +1035,8 @@ public class OverlayService extends Service {
             tv.setText(v);
             boolean orange = ("battery".equals(k) && s.batteryLow()) || ("fuel".equals(k) && lowFuel);
             tv.setTextColor(orange ? 0xFFF59E0B : mainColor);
+            RingView rv = rings.get(k);
+            if (rv != null) rv.set(Theme.ringFraction(k, v, fr), orange ? 0xFFF59E0B : ringColor(k));
         }
         String flow = bigShown.toString();
         if (!flow.equals(bigFlow)) { // 바뀔 때만 다시 놓습니다
@@ -976,21 +1046,37 @@ public class OverlayService extends Service {
             }
             bigBox.removeAllViews();
             LinearLayout r = null;
+            int per = theme.oneRow ? 99 : VehicleState.PER_LINE;
             for (int k = 0; k < bigShown.size(); k++) {
-                if (k % VehicleState.PER_LINE == 0) {
+                if (theme.oneRow && k > 0) { // 캡슐: 칸 사이 세로 줄
+                    View dv = new View(this);
+                    dv.setBackgroundColor(0x33FFFFFF);
+                    LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(Math.max(1, px(1)), px(40 * fs(1)));
+                    dp.gravity = Gravity.CENTER_VERTICAL;
+                    r.addView(dv, dp);
+                }
+                if (k % per == 0) {
                     r = new LinearLayout(this);
                     r.setOrientation(LinearLayout.HORIZONTAL);
                     r.setGravity(Gravity.CENTER_HORIZONTAL);
                     if (k > 0) r.setPadding(0, px(6), 0, 0);
                     bigBox.addView(r);
                 }
-                r.addView(bigCells.get(bigShown.get(k)), cellParams());
+                LinearLayout.LayoutParams lp = cellParams();
+                if (theme.cells == Theme.CELL_TILE) {
+                    lp.leftMargin = px(4);
+                    lp.rightMargin = px(4);
+                } else if (theme.cells == Theme.CELL_RING) {
+                    lp.leftMargin = px(6);
+                    lp.rightMargin = px(6);
+                }
+                r.addView(bigCells.get(bigShown.get(k)), lp);
             }
         }
         bigBox.setVisibility(bigShown.isEmpty() ? View.GONE : View.VISIBLE);
 
         fuelBar.setVisibility(fr < 0 || hidden.contains("fuelBar") ? View.GONE : View.VISIBLE);
-        fuelBar.set(fr < 0 ? 0f : fr, lowFuel ? 0xFFF59E0B : 0xFF38BDF8);
+        fuelBar.set(fr < 0 ? 0f : fr, lowFuel ? 0xFFF59E0B : theme.accent);
         String d = s.lineText(l2, full);
         detail.setText(d);
         detail.setVisibility(d.length() > 0 ? View.VISIBLE : View.GONE);
@@ -1024,6 +1110,14 @@ public class OverlayService extends Service {
             status.setVisibility(View.VISIBLE);
             status.setText("차량 정보 연결 중… (수집기 확인)");
         }
+    }
+
+    /** 링 게이지 색: 연료 파랑, 배터리 초록, 요소수 보라, 냉각수·rpm 주황 */
+    private int ringColor(String k) {
+        if ("battery".equals(k)) return 0xFF34D399;
+        if ("ureaLvl".equals(k)) return 0xFFA78BFA;
+        if ("coolant".equals(k) || "rpm".equals(k)) return 0xFFF59E0B;
+        return theme.accent;
     }
 
     /** 설정에서 끈 항목 키 목록 */

@@ -1,4 +1,8 @@
-## Android Auto Overlay for Palisade 0.3.11
+## Android Auto Overlay for Palisade 0.3.12
+
+- Seven widget themes, picked in the Text & colour tab ("테마"): Default (the previous look, follows the text and background colour settings), Glass, Ring gauges, Single-line capsule, Instrument (amber monospace digits, 10-segment fuel bar), Tiles (one card per value, orange warning band) and Stock-style (navy gradient panel, "주행정보" header tab with a blue underline). Transparency and size settings apply to every theme. Small widgets whose style is "same as main" follow the theme.
+
+### 0.3.11
 
 - The survey also covers windows ("열선·통풍·창문 조사 실행"): window, sunroof and IMS functions of the stock services, and system files that contain `requestWindowAndIMSCmd` or `setDoor_RemoteWindow`. Air conditioning and heater too: every function of the climate (DATC) service is listed, the numbered climate getters (`getClimateInfo`, `getVRClimateStatus`, `getRearClimateInfo`) are read for numbers 0-63 to map what each number means, and files with `setFrontClimateControl`, `setRearClimateControl`, `setVRClimateStatus` or `requestTeleHeatingCmd` are copied. Still read-only; no window or climate command is sent. The button is now "차량 제어 조사 실행".
 

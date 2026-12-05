@@ -22,7 +22,7 @@ public class SettingsActivity extends Activity {
     private volatile Integer lastFuelLevel;
     private TextView info;
     private final Handler h = new Handler();
-    private LinearLayout modeRow, cornerRow, alphaRow, itemBox, sizeRow, textColorRow, bgColorRow, tabRow, fontBox;
+    private LinearLayout modeRow, cornerRow, alphaRow, itemBox, sizeRow, textColorRow, bgColorRow, themeRow, themeRow2, tabRow, fontBox;
     static final String[] TABS = {"기본", "항목", "글씨·색", "연료", "점검"};
     static final String[] FONT_LINES = {"큰 줄", "2줄", "3줄", "경고 줄"};
     private final LinearLayout[] pages = new LinearLayout[TABS.length];
@@ -95,6 +95,12 @@ public class SettingsActivity extends Activity {
 
         // 글씨·색
         p = pages[2];
+        p.addView(label("테마"));
+        p.addView(small("기본 외 테마는 테마 색을 씁니다 (글자색·배경색 설정은 기본 테마에서만 적용). 투명도·크기는 모든 테마에 적용됩니다."));
+        themeRow = row();
+        p.addView(themeRow);
+        themeRow2 = row();
+        p.addView(themeRow2);
         p.addView(label("줄마다 글씨 크기"));
         fontBox = new LinearLayout(this);
         fontBox.setOrientation(LinearLayout.VERTICAL);
@@ -558,6 +564,21 @@ public class SettingsActivity extends Activity {
             });
             alphaRow.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         }
+        themeRow.removeAllViews();
+        themeRow2.removeAllViews();
+        int th = prefs.getInt(OverlayService.K_THEME, 0);
+        for (int i = 0; i < Theme.NAMES.length; i++) {
+            final int c = i;
+            Button bt = choice(Theme.NAMES[i], i == th);
+            bt.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    prefs.edit().putInt(OverlayService.K_THEME, c).commit();
+                    changed();
+                }
+            });
+            (i < 4 ? themeRow : themeRow2).addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        if (Theme.NAMES.length % 2 == 1) themeRow2.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
         colorRow(textColorRow, OverlayService.K_TEXT_COLOR, OverlayService.TEXT_COLOR_NAMES);
         colorRow(bgColorRow, OverlayService.K_BG_COLOR, OverlayService.BG_COLOR_NAMES);
     }
