@@ -1,4 +1,9 @@
-## Android Auto Overlay for Palisade 0.3.7
+## Android Auto Overlay for Palisade 0.3.8
+
+- Two extra small widgets. Each shows up to two values picked from the same list as the main widget ("작은 창" in the Items tab); a value may also appear in the main widget or the other small widget. A small widget with no values is not shown. Each one is dragged on its own and remembers its position; colours, opacity and size follow the main widget.
+- Drive mode ("드라이브 모드", line 2 by default). The collector (0.1.14) reads `getTerrainMode` and `getIndividualDriveMode` from the system service and listens for the body control module's `onDriveModeChanged`, all read-only. The mode numbers are not mapped to names yet, so the widget shows "모드 <n>" (or "험로 <n>" for terrain mode) until they are confirmed on the car. The Check tab shows the raw values.
+
+### 0.3.7
 
 - Gear number: reads OBD PID A4 and shows "D6" style when the car reports it (on 2026-12-05 it reported no gear in P).
 - Drive log for calibrating a gear estimate: while moving, speed, RPM, load, throttle and the raw PID A4 answer go to `palisade-obd/drive-<date>.csv` on the USB stick. No location data.

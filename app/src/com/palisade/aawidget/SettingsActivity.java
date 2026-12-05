@@ -276,6 +276,8 @@ public class SettingsActivity extends Activity {
                 .append(" · 에어컨 상태값 ").append(s.v.get("acOn") == null ? "--" : s.v.get("acOn")).append('\n');
         sb.append(s.detailLine()).append('\n');
         sb.append(s.obdStatus()).append('\n');
+        sb.append("드라이브 모드 원값: 험로 ").append(s.v.get("terrain")).append(" · 현재 ").append(s.v.get("dmCur"))
+                .append(" · 종류 ").append(s.v.get("dmType")).append(" · 알림 ").append(s.v.get("dmBcm")).append('\n');
         sb.append("경고: ").append(s.warnings().isEmpty() ? "없음" : OverlayService.join(s.warnings())).append('\n');
         sb.append("원본: ").append(line);
         return sb.toString();
@@ -381,6 +383,33 @@ public class SettingsActivity extends Activity {
         }
         for (int k = n % 3; k > 0 && k < 3; k++) {
             r.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        }
+        // 작은 창 2개: 창마다 값 2개까지 (큰 창이나 다른 작은 창과 겹쳐도 됨). 둘 다 없음이면 창을 띄우지 않습니다.
+        itemBox.addView(label("작은 창 (창마다 값 2개, 겹쳐도 됨 · 끌어서 옮김)"));
+        for (int m = 1; m <= OverlayService.MINI_COUNT; m++) {
+            LinearLayout mr = row();
+            mr.setGravity(Gravity.CENTER_VERTICAL);
+            TextView name = new TextView(this);
+            boolean any = false;
+            for (int slot = 0; slot < 2; slot++) any |= OverlayService.miniKey(prefs, m, slot).length() > 0;
+            name.setText("작은 창 " + m + (any ? "" : " (꺼짐)"));
+            name.setTextColor(any ? Color.WHITE : 0xFF94A3B8);
+            name.setTextSize(TypedValue.COMPLEX_UNIT_PX, 26);
+            mr.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            for (int slot = 0; slot < 2; slot++) {
+                final int fm = m, fs = slot;
+                String cur = OverlayService.miniKey(prefs, m, slot);
+                Button bt = button((slot == 0 ? "값 1  " : "값 2  ") + (cur.length() == 0 ? "없음" : valueName(cur)) + " ▾");
+                bt.setTextColor(0xFF38BDF8);
+                bt.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        pickMini(fm, fs);
+                    }
+                });
+                mr.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.5f));
+            }
+            itemBox.addView(mr, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT));
         }
         modeRow.removeAllViews();
         String mode = prefs.getString(OverlayService.K_MODE, "aa");
@@ -514,6 +543,37 @@ public class SettingsActivity extends Activity {
                 .setSingleChoiceItems(names, checked, new android.content.DialogInterface.OnClickListener() {
                     public void onClick(android.content.DialogInterface d, int which) {
                         prefs.edit().putInt(OverlayService.K_LINE_PREFIX + it[0], lines[which]).commit();
+                        d.dismiss();
+                        changed();
+                    }
+                })
+                .setNegativeButton("닫기", null)
+                .show();
+    }
+
+    static String valueName(String key) {
+        for (String[] it : VehicleState.VALUES) if (it[0].equals(key)) return it[1];
+        return key;
+    }
+
+    /** 작은 창 n 의 값 slot 고르기: 없음 + 모든 값. */
+    private void pickMini(final int n, final int slot) {
+        final String[] keys = new String[VehicleState.VALUES.length + 1];
+        String[] names = new String[keys.length];
+        keys[0] = "";
+        names[0] = "없음";
+        String cur = OverlayService.miniKey(prefs, n, slot);
+        int checked = 0;
+        for (int i = 0; i < VehicleState.VALUES.length; i++) {
+            keys[i + 1] = VehicleState.VALUES[i][0];
+            names[i + 1] = VehicleState.VALUES[i][1];
+            if (keys[i + 1].equals(cur)) checked = i + 1;
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("작은 창 " + n + " · 값 " + (slot + 1))
+                .setSingleChoiceItems(names, checked, new android.content.DialogInterface.OnClickListener() {
+                    public void onClick(android.content.DialogInterface d, int which) {
+                        prefs.edit().putString(OverlayService.K_MINI_PREFIX + n + "_" + (slot == 0 ? "a" : "b"), keys[which]).commit();
                         d.dismiss();
                         changed();
                     }

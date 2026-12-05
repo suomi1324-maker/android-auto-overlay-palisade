@@ -171,6 +171,27 @@ public final class VehicleState {
      * 기어 "P" "R" "N" "D". 이 차는 몇 단인지는 주지 않고 P·R·N 여부만 줍니다(주차 가이드 서비스).
      * 셋 다 아니면 D 로 봅니다. 값이 하나도 없으면 null.
      */
+    /**
+     * 드라이브 모드 번호 → 이름. 실차에서 모드를 바꿔 가며 번호를 확인하기 전이라 비어 있습니다.
+     * 이름이 없으면 "모드 3" 처럼 번호를 보여 줍니다.
+     */
+    static final java.util.Map<Integer, String> DRIVE_MODE_NAMES = new java.util.HashMap<Integer, String>();
+
+    static boolean validMode(Integer m) {
+        return m != null && m >= 0 && m < 15;
+    }
+
+    /** "모드 컴포트", "모드 2", 험로 모드가 켜져 있으면 "험로 1". 값이 없으면 null. */
+    public String driveMode() {
+        Integer t = i("terrain");
+        if (validMode(t) && t > 0) return "험로 " + t;
+        Integer m = i("dmBcm");
+        if (!validMode(m)) m = i("dmCur");
+        if (!validMode(m)) return null;
+        String n = DRIVE_MODE_NAMES.get(m);
+        return "모드 " + (n != null ? n : String.valueOf(m));
+    }
+
     public String gear() {
         Integer p = i("pgsP"), sp = i("park"), r = i("pgsR"), n = i("pgsN");
         if ((p != null && p == 1) || (sp != null && sp == 1)) return "P";
@@ -278,6 +299,7 @@ public final class VehicleState {
             {"outside", "에어컨 설정 온도", "에어컨 설정", "1"}, {"battery", "12V 배터리", "12V 배터리", "1"},
             {"gear", "기어 P·R·N·D", "기어", "2"}, {"drive", "속도", "속도", "2"},
             {"ambient", "외기온", "외기", "2"}, {"coolant", "냉각수 온도", "냉각수", "2"}, {"rpm", "엔진 회전수", "회전수", "2"},
+            {"driveMode", "드라이브 모드", "모드", "2"},
             {"epb", "주차브레이크", "주차브레이크", "2"}, {"seats", "시트 열선·통풍", "시트", "2"}, {"odo", "누적주행거리", "누적", "2"},
             {"trip", "이번 주행 거리", "이번 주행", "0"}, {"runTime", "운행 시간", "운행", "0"}, {"driveTime", "주행 시간", "주행", "0"},
             {"idleTime", "공회전 시간", "공회전", "0"}, {"eco", "연비", "연비", "0"}, {"accel", "가속 페달", "가속 페달", "0"},
@@ -325,6 +347,7 @@ public final class VehicleState {
         if ("coolant".equals(key)) return coolant() == null ? null : "냉각수 " + coolant();
         if ("rpm".equals(key)) return rpm();
         if ("epb".equals(key)) return epbOn() ? "주차브레이크" : null;
+        if ("driveMode".equals(key)) return driveMode();
         if ("seats".equals(key)) return seats();
         if ("odo".equals(key)) return odometer() == null ? null : "누적 " + odometer();
         return extra(key);

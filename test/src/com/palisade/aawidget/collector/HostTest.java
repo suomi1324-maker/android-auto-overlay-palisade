@@ -120,6 +120,11 @@ public class HostTest {
         eq("순간 연비 12.5 km/L", VehicleState.parse("t=1;obdFuel=6.4;obdSpeed=80").small("instEco", 0), "순간 연비");
         eq("", VehicleState.parse("t=1;obd=nocar").lineText(java.util.Arrays.asList("boost", "fuelRate", "intake"), 0), "OBD 값 없으면 빈 줄");
         eq("OBD: 연결됨", o.obdStatus(), "OBD 상태");
+        eq("null", String.valueOf(VehicleState.parse("t=1;terrain=0;dmCur=15;dmBcm=-1").driveMode()), "드라이브 모드 값 없음 (15, -1)");
+        eq("모드 2", VehicleState.parse("t=1;terrain=0;dmCur=15;dmBcm=2").driveMode(), "드라이브 모드 알림 값");
+        eq("모드 1", VehicleState.parse("t=1;terrain=0;dmCur=1").driveMode(), "드라이브 모드 조회 값");
+        eq("험로 2", VehicleState.parse("t=1;terrain=2;dmCur=1").driveMode(), "험로 모드");
+        eq("1", VehicleState.parse("t=1;dmCur=1").big("driveMode", 0), "큰 칸 드라이브 모드");
         eq(3, VehicleState.defaultLine("boost"), "부스트 기본 셋째 줄");
         String r85 = "7E803418500\n7EF100C418507000700\n7EF2107C10000000006AA";
         eq("75.7", ObdParse.value(r85, "85"), "요소수 잔량 (7EF 여러 프레임, 7E8 은 지원 없음)");

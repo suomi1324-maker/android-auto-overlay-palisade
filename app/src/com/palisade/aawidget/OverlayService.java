@@ -165,6 +165,7 @@ public class OverlayService extends Service {
         }
         fetchAsync();
         if (!shown) addWindow();
+        if (shown) syncMinis();
         render();
     }
 
@@ -504,13 +505,20 @@ public class OverlayService extends Service {
      * 놓으면 위치를 저장합니다. 조금만 움직였으면 평소처럼 누르기/길게 누르기로 동작합니다.
      */
     private void attachDrag(final View v) {
+        attachDrag(v, null);
+    }
+
+    /** mini 가 null 이면 큰 창, 아니면 작은 창을 옮깁니다. */
+    private void attachDrag(final View v, final Mini mini) {
         v.setOnTouchListener(new View.OnTouchListener() {
             float downX, downY;
             int startX, startY;
             boolean dragging;
 
             public boolean onTouch(View view, android.view.MotionEvent e) {
-                if (winParams == null) return false;
+                WindowManager.LayoutParams wp = mini == null ? winParams : mini.lp;
+                View win = mini == null ? root : mini.view;
+                if (wp == null || win == null) return false;
                 switch (e.getActionMasked()) {
                     case android.view.MotionEvent.ACTION_DOWN: {
                         downX = e.getRawX();
@@ -532,11 +540,11 @@ public class OverlayService extends Service {
                         }
                         if (!dragging) return false;
                         DisplayMetrics dm = getResources().getDisplayMetrics();
-                        winParams.gravity = Gravity.TOP | Gravity.LEFT;
-                        winParams.x = Math.max(0, Math.min(dm.widthPixels - view.getWidth(), Math.round(startX + dx)));
-                        winParams.y = Math.max(0, Math.min(dm.heightPixels - view.getHeight(), Math.round(startY + dy)));
+                        wp.gravity = Gravity.TOP | Gravity.LEFT;
+                        wp.x = Math.max(0, Math.min(dm.widthPixels - view.getWidth(), Math.round(startX + dx)));
+                        wp.y = Math.max(0, Math.min(dm.heightPixels - view.getHeight(), Math.round(startY + dy)));
                         try {
-                            wm.updateViewLayout(root, winParams);
+                            wm.updateViewLayout(win, wp);
                         } catch (Throwable ignored) {
                         }
                         return true;
@@ -545,7 +553,8 @@ public class OverlayService extends Service {
                     case android.view.MotionEvent.ACTION_CANCEL:
                         if (dragging) {
                             dragging = false;
-                            prefs.edit().putInt(K_POS_X, winParams.x).putInt(K_POS_Y, winParams.y).commit();
+                            if (mini == null) prefs.edit().putInt(K_POS_X, wp.x).putInt(K_POS_Y, wp.y).commit();
+                            else prefs.edit().putInt(mini.pre + "x", wp.x).putInt(mini.pre + "y", wp.y).commit();
                             return true;
                         }
                         return false;
@@ -590,11 +599,142 @@ public class OverlayService extends Service {
         }
     }
 
+    // ------------------------------------------------------------ 작은 창 2개 (0.3.8)
+    /** 작은 창 n (1, 2) 설정: mini1_a, mini1_b = 값 키 ("" 없음), mini1_x, mini1_y = 끌어 놓은 위치 */
+    public static final String K_MINI_PREFIX = "mini";
+    public static final int MINI_COUNT = 2;
+
+    static final class Mini {
+        final int n;
+        final String pre;
+        View view;
+        WindowManager.LayoutParams lp;
+        final TextView[] values = new TextView[2];
+        final TextView[] labels = new TextView[2];
+        final View[] cells = new View[2];
+        String keys; // 창을 만들 때 고른 값 (바뀌면 다시 만듭니다)
+
+        Mini(int n) {
+            this.n = n;
+            this.pre = K_MINI_PREFIX + n + "_";
+        }
+    }
+
+    private final Mini[] minis = {new Mini(1), new Mini(2)};
+
+    static String miniKey(SharedPreferences p, int n, int slot) {
+        return p.getString(K_MINI_PREFIX + n + "_" + (slot == 0 ? "a" : "b"), "");
+    }
+
+    private void syncMinis() {
+        for (Mini m : minis) {
+            String a = miniKey(prefs, m.n, 0), b = miniKey(prefs, m.n, 1);
+            String keys = a + "|" + b;
+            boolean want = a.length() > 0 || b.length() > 0;
+            if (m.view != null && (!want || !keys.equals(m.keys))) removeMini(m);
+            if (want && m.view == null) addMini(m, a, b);
+        }
+    }
+
+    private void addMini(final Mini m, String a, String b) {
+        try {
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.HORIZONTAL);
+            box.setGravity(Gravity.CENTER_VERTICAL);
+            box.setPadding(px(14), px(8), px(14), px(8));
+            int alpha = Math.max(0, Math.min(100, prefs.getInt(K_ALPHA, 80)));
+            int bgRgb = BG_COLORS[Math.max(0, Math.min(BG_COLORS.length - 1, prefs.getInt(K_BG_COLOR, 0)))];
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(((alpha * 255 / 100) << 24) | bgRgb);
+            bg.setCornerRadius(px(16));
+            if (alpha > 0) bg.setStroke(Math.max(1, px(2)), 0x6638BDF8);
+            box.setBackgroundDrawable(bg);
+            String[] ks = {a, b};
+            for (int k = 0; k < 2; k++) {
+                if (ks[k].length() == 0) continue;
+                TextView v = text(30 * fs(1), mainColor, true);
+                LinearLayout c = new LinearLayout(this);
+                c.setOrientation(LinearLayout.VERTICAL);
+                c.setGravity(Gravity.CENTER_HORIZONTAL);
+                c.addView(v);
+                TextView l = text(14 * fs(1), labelColor, true);
+                l.setText(VehicleState.bigLabel(ks[k]));
+                c.addView(l);
+                m.values[k] = v;
+                m.labels[k] = l;
+                m.cells[k] = c;
+                LinearLayout.LayoutParams cp = cellParams();
+                cp.leftMargin = px(8);
+                cp.rightMargin = px(8);
+                box.addView(c, cp);
+            }
+            box.setOnLongClickListener(new View.OnLongClickListener() {
+                public boolean onLongClick(View v) {
+                    Intent i = new Intent(OverlayService.this, SettingsActivity.class);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                    return true;
+                }
+            });
+            WindowManager.LayoutParams lp = params();
+            lp.gravity = Gravity.TOP | Gravity.LEFT;
+            int x = prefs.getInt(m.pre + "x", -1), y = prefs.getInt(m.pre + "y", -1);
+            if (x >= 0 && y >= 0) {
+                lp.x = x;
+                lp.y = y;
+            } else { // 처음엔 왼쪽 위에 아래로 차례로
+                lp.x = px(24);
+                lp.y = px(24 + (m.n - 1) * 130);
+            }
+            lp.setTitle("PalisadeAaWidgetMini" + m.n);
+            wm.addView(box, lp);
+            m.view = box;
+            m.lp = lp;
+            m.keys = a + "|" + b;
+            attachDrag(box, m);
+        } catch (Throwable t) {
+            m.view = null;
+        }
+    }
+
+    private void removeMini(Mini m) {
+        if (m.view != null) {
+            try {
+                wm.removeView(m.view);
+            } catch (Throwable ignored) {
+            }
+        }
+        m.view = null;
+        m.lp = null;
+        m.keys = null;
+        for (int k = 0; k < 2; k++) {
+            m.values[k] = null;
+            m.labels[k] = null;
+            m.cells[k] = null;
+        }
+    }
+
+    private void renderMinis(VehicleState s, int full, boolean lowFuel, java.util.Set<String> hidden) {
+        for (Mini m : minis) {
+            if (m.view == null) continue;
+            String[] ks = {miniKey(prefs, m.n, 0), miniKey(prefs, m.n, 1)};
+            for (int k = 0; k < 2; k++) {
+                if (m.values[k] == null) continue;
+                String v = s.big(ks[k], full);
+                m.values[k].setText(v == null ? "--" : v);
+                boolean orange = ("battery".equals(ks[k]) && s.batteryLow()) || ("fuel".equals(ks[k]) && lowFuel);
+                m.values[k].setTextColor(orange ? 0xFFF59E0B : mainColor);
+                m.labels[k].setVisibility(hidden.contains("labels") ? View.GONE : View.VISIBLE);
+            }
+        }
+    }
+
     private void removeWindow() {
         h.removeCallbacks(hideAlert);
         hideAlert.run();
         if (!shown || root == null) {
             shown = false;
+            for (Mini m : minis) removeMini(m);
             return;
         }
         try {
@@ -603,6 +743,7 @@ public class OverlayService extends Service {
         }
         shown = false;
         root = null;
+        for (Mini m : minis) removeMini(m);
     }
 
     private void render() {
@@ -694,6 +835,7 @@ public class OverlayService extends Service {
         compactLine.setText(c);
 
         for (TextView l : cellLabels) l.setVisibility(hidden.contains("labels") ? View.GONE : View.VISIBLE);
+        renderMinis(s, full, lowFuel, hidden);
         // 미디어 줄(곡 정보·재생 버튼)은 뺐습니다: 이 헤드유닛에서 안드로이드 오토 음악은 곡 정보를 넘기지 않고
         // 미디어 키도 받지 않았습니다 (실차, 2026-12-03).
 
