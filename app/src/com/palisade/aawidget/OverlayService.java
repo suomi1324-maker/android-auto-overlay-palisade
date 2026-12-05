@@ -768,6 +768,7 @@ public class OverlayService extends Service {
         final TextView[] labels = new TextView[2];
         final View[] cells = new View[2];
         String keys; // 창을 만들 때 고른 값 (바뀌면 다시 만듭니다)
+        int color;   // 이 창의 글자색
 
         Mini(int n) {
             this.n = n;
@@ -776,6 +777,14 @@ public class OverlayService extends Service {
     }
 
     private final Mini[] minis = {new Mini(1), new Mini(2)};
+
+    /** 작은 창마다 따로 정하는 모양: mini1_size(글자 크기 %), mini1_tc(글자색 번호), mini1_bg(배경색 번호), mini1_alpha(불투명도).
+     *  -1 이면 큰 창 설정을 따릅니다. */
+    public static final String MS_SIZE = "size", MS_TEXT = "tc", MS_BG = "bg", MS_ALPHA = "alpha";
+
+    static int miniStyle(SharedPreferences p, int n, String what) {
+        return p.getInt(K_MINI_PREFIX + n + "_" + what, MS_SIZE.equals(what) ? 100 : -1);
+    }
 
     static String miniKey(SharedPreferences p, int n, int slot) {
         return p.getString(K_MINI_PREFIX + n + "_" + (slot == 0 ? "a" : "b"), "");
@@ -797,8 +806,12 @@ public class OverlayService extends Service {
             box.setOrientation(LinearLayout.HORIZONTAL);
             box.setGravity(Gravity.CENTER_VERTICAL);
             box.setPadding(px(14), px(8), px(14), px(8));
-            int alpha = Math.max(0, Math.min(100, prefs.getInt(K_ALPHA, 80)));
-            int bgRgb = BG_COLORS[Math.max(0, Math.min(BG_COLORS.length - 1, prefs.getInt(K_BG_COLOR, 0)))];
+            int a0 = miniStyle(prefs, m.n, MS_ALPHA), b0 = miniStyle(prefs, m.n, MS_BG), t0 = miniStyle(prefs, m.n, MS_TEXT);
+            int alpha = Math.max(0, Math.min(100, a0 >= 0 ? a0 : prefs.getInt(K_ALPHA, 80)));
+            int bgRgb = BG_COLORS[Math.max(0, Math.min(BG_COLORS.length - 1, b0 >= 0 ? b0 : prefs.getInt(K_BG_COLOR, 0)))];
+            m.color = t0 >= 0 ? TEXT_COLORS[Math.min(TEXT_COLORS.length - 1, t0)] : mainColor;
+            int lblColor = (m.color & 0x00FFFFFF) | 0x99000000;
+            float sz = Math.max(50, Math.min(250, miniStyle(prefs, m.n, MS_SIZE))) / 100f;
             GradientDrawable bg = new GradientDrawable();
             bg.setColor(((alpha * 255 / 100) << 24) | bgRgb);
             bg.setCornerRadius(px(16));
@@ -807,12 +820,14 @@ public class OverlayService extends Service {
             String[] ks = {a, b};
             for (int k = 0; k < 2; k++) {
                 if (ks[k].length() == 0) continue;
-                TextView v = text(30 * fs(1), mainColor, true);
+                TextView v = text(30 * sz, m.color, true);
+                miniShadow(v, alpha, m.color);
                 LinearLayout c = new LinearLayout(this);
                 c.setOrientation(LinearLayout.VERTICAL);
                 c.setGravity(Gravity.CENTER_HORIZONTAL);
                 c.addView(v);
-                TextView l = text(14 * fs(1), labelColor, true);
+                TextView l = text(14 * sz, lblColor, true);
+                miniShadow(l, alpha, m.color);
                 l.setText(VehicleState.bigLabel(ks[k]));
                 c.addView(l);
                 m.values[k] = v;
@@ -852,6 +867,12 @@ public class OverlayService extends Service {
         }
     }
 
+    /** 작은 창은 자기 불투명도·글자색으로 그림자를 정합니다 (배경이 옅으면 그림자). */
+    private void miniShadow(TextView t, int alpha, int color) {
+        if (alpha < 50) t.setShadowLayer(Math.max(2, px(3)), 0, Math.max(1, px(1)), color == 0xFF111111 ? 0xCCFFFFFF : 0xE6000000);
+        else t.setShadowLayer(0, 0, 0, 0);
+    }
+
     private void removeMini(Mini m) {
         if (m.view != null) {
             try {
@@ -878,7 +899,7 @@ public class OverlayService extends Service {
                 String v = s.big(ks[k], full);
                 m.values[k].setText(v == null ? "--" : v);
                 boolean orange = ("battery".equals(ks[k]) && s.batteryLow()) || ("fuel".equals(ks[k]) && lowFuel);
-                m.values[k].setTextColor(orange ? 0xFFF59E0B : mainColor);
+                m.values[k].setTextColor(orange ? 0xFFF59E0B : m.color);
                 m.labels[k].setVisibility(hidden.contains("labels") ? View.GONE : View.VISIBLE);
             }
         }

@@ -466,6 +466,24 @@ public class SettingsActivity extends Activity {
             }
             itemBox.addView(mr, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT));
+            // 이 작은 창만의 모양: 글자 크기, 글자색, 배경색, 투명도 (기본 = 큰 창과 같게)
+            LinearLayout sr = row();
+            final int fm2 = m;
+            String[][] st = {
+                    {OverlayService.MS_SIZE, "글자 크기"}, {OverlayService.MS_TEXT, "글자색"},
+                    {OverlayService.MS_BG, "배경색"}, {OverlayService.MS_ALPHA, "투명도"}};
+            for (final String[] x : st) {
+                Button bt = button(x[1] + "  " + miniStyleName(x[0], OverlayService.miniStyle(prefs, m, x[0])) + " ▾");
+                bt.setTextSize(TypedValue.COMPLEX_UNIT_PX, 22);
+                bt.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        pickMiniStyle(fm2, x[0], x[1]);
+                    }
+                });
+                sr.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            }
+            itemBox.addView(sr, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT));
         }
         modeRow.removeAllViews();
         String mode = prefs.getString(OverlayService.K_MODE, "aa");
@@ -662,6 +680,47 @@ public class SettingsActivity extends Activity {
         } catch (Throwable t) {
             android.widget.Toast.makeText(this, "음성 엔진 목록을 못 읽었습니다", android.widget.Toast.LENGTH_SHORT).show();
         }
+    }
+
+    static final int[] MINI_SIZES = {60, 80, 100, 120, 150, 180, 220};
+    static final int[] MINI_ALPHAS = {-1, 100, 80, 60, 40, 20, 0}; // 불투명도
+
+    static String miniStyleName(String what, int v) {
+        if (OverlayService.MS_SIZE.equals(what)) return v + "%";
+        if (v < 0) return "큰 창과 같게";
+        if (OverlayService.MS_TEXT.equals(what)) return OverlayService.TEXT_COLOR_NAMES[Math.min(v, OverlayService.TEXT_COLOR_NAMES.length - 1)];
+        if (OverlayService.MS_BG.equals(what)) return OverlayService.BG_COLOR_NAMES[Math.min(v, OverlayService.BG_COLOR_NAMES.length - 1)];
+        return "투명 " + (100 - v) + "%";
+    }
+
+    /** 작은 창 n 의 글자 크기·글자색·배경색·투명도 고르기 */
+    private void pickMiniStyle(final int n, final String what, String title) {
+        final int[] vals;
+        if (OverlayService.MS_SIZE.equals(what)) vals = MINI_SIZES;
+        else if (OverlayService.MS_ALPHA.equals(what)) vals = MINI_ALPHAS;
+        else {
+            int len = (OverlayService.MS_TEXT.equals(what) ? OverlayService.TEXT_COLORS : OverlayService.BG_COLORS).length;
+            vals = new int[len + 1];
+            vals[0] = -1;
+            for (int i = 0; i < len; i++) vals[i + 1] = i;
+        }
+        String[] names = new String[vals.length];
+        int cur = OverlayService.miniStyle(prefs, n, what), checked = 0;
+        for (int i = 0; i < vals.length; i++) {
+            names[i] = miniStyleName(what, vals[i]);
+            if (vals[i] == cur) checked = i;
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("작은 창 " + n + " · " + title)
+                .setSingleChoiceItems(names, checked, new android.content.DialogInterface.OnClickListener() {
+                    public void onClick(android.content.DialogInterface d, int which) {
+                        prefs.edit().putInt(OverlayService.K_MINI_PREFIX + n + "_" + what, vals[which]).commit();
+                        d.dismiss();
+                        changed();
+                    }
+                })
+                .setNegativeButton("닫기", null)
+                .show();
     }
 
     static String valueName(String key) {
