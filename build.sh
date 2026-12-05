@@ -75,7 +75,8 @@ chmod 755 "$B/pkg/obd/bin/"*.sh
 # 바로가기(HMG-API 모드)도 같은 패키지에 넣습니다: HMG-API가 있으면 postinstall 이 설치합니다.
 cp -r "$HERE/hmgapi-shortcut/nemesis/mod" "$B/pkg/"
 chmod 755 "$B/pkg/svc/"*.sh "$B/pkg/scripts/"*.sh
-(cd "$B/pkg" && zip -q -r -X ../usb/packages/palisade.aawidget.zip NEMESIS.data svc scripts lib app mod obd)
+[ -d "$HERE/package/voice" ] && cp -r "$HERE/package/voice" "$B/pkg/" || mkdir -p "$B/pkg/voice"
+(cd "$B/pkg" && zip -q -r -X ../usb/packages/palisade.aawidget.zip NEMESIS.data svc scripts lib app mod obd voice)
 cat > "$B/usb/NEMESIS.data" <<'EON'
 [nemesis]
 version=1.0

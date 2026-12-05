@@ -73,6 +73,18 @@ public class OverlayService extends Service {
     public static final String K_TTS_STATUS = "ttsStatus";
     public static final String K_TTS_ENGINE = "ttsEngine"; // 음성 엔진 패키지 ("" = 헤드유닛 기본)
     public static final String K_TTS_PITCH = "ttsPitch";   // 음높이 % (100 = 보통, 높이면 여성에 가까운 소리)
+    /** 미리 녹음한 음성 파일 폴더 (수집기가 패키지 voice/ 와 USB palisade-voice/ 에서 복사) */
+    public static final String VOICE_DIR = "/data/local/tmp/palisade-aawidget/voice";
+
+    /** name 의 녹음 파일 (dpf.mp3 등). 없으면 null. */
+    public static File voiceFile(String name) {
+        for (String ext : new String[]{".mp3", ".ogg", ".m4a", ".wav"}) {
+            File f = new File(VOICE_DIR, name + ext);
+            if (f.isFile() && f.canRead() && f.length() > 0) return f;
+        }
+        return null;
+    }
+
     public static final String DPF_SPEECH = "DPF가 재생중입니다. 시속 60킬로미터 이상, 알피엠 1500 이상을 유지해주세요.";
 
     static final String[] AA_PREFIXES = {"com.google.android.projection", "com.google.android.gms.car"};
@@ -116,7 +128,7 @@ public class OverlayService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && ACTION_SAY_TEST.equals(intent.getAction())) say(DPF_SPEECH);
+        if (intent != null && ACTION_SAY_TEST.equals(intent.getAction())) announce("dpf", DPF_SPEECH);
         if (intent != null && ACTION_PREVIEW.equals(intent.getAction())) {
             previewUntil = SystemClock.uptimeMillis() + 15000L;
         }
@@ -130,6 +142,13 @@ public class OverlayService extends Service {
 
     @Override
     public void onDestroy() {
+        if (player != null) {
+            try {
+                player.release();
+            } catch (Throwable ignored) {
+            }
+            player = null;
+        }
         if (tts != null) {
             try {
                 tts.shutdown();
@@ -627,6 +646,41 @@ public class OverlayService extends Service {
                 .format(new java.util.Date()) + " " + s).apply();
     }
 
+    private android.media.MediaPlayer player;
+
+    /** 녹음 파일(voice/name.*)이 있으면 그것을 틀고, 없으면 음성 엔진으로 읽습니다. */
+    private void announce(String name, String text) {
+        File f = voiceFile(name);
+        if (f != null) {
+            try {
+                if (player != null) player.release();
+                player = new android.media.MediaPlayer();
+                player.setAudioStreamType(android.media.AudioManager.STREAM_MUSIC);
+                player.setDataSource(f.getPath());
+                player.setOnCompletionListener(new android.media.MediaPlayer.OnCompletionListener() {
+                    public void onCompletion(android.media.MediaPlayer mp) {
+                        mp.release();
+                        if (player == mp) player = null;
+                    }
+                });
+                player.prepare();
+                player.start();
+                ttsStatus("녹음 파일 재생 " + f.getName());
+                return;
+            } catch (Throwable t) {
+                ttsStatus("녹음 파일 재생 실패 " + f.getName() + " " + t.getClass().getSimpleName() + " · 음성 엔진으로 읽음");
+                if (player != null) {
+                    try {
+                        player.release();
+                    } catch (Throwable ignored) {
+                    }
+                    player = null;
+                }
+            }
+        }
+        say(text);
+    }
+
     private void say(final String msg) {
         String eng = prefs.getString(K_TTS_ENGINE, "");
         if (tts != null && !eng.equals(ttsEngine)) { // 설정에서 엔진을 바꿨으면 다시 만듭니다
@@ -692,7 +746,7 @@ public class OverlayService extends Service {
             dpfGoneSince = 0;
             if (!dpfSpoken && !hidden.contains("dpfWarn") && !hidden.contains("dpfVoice")) {
                 dpfSpoken = true;
-                say(DPF_SPEECH);
+                announce("dpf", DPF_SPEECH);
             }
         } else if (dpfSpoken) {
             if (dpfGoneSince == 0) dpfGoneSince = now;

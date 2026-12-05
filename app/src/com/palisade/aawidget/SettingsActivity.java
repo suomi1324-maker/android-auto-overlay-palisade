@@ -195,6 +195,9 @@ public class SettingsActivity extends Activity {
 
         p.addView(label("음성 안내"));
         p.addView(small("DPF 재생이 시작되면 한 번 읽어 줍니다: \"" + OverlayService.DPF_SPEECH + "\""));
+        java.io.File vf = OverlayService.voiceFile("dpf");
+        p.addView(small(vf != null ? "녹음 파일 사용: " + vf.getName() + " (음성 엔진 설정은 파일이 없을 때만 씀)"
+                : "녹음 파일 없음: USB 의 palisade-voice/dpf.mp3 를 넣고 다시 켜면 그 목소리로 나옵니다. 지금은 음성 엔진으로 읽습니다."));
         final TextView ttsInfo = small(prefs.getString(OverlayService.K_TTS_STATUS, "아직 읽은 적 없음"));
         p.addView(ttsInfo);
         Button tb = button("음성 시험");
