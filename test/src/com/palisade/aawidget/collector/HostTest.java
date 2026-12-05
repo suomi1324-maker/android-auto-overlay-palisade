@@ -120,5 +120,7 @@ public class HostTest {
         eq("", VehicleState.parse("t=1;obd=nocar").lineText(java.util.Arrays.asList("boost", "fuelRate", "intake"), 0), "OBD 값 없으면 빈 줄");
         eq("OBD: 연결됨", o.obdStatus(), "OBD 상태");
         eq(3, VehicleState.defaultLine("boost"), "부스트 기본 셋째 줄");
+        eq("OBD: 어댑터에 연결 못 함 (시동·어댑터 전원, 폰 연결 확인) · 연결 시도 3회\n  마지막 실패: 연결 IOException: read failed",
+                VehicleState.parse("t=1;obd=fail;obdTry=3;obdErr=연결 IOException: read failed").obdStatus(), "OBD 실패 이유");
     }
 }

@@ -1,4 +1,8 @@
-## Android Auto Overlay for Palisade 0.3.2
+## Android Auto Overlay for Palisade 0.3.3
+
+- OBD diagnostics: the Check tab shows how many times the collector tried the adapter and the last failure reason, and the collector keeps a log in `/data/local/tmp/palisade-aawidget/obd.log`. Retries are capped at one minute.
+
+### 0.3.2
 
 - Bluetooth OBD values in the widget. The collector connects to an ELM327 Bluetooth OBD adapter on its own (RFCOMM channel 1, no pairing, so no stock "authentication failed" popup) and reads live values once a second while the widget is on screen.
 - New items, each with its own line picker (marked "(OBD)" in the settings): boost pressure, fuel flow (L/h), intake air temperature, instant fuel economy, engine load, throttle, air flow (MAF), fuel rail pressure, EGR, ECU voltage, engine torque, DPF temperature, exhaust temperature. Boost, fuel flow and intake temperature start on line 3; the rest start off.
@@ -30,7 +34,7 @@
 - 0.1.19: Real outside temperature and coolant temperature.
 
 ### Install
-1. Unzip `palisade-aawidget-usb-0.3.2.zip` and copy `NEMESIS.data` and `packages/` to the root of a FAT32 USB stick.
+1. Unzip `palisade-aawidget-usb-0.3.3.zip` and copy `NEMESIS.data` and `packages/` to the root of a FAT32 USB stick.
 2. Plug the stick in with the ignition on; NEMESIS installs it, updating any earlier version in place.
 3. If HMG-API is installed, the stock-menu and star (★) button shortcut is installed too. No separate file is needed.
 4. For the NEMESIS package portal, upload `palisade.aawidget-0.3.1.zip`.

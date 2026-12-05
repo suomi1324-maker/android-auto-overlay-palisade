@@ -36,6 +36,37 @@ final class ObdLive {
     static volatile String state = "none";
     static volatile Thread thread;
     static volatile BluetoothSocket sock;
+    /** 마지막 실패 이유 (점검 탭에 보임) */
+    static volatile String err = "";
+    static volatile int tries = 0;
+    static final File LOG = new File(Main.STATE_DIR, "obd.log");
+
+    /** 진단 기록: STATE_DIR/obd.log (64KB 넘으면 새로 시작). 주소는 앞 3바이트만 씁니다. */
+    static synchronized void log(String msg) {
+        try {
+            if (LOG.length() > 65536) LOG.delete();
+            java.io.FileOutputStream o = new java.io.FileOutputStream(LOG, true);
+            String t = new java.text.SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(new java.util.Date());
+            o.write((t + " " + msg.replaceAll("([0-9A-Fa-f]{2}:[0-9A-Fa-f]{2}:[0-9A-Fa-f]{2}):[0-9A-Fa-f:]{8}", "$1:xx:xx:xx") + "\n").getBytes("UTF-8"));
+            o.close();
+            LOG.setReadable(true, false);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    static void fail(String where, Throwable t) {
+        Throwable c = t;
+        while (c != null && c.getCause() != null && c.getCause() != c) c = c.getCause();
+        String m = where + (c == null ? "" : " " + c.getClass().getSimpleName() + ": " + c.getMessage());
+        err = m.replace(';', ',').replace('=', ':').replace('\n', ' ');
+        if (err.length() > 160) err = err.substring(0, 160);
+        log("실패 " + m);
+        if (t != null) {
+            java.io.StringWriter sw = new java.io.StringWriter();
+            t.printStackTrace(new java.io.PrintWriter(sw));
+            log(sw.toString());
+        }
+    }
 
     static void ensure() {
         Thread t = thread;
@@ -51,7 +82,8 @@ final class ObdLive {
     }
 
     static void append(StringBuilder sb, long now) {
-        sb.append(";obd=").append(state);
+        sb.append(";obd=").append(state).append(";obdTry=").append(tries);
+        if (err.length() > 0) sb.append(";obdErr=").append(err);
         for (Map.Entry<String, String> e : values.entrySet()) {
             Long t = times.get(e.getKey());
             if (t == null || now - t > 30000L) continue;
@@ -72,9 +104,10 @@ final class ObdLive {
                 if ("fail".equals(state)) fails++;
                 else if ("on".equals(state) || "nocar".equals(state)) fails = 0;
             } catch (Throwable t) {
+                fail("예외(" + state + ")", t);
                 state = "fail";
                 fails++;
-                wait = 30000L;
+                wait = 20000L;
             }
             close();
             values.clear();
@@ -119,15 +152,28 @@ final class ObdLive {
             return 60000L;
         }
         state = "connecting";
+        tries++;
         String way = ObdParse.conf(conf, "way");
+        try {
+            ad.cancelDiscovery();
+        } catch (Throwable ignored) {
+        }
+        log("연결 시도 " + tries + ": " + dev.getAddress() + " way=" + (way == null ? "insecure-ch1" : way) + " bond=" + dev.getBondState());
         BluetoothSocket s = connect(dev, way);
         if (s == null) {
             state = "fail";
-            // 어댑터가 꺼져 있거나(시동 꺼짐) 다른 기기에 연결돼 있으면 천천히 다시 합니다: 15초, 30초 … 최대 5분.
-            return Math.min(300000L, 15000L << Math.min(fails, 5));
+            // 어댑터가 꺼져 있거나 다른 기기에 연결돼 있으면 조금 쉬었다 다시 합니다: 15초, 30초, 최대 1분.
+            return Math.min(60000L, 15000L << Math.min(fails, 2));
         }
+        log("연결됨");
+        err = "";
         sock = s;
-        session(s.getInputStream(), s.getOutputStream());
+        try {
+            session(s.getInputStream(), s.getOutputStream());
+        } catch (IOException e) {
+            fail("통신", e);
+            state = "fail";
+        }
         return 3000L;
     }
 
@@ -142,6 +188,7 @@ final class ObdLive {
                 s = (BluetoothSocket) cm.invoke(d, 1);
             }
         } catch (Throwable t) {
+            fail("소켓 만들기", t);
             return null;
         }
         Thread guard = new Thread(new Runnable() {
@@ -160,6 +207,7 @@ final class ObdLive {
             guard.interrupt();
             return s;
         } catch (Throwable t) {
+            fail("연결", t);
             try {
                 s.close();
             } catch (Throwable ignored) {
@@ -171,10 +219,12 @@ final class ObdLive {
     static final java.util.UUID SPP = java.util.UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
 
     static void session(InputStream in, OutputStream out) throws IOException {
-        cmd(in, out, "ATZ", 4000);
+        log("ATZ => " + cmd(in, out, "ATZ", 4000).trim().replace('\n', ' '));
         for (String c : new String[]{"ATE0", "ATL0", "ATS0", "ATH1", "ATAT1", "ATSP0"}) cmd(in, out, c, 2000);
-        cmd(in, out, "010D", 12000); // 처음 한 번은 프로토콜을 찾느라 오래 걸립니다 (SEARCHING...)
+        String first = cmd(in, out, "010D", 12000); // 처음 한 번은 프로토콜을 찾느라 오래 걸립니다 (SEARCHING...)
+        log("010D => " + first.trim().replace('\n', ' '));
         int slow = 0;
+        String last = "";
         while (!held()) {
             int ok = 0, asked = 0;
             String[] batch = new String[ObdParse.FAST.length + 2];
@@ -182,6 +232,7 @@ final class ObdLive {
             for (int k = 0; k < 2; k++) batch[ObdParse.FAST.length + k] = ObdParse.SLOW[slow++ % ObdParse.SLOW.length];
             for (String pid : batch) {
                 String r = cmd(in, out, "01" + pid, 2500);
+                last = r;
                 asked++;
                 String v = ObdParse.decode(pid, ObdParse.data(r, pid));
                 if (v == null) continue;
@@ -190,12 +241,14 @@ final class ObdLive {
                 values.put(k, v);
                 times.put(k, System.currentTimeMillis());
             }
+            if (ok == 0 && !"nocar".equals(state)) log("차량 응답 없음: " + last.trim().replace('\n', ' '));
             if (ok == 0) {
                 state = "nocar"; // 시동이 꺼졌거나 차량이 답하지 않음. 연결은 두고 천천히 다시 묻습니다.
                 values.clear();
                 sleep(10000L);
                 continue;
             }
+            if (!"on".equals(state)) log("값 받는 중 (" + ok + "/" + asked + ")");
             state = "on";
             boolean watching = System.currentTimeMillis() - Main.lastClient < 30000L;
             sleep(watching ? 200L : 5000L);

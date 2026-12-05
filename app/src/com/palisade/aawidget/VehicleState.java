@@ -418,6 +418,14 @@ public final class VehicleState {
 
     /** 블루투스 OBD 연결 상태 (설정 화면 확인 탭용) */
     public String obdStatus() {
+        String t = obdState();
+        String e = v.get("obdErr"), n = v.get("obdTry");
+        if (n != null && !"0".equals(n)) t += " · 연결 시도 " + n + "회";
+        if (e != null && e.length() > 0) t += "\n  마지막 실패: " + e;
+        return t;
+    }
+
+    String obdState() {
         String s = v.get("obd");
         if (s == null) return "OBD: 수집기가 OBD 를 지원하지 않음 (업데이트 필요)";
         if ("on".equals(s)) return "OBD: 연결됨";
