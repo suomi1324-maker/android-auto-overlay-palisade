@@ -199,8 +199,9 @@ public final class Live {
         elm.cmd("ATZ", 4000);
         for (String c : new String[]{"ATE0", "ATL0", "ATS0", "ATH1", "ATAT1", "ATSP0"}) elm.cmd(c, 2000);
         elm.cmd("010D", 12000); // 처음 한 번은 프로토콜을 찾느라 오래 걸립니다 (SEARCHING...)
-        int slow = 0;
+        int slow = 0, cycle = 0;
         while (!held()) {
+            cycle++;
             String[] batch = new String[ObdParse.FAST.length + 2];
             System.arraycopy(ObdParse.FAST, 0, batch, 0, ObdParse.FAST.length);
             for (int k = 0; k < 2; k++) batch[ObdParse.FAST.length + k] = ObdParse.SLOW[slow++ % ObdParse.SLOW.length];
@@ -224,6 +225,7 @@ public final class Live {
                 continue;
             }
             state = "on";
+            if (cycle % 3 == 1) tcu(elm); // 변속기 단수는 세 번에 한 번
             flush();
             drive(gearRaw);
             sleep(watching() ? 150L : 4000L);
@@ -253,16 +255,59 @@ public final class Live {
                 if (f.length() > 4 * 1024 * 1024) return;
                 boolean head = !f.exists();
                 FileOutputStream o = new FileOutputStream(f, true);
-                if (head) o.write("time,speed_kmh,rpm,load_pct,throttle_pct,gear_a4,a4_raw\n".getBytes("UTF-8"));
+                if (head) o.write("time,speed_kmh,rpm,load_pct,throttle_pct,gear_a4,a4_raw,tcu_gear,lever,atf_c,tcu_01a0_raw,tcu_01a4_raw\n".getBytes("UTF-8"));
                 String t = new java.text.SimpleDateFormat("HH:mm:ss", Locale.US).format(new java.util.Date(now));
                 String g = vals.get("obdGear");
                 String line = t + "," + sp + "," + rpm + "," + nz(vals.get("obdLoad")) + "," + nz(vals.get("obdThr")) + ","
-                        + nz(g) + "," + gearRaw.replace(',', ' ') + "\n";
+                        + nz(g) + "," + gearRaw.replace(',', ' ') + "," + nz(vals.get("obdGearX")) + "," + nz(vals.get("obdLever"))
+                        + "," + nz(vals.get("obdAtf")) + "," + tcuA0.replace(',', ' ') + "," + tcuA4.replace(',', ' ') + "\n";
                 o.write(line.getBytes("UTF-8"));
                 o.close();
             } catch (Throwable ignored) {
             }
             return;
+        }
+    }
+
+    private int tcuOff = Integer.MIN_VALUE;
+    private String tcuA0 = "", tcuA4 = "";
+
+    /** 변속기(7E1) 22 01A0·01A4 읽기 (OBDb 정의, 읽기 전용). 단수·레버·미션오일 온도. 끝나면 7DF 로 되돌립니다. */
+    private void tcu(Elm elm) {
+        try {
+            String r0, r4;
+            try {
+                elm.cmd("ATSH7E1", 2000);
+                r0 = elm.cmd("2201A0", 2500).replace(" ", "");
+                r4 = elm.cmd("2201A4", 2500).replace(" ", "");
+            } finally {
+                elm.cmd("ATSH7DF", 2000);
+            }
+            tcuA0 = r0.replace('\n', '|');
+            tcuA4 = r4.replace('\n', '|');
+            int[] a0 = ObdParse.uds(r0, ObdParse.TCU_HDR, "01A0");
+            int[] a4 = ObdParse.uds(r4, ObdParse.TCU_HDR, "01A4");
+            if (a0 == null) return;
+            int off = ObdParse.tcuOffset(a0);
+            if (off != Integer.MIN_VALUE) tcuOff = off;
+            long now = System.currentTimeMillis();
+            if (tcuOff == Integer.MIN_VALUE) return;
+            int g = ObdParse.tcuGear(a4, tcuOff);
+            String lv = ObdParse.lever(ObdParse.bits(a0, 160, 8, tcuOff));
+            int t = ObdParse.bits(a0, 104, 8, tcuOff);
+            if (g > 0 && "D".equals(lv)) {
+                vals.put("obdGearX", String.valueOf(g));
+                times.put("obdGearX", now);
+            } else vals.remove("obdGearX");
+            if (lv != null) {
+                vals.put("obdLever", lv);
+                times.put("obdLever", now);
+            }
+            if (t >= 0) {
+                vals.put("obdAtf", String.valueOf(t - 40));
+                times.put("obdAtf", now);
+            }
+        } catch (Throwable ignored) {
         }
     }
 

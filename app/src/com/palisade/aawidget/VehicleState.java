@@ -199,7 +199,8 @@ public final class VehicleState {
         if (n != null && n == 1) return "N";
         if (p != null || sp != null || r != null || n != null) {
             // OBD PID A4 가 단수를 주면 "D6" 처럼 붙입니다 (주던 차에서만).
-            Integer g = i("obdGear");
+            Integer g = i("obdGearX"); // 변속기 22 01A4 (OBDb 정의)
+            if (g == null) g = i("obdGear");
             return g != null && g >= 1 && g <= 10 ? "D" + g : "D";
         }
         return null;
@@ -311,7 +312,7 @@ public final class VehicleState {
             {"maf", "공기 유량 (OBD)", "공기 유량", "0"}, {"rail", "연료 레일 압력 (OBD)", "레일 압력", "0"},
             {"egr", "EGR (OBD)", "EGR", "0"}, {"ecuVolt", "ECU 전압 (OBD)", "전압", "0"},
             {"torque", "엔진 토크 (OBD)", "토크", "0"}, {"dpf", "DPF 온도 (OBD)", "DPF", "0"},
-            {"egt", "배기 온도 (OBD)", "배기", "0"}, {"ureaLvl", "요소수 잔량 (OBD)", "요소수", "3"},
+            {"egt", "배기 온도 (OBD)", "배기", "0"}, {"atfTemp", "미션오일 온도 (OBD)", "미션오일", "0"}, {"ureaLvl", "요소수 잔량 (OBD)", "요소수", "3"},
     };
 
     /** 켜고 끄기만 하는 항목 {키, 설정 화면 이름, 처음 설치했을 때 켜짐/꺼짐} */
@@ -446,6 +447,7 @@ public final class VehicleState {
         if ("torque".equals(key)) return within(d("obdTorque"), -125, 130, "토크 ", "%", true);
         if ("dpf".equals(key)) return within(d("obdDpf"), -40, 1000, "DPF ", "°", true);
         if ("egt".equals(key)) return within(d("obdEgt"), -40, 1200, "배기 ", "°", true);
+        if ("atfTemp".equals(key)) return within(d("obdAtf"), -40, 200, "미션오일 ", "°", true);
         return null;
     }
 

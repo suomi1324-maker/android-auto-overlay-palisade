@@ -42,6 +42,11 @@ public final class ObdParse {
      * 한 프레임(PCI 0N)과 여러 프레임(ISO-TP 1LLL + 2N…)을 모두 풉니다. 엔진 ECU(7E8)가 맨 앞입니다.
      */
     public static java.util.Map<String, int[]> dataAll(String resp, String pid) {
+        return payloads(resp, "41" + pid);
+    }
+
+    /** ECU 별로 ISO-TP 를 풀어, prefix (예 "41A4", "6201A4") 로 시작하는 답의 prefix 뒤 바이트. */
+    public static java.util.Map<String, int[]> payloads(String resp, String prefix) {
         java.util.Map<String, StringBuilder> buf = new java.util.LinkedHashMap<String, StringBuilder>();
         java.util.Map<String, Integer> want = new java.util.HashMap<String, Integer>();
         if (resp != null) {
@@ -71,12 +76,74 @@ public final class ObdParse {
             int len = want.get(hdr);
             if (d.length() < 2 * len) continue; // 다 못 받음
             d = d.substring(0, 2 * len);
-            if (!d.startsWith("41" + pid)) continue;
-            int[] b = new int[len - 2];
-            for (int k = 0; k < b.length; k++) b[k] = Integer.parseInt(d.substring(4 + 2 * k, 6 + 2 * k), 16);
+            if (!d.startsWith(prefix)) continue;
+            int skip = prefix.length() / 2;
+            int[] b = new int[len - skip];
+            for (int k = 0; k < b.length; k++) b[k] = Integer.parseInt(d.substring(2 * skip + 2 * k, 2 * skip + 2 + 2 * k), 16);
             outMap.put(hdr, b);
         }
         return outMap;
+    }
+
+    // ------------------------------------------------------------ 제조사 확장 읽기 (22 xxxx, ReadDataByIdentifier)
+    /*
+     * 출처: OBDb (https://github.com/OBDb, Hyundai Palisade 신호 정의, CC BY-SA 4.0). 차에서 확인 전.
+     * bix 가 "62 DID" 뒤 첫 바이트부터인지(기준 0) 응답 맨 앞 62 부터인지(기준 -24) 확실하지 않아,
+     * 변속 레버·미션오일 온도가 그럴듯한 쪽을 고릅니다.
+     */
+    public static final String TCU_HDR = "7E9";
+
+    /** hdr 에서 온 "62 did" 답의 did 뒤 바이트. 없으면 null. */
+    public static int[] uds(String resp, String hdr, String did) {
+        java.util.Map<String, int[]> m = payloads(resp, "62" + did);
+        if (hdr != null) return m.get(hdr);
+        java.util.Iterator<int[]> it = m.values().iterator();
+        return it.hasNext() ? it.next() : null;
+    }
+
+    /** 큰 끝(big-endian) 비트 읽기: bix = 첫 바이트의 맨 윗비트부터 센 위치. off 는 기준 보정(0 또는 -24). 범위 밖이면 -1. */
+    public static int bits(int[] b, int bix, int len, int off) {
+        if (b == null) return -1;
+        int start = bix + off;
+        if (start < 0 || start + len > b.length * 8) return -1;
+        int v = 0;
+        for (int i = 0; i < len; i++) {
+            int p = start + i;
+            v = (v << 1) | ((b[p / 8] >> (7 - p % 8)) & 1);
+        }
+        return v;
+    }
+
+    /** 22 01A0 답(did 뒤 바이트)이 그 기준에서 그럴듯한가: 레버 0·5~12, 미션오일 -20~150°C */
+    public static boolean tcuPlausible(int[] a0, int off) {
+        int lever = bits(a0, 160, 8, off), temp = bits(a0, 104, 8, off);
+        if (lever < 0 || temp < 0) return false;
+        boolean lv = lever == 0 || (lever >= 5 && lever <= 12);
+        return lv && temp - 40 >= -20 && temp - 40 <= 150;
+    }
+
+    /** 기준 보정값: 0 또는 -24. 둘 다 아니면 Integer.MIN_VALUE */
+    public static int tcuOffset(int[] a0) {
+        if (tcuPlausible(a0, 0)) return 0;
+        if (tcuPlausible(a0, -24)) return -24;
+        return Integer.MIN_VALUE;
+    }
+
+    /** 22 01A4 의 현재 단수 (1~8). 없으면 -1. */
+    public static int tcuGear(int[] a4, int off) {
+        if (off == Integer.MIN_VALUE) return -1;
+        int g = bits(a4, 188, 4, off);
+        return g >= 1 && g <= 8 ? g : -1;
+    }
+
+    /** 레버 값 → "P" "R" "N" "D" "M". 모르면 null */
+    public static String lever(int v) {
+        if (v == 0 || v == 11) return "P";
+        if (v == 5 || v == 8) return "D";
+        if (v == 6 || v == 9) return "N";
+        if (v == 7 || v == 10) return "R";
+        if (v == 12) return "M";
+        return null;
     }
 
     /** 엔진 ECU(7E8) 답, 없으면 처음 온 ECU 답. 없으면 null. */

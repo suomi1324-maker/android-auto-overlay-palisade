@@ -1,4 +1,12 @@
-## Android Auto Overlay for Palisade 0.3.8
+## Android Auto Overlay for Palisade 0.3.9
+
+- Gear number from the transmission (TCU, header 7E1) with the read-only requests `22 01A0` and `22 01A4`. The widget shows "D6" style when the lever reads D and the TCU reports a gear 1-8. Transmission fluid temperature is a new item ("미션오일 온도 (OBD)", off by default).
+- The OBD check also reads those two TCU records, decodes the tyre record (`22 C00B`) per wheel, and writes both raw answers and decodings to the report. The bit offsets are checked against the car: the decoder picks the offset at which the lever position and fluid temperature are plausible.
+- The drive log adds `tcu_gear`, `lever`, `atf_c` and the raw TCU answers.
+- Allowlist: `ATSH7E1`, `22 01A0`, `22 01A4` added (read service only); the header goes back to 7DF after each read.
+- Signal definitions: OBDb (https://github.com/OBDb), Hyundai Palisade signal set, CC BY-SA 4.0. Not confirmed on this car yet.
+
+### 0.3.8
 
 - Two extra small widgets. Each shows up to two values picked from the same list as the main widget ("작은 창" in the Items tab); a value may also appear in the main widget or the other small widget. A small widget with no values is not shown. Each one is dragged on its own and remembers its position, and has its own text size (60-220%), text colour, background colour and transparency; each style starts as 'same as the main widget'.
 - Drive mode ("드라이브 모드", line 2 by default). The collector (0.1.14) reads `getTerrainMode` and `getIndividualDriveMode` from the system service and listens for the body control module's `onDriveModeChanged`, all read-only. The mode numbers are not mapped to names yet, so the widget shows "모드 <n>" (or "험로 <n>" for terrain mode) until they are confirmed on the car. The Check tab shows the raw values.

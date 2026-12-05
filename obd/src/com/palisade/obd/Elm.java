@@ -50,6 +50,7 @@ public final class Elm {
         public final Map<String, List<String>> afterStored = new TreeMap<String, List<String>>();
         public final Map<String, List<String>> afterPending = new TreeMap<String, List<String>>();
         public String tpmsRaw = "";            // BCM 7A0 22C00B 원본 (풀이 확인 전)
+        public String tcuA0Raw = "", tcuA4Raw = ""; // 변속기 7E1 22 01A0 / 22 01A4 원본
         public long millis;
         public int commands;
     }
@@ -261,6 +262,14 @@ public final class Elm {
         } finally {
             cmd("ATSH7DF", 2000);
         }
+        // 변속기: 기어 단수·레버·미션오일 온도 (읽기만). 끝나면 기본 헤더로 되돌립니다.
+        try {
+            cmd("ATSH7E1", 2000);
+            r.tcuA0Raw = cmd("2201A0", 3000);
+            r.tcuA4Raw = cmd("2201A4", 3000);
+        } finally {
+            cmd("ATSH7DF", 2000);
+        }
         r.millis = System.currentTimeMillis() - t0;
         r.commands = sent;
         return r;
@@ -339,7 +348,52 @@ public final class Elm {
         if (r.dtcRead) dtcReport(r, o);
         o.append("\n== 타이어 공기압 (BCM 7A0, 22 C00B 읽기, 풀이 확인 전)\n");
         o.append(r.tpmsRaw.isEmpty() ? "(묻지 않음)" : pretty(r.tpmsRaw)).append('\n');
+        tpmsReport(r.tpmsRaw, o);
+        tcuReport(r, o);
         o.append(String.format(Locale.US, "\n걸린 시간 %.1f초, 보낸 명령 %d개 (모두 읽기 전용 허용 목록 통과)\n", r.millis / 1000.0, r.commands));
+    }
+
+    /** OBDb 배치(2020~2025년식)로 푼 바퀴별 값. bix 기준이 확실하지 않아 두 기준을 다 적습니다. */
+    static void tpmsReport(String raw, StringBuilder o) {
+        int[] p = com.palisade.aawidget.collector.ObdParse.uds(raw == null ? "" : raw.replace(" ", ""), null, "C00B");
+        if (p == null) {
+            o.append("풀이: 62 C00B 답 없음\n");
+            return;
+        }
+        String[] names = {"앞 왼쪽", "앞 오른쪽", "뒤 오른쪽", "뒤 왼쪽"};
+        int[][] bix = {{32, 40, 48}, {64, 72, 88}, {96, 104, 128}, {128, 136, 168}};
+        for (int off : new int[]{0, -24}) {
+            o.append("풀이 (OBDb, 기준 ").append(off == 0 ? "C00B 뒤부터" : "62 부터").append("):");
+            for (int i = 0; i < 4; i++) {
+                int pr = com.palisade.aawidget.collector.ObdParse.bits(p, bix[i][0], 8, off);
+                int t = com.palisade.aawidget.collector.ObdParse.bits(p, bix[i][1], 8, off);
+                o.append(' ').append(names[i]).append(' ');
+                if (pr < 0) o.append("-");
+                else o.append(String.format(Locale.US, "%.0fkPa(%.1fpsi)", pr / 5.0 * 6.895, pr / 5.0)).append(t < 0 ? "" : " " + (t - 50) + "°C");
+            }
+            o.append('\n');
+        }
+    }
+
+    /** 변속기 22 01A0 / 01A4 풀이 (OBDb). 레버·미션오일 온도가 그럴듯한 기준을 고릅니다. */
+    static void tcuReport(Result r, StringBuilder o) {
+        o.append("\n== 변속기 (7E1, 22 01A0 · 22 01A4 읽기, OBDb 정의, 차에서 확인 전)\n");
+        o.append("01A0: ").append(r.tcuA0Raw.isEmpty() ? "(묻지 않음)" : pretty(r.tcuA0Raw)).append('\n');
+        o.append("01A4: ").append(r.tcuA4Raw.isEmpty() ? "(묻지 않음)" : pretty(r.tcuA4Raw)).append('\n');
+        int[] a0 = com.palisade.aawidget.collector.ObdParse.uds(r.tcuA0Raw.replace(" ", ""), null, "01A0");
+        int[] a4 = com.palisade.aawidget.collector.ObdParse.uds(r.tcuA4Raw.replace(" ", ""), null, "01A4");
+        for (int off : new int[]{0, -24}) {
+            int lv = com.palisade.aawidget.collector.ObdParse.bits(a0, 160, 8, off);
+            int tp = com.palisade.aawidget.collector.ObdParse.bits(a0, 104, 8, off);
+            int g0 = com.palisade.aawidget.collector.ObdParse.bits(a0, 168, 8, off);
+            int g4 = com.palisade.aawidget.collector.ObdParse.bits(a4, 188, 4, off);
+            int nx = com.palisade.aawidget.collector.ObdParse.bits(a4, 196, 4, off);
+            o.append("풀이 (기준 ").append(off == 0 ? "DID 뒤부터" : "62 부터").append("): 레버 ").append(lv)
+             .append(lv < 0 ? "" : "(" + com.palisade.aawidget.collector.ObdParse.lever(lv) + ")")
+             .append(" · 미션오일 ").append(tp < 0 ? "-" : (tp - 40) + "°C")
+             .append(" · 단수(01A0) ").append(g0).append(" · 단수(01A4) ").append(g4).append(" · 다음 ").append(nx)
+             .append(com.palisade.aawidget.collector.ObdParse.tcuPlausible(a0, off) ? "  ← 그럴듯함" : "").append('\n');
+        }
     }
 
     static int count(Map<String, List<String>> m) {
@@ -402,6 +456,8 @@ public final class Elm {
          .append(",\"vehicle_ok\":").append(r.vehicleOk)
          .append(",\"vehicle_error\":").append(q(r.vehicleError))
          .append(",\"tpms_raw\":").append(q(pretty(r.tpmsRaw)))
+         .append(",\"tcu_01a0_raw\":").append(q(pretty(r.tcuA0Raw)))
+         .append(",\"tcu_01a4_raw\":").append(q(pretty(r.tcuA4Raw)))
          .append(",\"protocol\":").append(r.protocol)
          .append(",\"protocol_name\":").append(q(r.protocolName))
          .append(",\"supported_count\":").append(r.supported.size())

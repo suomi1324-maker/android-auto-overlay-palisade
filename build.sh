@@ -46,7 +46,7 @@ dex "$B/pkg/lib/collector.jar" "$B/col"
 echo "== OBD 점검기 (obd.jar): 점검·고장코드와 상태 창 실시간 읽기"
 mkdir -p "$B/obd/cls" "$B/obd/host" "$B/pkg/obd/lib"
 $JAVAC -d "$B/obd/host" "$HERE"/obd/src/com/palisade/obd/Guard.java "$HERE"/obd/src/com/palisade/obd/Obd.java \
-  "$HERE"/obd/src/com/palisade/obd/Elm.java "$HERE"/obd/src/com/palisade/obd/Privacy.java $(find "$HERE/obd/test" -name '*.java')
+  "$HERE"/obd/src/com/palisade/obd/Elm.java "$HERE"/obd/src/com/palisade/obd/Privacy.java "$HERE/collector/src/com/palisade/aawidget/collector/ObdParse.java" $(find "$HERE/obd/test" -name '*.java')
 java -Dfile.encoding=UTF-8 -cp "$B/obd/host" com.palisade.obd.HostTest
 $JAVAC -bootclasspath "$AJAR" -d "$B/obd/cls" $(find "$HERE/obd/src" -name '*.java') "$HERE/collector/src/com/palisade/aawidget/collector/ObdParse.java"
 dex "$B/pkg/obd/lib/obd.jar" "$B/obd/cls"

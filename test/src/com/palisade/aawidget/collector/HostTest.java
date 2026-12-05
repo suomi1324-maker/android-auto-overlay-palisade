@@ -120,6 +120,18 @@ public class HostTest {
         eq("순간 연비 12.5 km/L", VehicleState.parse("t=1;obdFuel=6.4;obdSpeed=80").small("instEco", 0), "순간 연비");
         eq("", VehicleState.parse("t=1;obd=nocar").lineText(java.util.Arrays.asList("boost", "fuelRate", "intake"), 0), "OBD 값 없으면 빈 줄");
         eq("OBD: 연결됨", o.obdStatus(), "OBD 상태");
+        // 변속기 22 01A0/01A4 (OBDb bix, 여러 프레임)
+        String a0 = "7E910216201A0000000\n7E92100000000000000\n7E9220000005A000000\n7E92300000008000000\n7E924000000000000", a4 = "7E910216201A4000000\n7E92100000000000000\n7E92200000000000000\n7E92300000000000006\n7E924700000000000";
+        int[] p0 = ObdParse.uds(a0, ObdParse.TCU_HDR, "01A0"), p4 = ObdParse.uds(a4, ObdParse.TCU_HDR, "01A4");
+        eq(30, p0 == null ? -1 : p0.length, "01A0 여러 프레임 조립");
+        eq(0, ObdParse.tcuOffset(p0), "bix 기준 고르기 (레버 D, 미션오일 50°C)");
+        eq(8, ObdParse.bits(p0, 160, 8, 0), "레버 값");
+        eq("D", ObdParse.lever(8), "레버 D");
+        eq(6, ObdParse.tcuGear(p4, 0), "현재 단수 6");
+        eq(-1, ObdParse.tcuGear(p4, Integer.MIN_VALUE), "기준 모르면 단수 없음");
+        eq(-1, ObdParse.bits(new int[]{1}, 8, 8, 0), "범위 밖");
+        eq("D6", VehicleState.parse("t=1;pgsP=0;park=0;pgsR=0;pgsN=0;obdGearX=6;obdGear=3").gear(), "변속기 단수 우선");
+        eq("미션오일 50°", VehicleState.parse("t=1;obdAtf=50").small("atfTemp", 0), "미션오일 온도");
         eq("null", String.valueOf(VehicleState.parse("t=1;terrain=0;dmCur=15;dmBcm=-1").driveMode()), "드라이브 모드 값 없음 (15, -1)");
         eq("모드 2", VehicleState.parse("t=1;terrain=0;dmCur=15;dmBcm=2").driveMode(), "드라이브 모드 알림 값");
         eq("모드 1", VehicleState.parse("t=1;terrain=0;dmCur=1").driveMode(), "드라이브 모드 조회 값");

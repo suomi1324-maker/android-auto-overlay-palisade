@@ -11,7 +11,9 @@ import java.util.regex.Pattern;
  *  - Mode 09 의 지원 목록 "0900" 하나 (차대번호 0902 등 식별 정보는 요청하지 않음)
  *  - 고장코드 읽기: 저장 03, 대기 07, 영구 0A
  *  - 타이어 공기압 읽기 하나: BCM(7A0) 으로 헤더를 바꿔 ReadDataByIdentifier 22 C00B (읽기 서비스) 를 묻고
- *    기본 헤더(7DF)로 되돌림. 현대·기아 BCM 의 TPMS 값 자리로 알려진 것. 다른 헤더·다른 22 요청은 거부합니다.
+ *    기본 헤더(7DF)로 되돌림. 현대·기아 BCM 의 TPMS 값 자리로 알려진 것.
+ *  - 변속기 읽기 둘: 헤더 7E1 로 22 01A0, 22 01A4 (기어 단수·레버·미션오일 온도, OBDb 신호 정의). 끝나면 7DF 로 되돌림.
+ *  다른 헤더·다른 22 요청은 거부합니다.
  *
  * 고장코드 지우기(04)는 이 목록에 없습니다. 사용자가 직접 지시한 지우기 절차만 {@link #checkClear} 로 보낼 수 있습니다.
  * 그 밖의 것(모니터 ATMA, 프로토콜 고정·헤더 지정 ATSH, 임의 CAN 송신, 진단 세션·쓰기 서비스 등)은 모두 거부합니다.
@@ -24,7 +26,9 @@ public final class Guard {
         + "|01[0-9A-F]{2}"
         + "|0900"
         + "|03|07|0A"
-        + "|ATSH7A0|ATSH7DF|22C00B");
+        + "|ATSH7A0|ATSH7DF|22C00B"
+        // 변속기(7E1) 읽기만: 22 01A0 (레버·미션오일 온도·단수), 22 01A4 (현재·다음 단수). 출처 OBDb.
+        + "|ATSH7E1|2201A0|2201A4");
 
     public static boolean allowed(String cmd) {
         if (cmd == null) return false;
