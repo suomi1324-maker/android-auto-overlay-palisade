@@ -316,7 +316,7 @@ public final class VehicleState {
 
     /** 켜고 끄기만 하는 항목 {키, 설정 화면 이름, 처음 설치했을 때 켜짐/꺼짐} */
     public static final String[][] ITEMS = {
-            {"warn", "경고 줄", "on"}, {"dpfWarn", "DPF 재생 경고 (OBD)", "on"}, {"alertPopup", "경고 팝업 (가운데 5초)", "on"}, {"urea", "요소수 경고", "on"},
+            {"warn", "경고 줄", "on"}, {"dpfWarn", "DPF 재생 경고 (OBD)", "on"}, {"dpfVoice", "DPF 재생 음성 안내", "on"}, {"alertPopup", "경고 팝업 (가운데 5초)", "on"}, {"urea", "요소수 경고", "on"},
             {"fuelBar", "연료 막대", "on"}, {"labels", "큰 값 아래 작은 이름", "on"},
     };
 

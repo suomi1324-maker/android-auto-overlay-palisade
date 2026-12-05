@@ -68,6 +68,10 @@ public class OverlayService extends Service {
     public static final String K_SHOW_PREFIX = "show_"; // show_range 등: false 면 상태 창에서 숨김
     public static final String ACTION_PREVIEW = "com.palisade.aawidget.PREVIEW";
     public static final String ACTION_REFRESH = "com.palisade.aawidget.REFRESH";
+    public static final String ACTION_SAY_TEST = "com.palisade.aawidget.SAY_TEST";
+    /** 음성 안내 결과 (점검 탭에 보여 줌) */
+    public static final String K_TTS_STATUS = "ttsStatus";
+    public static final String DPF_SPEECH = "DPF가 재생중입니다. 시속 60킬로미터 이상, 알피엠 1500 이상을 유지해주세요.";
 
     static final String[] AA_PREFIXES = {"com.google.android.projection", "com.google.android.gms.car"};
     static final int PORT = 47820;
@@ -110,6 +114,7 @@ public class OverlayService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && ACTION_SAY_TEST.equals(intent.getAction())) say(DPF_SPEECH);
         if (intent != null && ACTION_PREVIEW.equals(intent.getAction())) {
             previewUntil = SystemClock.uptimeMillis() + 15000L;
         }
@@ -123,6 +128,13 @@ public class OverlayService extends Service {
 
     @Override
     public void onDestroy() {
+        if (tts != null) {
+            try {
+                tts.shutdown();
+            } catch (Throwable ignored) {
+            }
+            tts = null;
+        }
         h.removeCallbacks(tick);
         removeWindow();
         super.onDestroy();
@@ -599,6 +611,78 @@ public class OverlayService extends Service {
         }
     }
 
+    // ------------------------------------------------------------ 음성 안내 (0.3.8)
+    private android.speech.tts.TextToSpeech tts;
+    private boolean ttsReady;
+    private String pendingSay;
+    /** DPF 재생 안내: 재생 한 번에 한 번만 읽습니다. 재생 표시가 5분 넘게 없어야 다음 재생에서 다시 읽습니다. */
+    private boolean dpfSpoken;
+    private long dpfGoneSince;
+
+    private void ttsStatus(String s) {
+        prefs.edit().putString(K_TTS_STATUS, new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
+                .format(new java.util.Date()) + " " + s).apply();
+    }
+
+    private void say(final String msg) {
+        if (tts != null && ttsReady) {
+            speakNow(msg);
+            return;
+        }
+        pendingSay = msg;
+        if (tts != null) return; // 준비 중
+        try {
+            tts = new android.speech.tts.TextToSpeech(this, new android.speech.tts.TextToSpeech.OnInitListener() {
+                public void onInit(int st) {
+                    if (st != android.speech.tts.TextToSpeech.SUCCESS) {
+                        ttsStatus("음성 엔진 없음 (" + st + ")");
+                        try {
+                            tts.shutdown();
+                        } catch (Throwable ignored) {
+                        }
+                        tts = null;
+                        return;
+                    }
+                    ttsReady = true;
+                    if (pendingSay != null) speakNow(pendingSay);
+                    pendingSay = null;
+                }
+            });
+        } catch (Throwable t) {
+            ttsStatus("음성 엔진 오류 " + t.getClass().getSimpleName());
+            tts = null;
+        }
+    }
+
+    private void speakNow(String msg) {
+        try {
+            int lang = tts.setLanguage(java.util.Locale.KOREAN);
+            java.util.HashMap<String, String> p = new java.util.HashMap<String, String>();
+            p.put(android.speech.tts.TextToSpeech.Engine.KEY_PARAM_STREAM, String.valueOf(android.media.AudioManager.STREAM_MUSIC));
+            int r = tts.speak(msg, android.speech.tts.TextToSpeech.QUEUE_FLUSH, p);
+            String eng = tts.getDefaultEngine();
+            ttsStatus("읽음 " + (r == 0 ? "성공" : "실패 " + r) + " · 엔진 " + eng
+                    + (lang < 0 ? " · 한국어 미지원(" + lang + ")" : " · 한국어"));
+        } catch (Throwable t) {
+            ttsStatus("읽기 오류 " + t.getClass().getSimpleName());
+        }
+    }
+
+    private void dpfVoice(VehicleState s, boolean fresh, java.util.Set<String> hidden) {
+        if (!fresh) return;
+        long now = SystemClock.uptimeMillis();
+        if (s.dpfRegen()) {
+            dpfGoneSince = 0;
+            if (!dpfSpoken && !hidden.contains("dpfWarn") && !hidden.contains("dpfVoice")) {
+                dpfSpoken = true;
+                say(DPF_SPEECH);
+            }
+        } else if (dpfSpoken) {
+            if (dpfGoneSince == 0) dpfGoneSince = now;
+            else if (now - dpfGoneSince > 5 * 60 * 1000L) dpfSpoken = false;
+        }
+    }
+
     // ------------------------------------------------------------ 작은 창 2개 (0.3.8)
     /** 작은 창 n (1, 2) 설정: mini1_a, mini1_b = 값 키 ("" 없음), mini1_x, mini1_y = 끌어 놓은 위치 */
     public static final String K_MINI_PREFIX = "mini";
@@ -836,6 +920,7 @@ public class OverlayService extends Service {
 
         for (TextView l : cellLabels) l.setVisibility(hidden.contains("labels") ? View.GONE : View.VISIBLE);
         renderMinis(s, full, lowFuel, hidden);
+        dpfVoice(s, fresh, hidden);
         // 미디어 줄(곡 정보·재생 버튼)은 뺐습니다: 이 헤드유닛에서 안드로이드 오토 음악은 곡 정보를 넘기지 않고
         // 미디어 키도 받지 않았습니다 (실차, 2026-12-03).
 

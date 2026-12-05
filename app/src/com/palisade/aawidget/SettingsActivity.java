@@ -193,6 +193,23 @@ public class SettingsActivity extends Activity {
         });
         p.addView(ob);
 
+        p.addView(label("음성 안내"));
+        p.addView(small("DPF 재생이 시작되면 한 번 읽어 줍니다: \"" + OverlayService.DPF_SPEECH + "\""));
+        final TextView ttsInfo = small(prefs.getString(OverlayService.K_TTS_STATUS, "아직 읽은 적 없음"));
+        p.addView(ttsInfo);
+        Button tb = button("음성 시험");
+        tb.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                startService(new Intent(OverlayService.ACTION_SAY_TEST, null, SettingsActivity.this, OverlayService.class));
+                h.postDelayed(new Runnable() {
+                    public void run() {
+                        ttsInfo.setText(prefs.getString(OverlayService.K_TTS_STATUS, "결과 없음 (음성 엔진 응답 없음)"));
+                    }
+                }, 4000);
+            }
+        });
+        p.addView(tb);
+
         ScrollView sv = new ScrollView(this);
         sv.addView(col);
         setContentView(sv);
