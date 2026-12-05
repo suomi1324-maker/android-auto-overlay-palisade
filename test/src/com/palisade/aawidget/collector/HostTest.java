@@ -70,7 +70,55 @@ public class HostTest {
         eq("--", empty.range(), "빈 주행가능");
         VehicleState old = VehicleState.parse("t=" + (System.currentTimeMillis() - 10000) + ";range=100");
         eq(false, old.isFresh(System.currentTimeMillis()), "10초 지난 값은 오래됨");
+        obd();
         System.out.println(fail == 0 ? "ALL PASS" : fail + " FAILED");
         System.exit(fail == 0 ? 0 : 1);
+    }
+
+    /** 블루투스 OBD: 실차 기록(palisade-obd 0.2.2, 2026-12-05 elm 로그) 응답으로 풀이를 확인합니다. */
+    static void obd() {
+        String[] good = {"ATZ", "ATE0", "ATL0", "ATS0", "ATH1", "ATSP0", "ATAT1", "010D", "015E", "017C"};
+        for (String g : good) eq(g, ObdParse.check(g), "허용 " + g);
+        for (String b : new String[]{"04", "03", "0A", "0902", "ATSH7E0", "ATCRA7E8", "010D1", "2E0101", "3101", "1003", "22F190", "", "010D\r04"}) {
+            boolean refused;
+            try { ObdParse.check(b); refused = false; } catch (SecurityException e) { refused = true; }
+            eq(true, refused, "거부 " + b.replace("\r", "\\r"));
+        }
+        // 실차 응답 (ATS0 이라 공백 없음, 여러 ECU 가 답함)
+        String r0C = "7E804410C0C76\n7E904410C0C76\n7EF04410C0C60";
+        eq("[12, 118]", java.util.Arrays.toString(ObdParse.data(r0C, "0C")), "7E8 답 고르기");
+        eq("[24]", java.util.Arrays.toString(ObdParse.data("7E9034104 18\n7EF0341041A", "04")), "7E8 없으면 처음 답");
+        eq("9.4", ObdParse.decode("04", ObdParse.data("7E903410418", "04")), "엔진 부하");
+        eq("98", ObdParse.decode("0B", ObdParse.data("7E803410B62", "0B")), "흡기 압력");
+        eq("27", ObdParse.decode("0F", ObdParse.data("7E803410F43", "0F")), "흡기 온도");
+        eq("6.63", ObdParse.decode("10", ObdParse.data("7E80441100297", "10")), "공기 유량");
+        eq("29480", ObdParse.decode("23", ObdParse.data("7E80441230B84", "23")), "레일 압력");
+        eq("17.3", ObdParse.decode("2C", ObdParse.data("7E803412C2C", "2C")), "EGR");
+        eq("12.14", ObdParse.decode("42", ObdParse.data("7E80441422F6C", "42")), "ECU 전압");
+        eq("0.60", ObdParse.decode("5E", ObdParse.data("7E806415E000C000C", "5E")), "연료 소비율");
+        eq("9", ObdParse.decode("62", ObdParse.data("7E803416286", "62")), "실제 토크");
+        eq("116.9", ObdParse.decode("7C", ObdParse.data("7E805417C000621", "7C")), "DPF 온도");
+        eq("123.6", ObdParse.decode("78", ObdParse.data("7E80741780006640621", "78")), "배기 온도");
+        eq("null", ObdParse.data("7E8100C417000000000\n7E82100000000000155", "70"), "여러 프레임은 건너뜀");
+        eq("null", ObdParse.data("NO DATA", "0D"), "NO DATA");
+        eq("null", ObdParse.data("SEARCHING...\nUNABLE TO CONNECT", "0D"), "시동 꺼짐");
+        eq(true, ObdParse.noVehicle("CAN ERROR"), "차량 오류");
+        eq("00:1D:A6:68:98:8A", ObdParse.conf("# 주석\nmac=00:1D:A6:68:98:8A\npin=1234\n", "mac"), "설정 mac");
+        eq("null", ObdParse.conf("mac=\n", "mac"), "빈 mac");
+        eq(true, ObdParse.obdLike("OBDII"), "OBD 이름");
+        eq(false, ObdParse.obdLike("Galaxy S24"), "폰 이름");
+
+        long now = System.currentTimeMillis();
+        VehicleState o = VehicleState.parse("t=" + now + ";obd=on;obdMap=98;obdBaro=100;obdFuel=0.60;obdIat=27;obdSpeed=0;obdLoad=9.4"
+                + ";obdThr=18.4;obdMaf=6.63;obdRail=29480;obdEgr=17.3;obdVolt=12.14;obdTorque=9;obdDpf=116.9;obdEgt=123.6");
+        eq("부스트 -0.02 bar · 연료 소비 0.6 L/h · 흡기 27°",
+                o.lineText(java.util.Arrays.asList("boost", "fuelRate", "intake", "instEco"), 0), "OBD 셋째 줄 (정차 중 순간 연비 없음)");
+        eq("부하 9% · 스로틀 18% · 공기 유량 6.6 g/s\n레일 압력 29.5 MPa · EGR 17% · 전압 12.1 V\n토크 9% · DPF 117° · 배기 124°",
+                o.lineText(java.util.Arrays.asList("load", "throttle", "maf", "rail", "egr", "ecuVolt", "torque", "dpf", "egt"), 0), "OBD 나머지");
+        eq("-0.02 bar", o.big("boost", 0), "큰 칸 부스트");
+        eq("순간 연비 12.5 km/L", VehicleState.parse("t=1;obdFuel=6.4;obdSpeed=80").small("instEco", 0), "순간 연비");
+        eq("", VehicleState.parse("t=1;obd=nocar").lineText(java.util.Arrays.asList("boost", "fuelRate", "intake"), 0), "OBD 값 없으면 빈 줄");
+        eq("OBD: 연결됨", o.obdStatus(), "OBD 상태");
+        eq(3, VehicleState.defaultLine("boost"), "부스트 기본 셋째 줄");
     }
 }

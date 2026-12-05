@@ -268,6 +268,14 @@ public final class VehicleState {
             {"trip", "이번 주행 거리", "이번 주행", "0"}, {"runTime", "운행 시간", "운행", "0"}, {"driveTime", "주행 시간", "주행", "0"},
             {"idleTime", "공회전 시간", "공회전", "0"}, {"eco", "연비", "연비", "0"}, {"accel", "가속 페달", "가속 페달", "0"},
             {"steer", "조향각", "조향", "0"}, {"longAcc", "앞뒤 가속도", "가속도", "0"}, {"belts", "안전벨트", "벨트", "0"},
+            // 블루투스 OBD 어댑터 값 (수집기 0.1.11 부터, 어댑터가 연결됐을 때만 나옴)
+            {"boost", "부스트 압력 (OBD)", "부스트", "3"}, {"fuelRate", "연료 소비량 (OBD)", "연료 소비", "3"},
+            {"intake", "흡기 온도 (OBD)", "흡기", "3"}, {"instEco", "순간 연비 (OBD)", "순간 연비", "0"},
+            {"load", "엔진 부하 (OBD)", "부하", "0"}, {"throttle", "스로틀 (OBD)", "스로틀", "0"},
+            {"maf", "공기 유량 (OBD)", "공기 유량", "0"}, {"rail", "연료 레일 압력 (OBD)", "레일 압력", "0"},
+            {"egr", "EGR (OBD)", "EGR", "0"}, {"ecuVolt", "ECU 전압 (OBD)", "전압", "0"},
+            {"torque", "엔진 토크 (OBD)", "토크", "0"}, {"dpf", "DPF 온도 (OBD)", "DPF", "0"},
+            {"egt", "배기 온도 (OBD)", "배기", "0"},
     };
 
     /** 켜고 끄기만 하는 항목 {키, 설정 화면 이름, 처음 설치했을 때 켜짐/꺼짐} */
@@ -366,7 +374,59 @@ public final class VehicleState {
             return "벨트 운전석 " + (db == null ? "--" : db == 1 ? "체결" : "풀림")
                     + ", 조수석 " + (ab == null ? "--" : ab == 1 ? "체결" : "풀림");
         }
+        return obd(key);
+    }
+
+    /** 블루투스 OBD 값 (수집기 키 obd*). 값이 없거나 이상하면 null. */
+    String obd(String key) {
+        if ("boost".equals(key)) {
+            Double map = d("obdMap"), baro = d("obdBaro");
+            if (map == null || map <= 0 || map > 400) return null;
+            double b = baro != null && baro > 60 && baro < 110 ? baro : 101.3;
+            return String.format(Locale.US, "부스트 %.2f bar", (map - b) / 100.0);
+        }
+        if ("fuelRate".equals(key)) {
+            Double f = d("obdFuel");
+            return f != null && f >= 0 && f < 200 ? "연료 소비 " + trim(f) + " L/h" : null;
+        }
+        if ("instEco".equals(key)) {
+            Double f = d("obdFuel"), sp = d("obdSpeed");
+            if (f == null || sp == null || sp < 5 || f <= 0.05) return null;
+            double e = sp / f;
+            return e < 100 ? "순간 연비 " + trim(e) + " km/L" : "순간 연비 99+ km/L";
+        }
+        if ("intake".equals(key)) return within(d("obdIat"), -40, 150, "흡기 ", "°", true);
+        if ("load".equals(key)) return within(d("obdLoad"), 0, 100, "부하 ", "%", true);
+        if ("throttle".equals(key)) return within(d("obdThr"), 0, 100, "스로틀 ", "%", true);
+        if ("maf".equals(key)) return within(d("obdMaf"), 0, 700, "공기 유량 ", " g/s", false);
+        if ("rail".equals(key)) {
+            Double r = d("obdRail");
+            return r != null && r > 0 && r < 300000 ? String.format(Locale.US, "레일 압력 %.1f MPa", r / 1000.0) : null;
+        }
+        if ("egr".equals(key)) return within(d("obdEgr"), 0, 100, "EGR ", "%", true);
+        if ("ecuVolt".equals(key)) return within(d("obdVolt"), 5, 20, "전압 ", " V", false);
+        if ("torque".equals(key)) return within(d("obdTorque"), -125, 130, "토크 ", "%", true);
+        if ("dpf".equals(key)) return within(d("obdDpf"), -40, 1000, "DPF ", "°", true);
+        if ("egt".equals(key)) return within(d("obdEgt"), -40, 1200, "배기 ", "°", true);
         return null;
+    }
+
+    static String within(Double x, double lo, double hi, String label, String unit, boolean round) {
+        if (x == null || x < lo || x > hi) return null;
+        return label + (round ? String.valueOf(Math.round(x)) : trim(x)) + unit;
+    }
+
+    /** 블루투스 OBD 연결 상태 (설정 화면 확인 탭용) */
+    public String obdStatus() {
+        String s = v.get("obd");
+        if (s == null) return "OBD: 수집기가 OBD 를 지원하지 않음 (업데이트 필요)";
+        if ("on".equals(s)) return "OBD: 연결됨";
+        if ("connecting".equals(s)) return "OBD: 어댑터에 연결 중";
+        if ("fail".equals(s)) return "OBD: 어댑터에 연결 못 함 (시동·어댑터 전원, 폰 연결 확인)";
+        if ("nocar".equals(s)) return "OBD: 어댑터는 연결됨, 차량 응답 없음 (시동 꺼짐?)";
+        if ("paused".equals(s)) return "OBD: 점검 패키지가 어댑터를 쓰는 중";
+        if ("off".equals(s)) return "OBD: 설정에서 끔 (widget=no)";
+        return "OBD: 어댑터 모름 (USB 의 palisade-obd.conf 에 mac= 를 적어 주세요)";
     }
 
     static String hm(Integer sec) {

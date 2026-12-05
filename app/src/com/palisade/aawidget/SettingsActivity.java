@@ -253,6 +253,7 @@ public class SettingsActivity extends Activity {
                 .append(" · 12V ").append(s.battery())
                 .append(" · 에어컨 상태값 ").append(s.v.get("acOn") == null ? "--" : s.v.get("acOn")).append('\n');
         sb.append(s.detailLine()).append('\n');
+        sb.append(s.obdStatus()).append('\n');
         sb.append("경고: ").append(s.warnings().isEmpty() ? "없음" : OverlayService.join(s.warnings())).append('\n');
         sb.append("원본: ").append(line);
         return sb.toString();

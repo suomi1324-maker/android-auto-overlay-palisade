@@ -1,9 +1,14 @@
-## Android Auto Overlay for Palisade 0.3.1
+## Android Auto Overlay for Palisade 0.3.2
 
-- New "AA + 카플레이" (AA + CarPlay) choice under "언제 띄울까요" (when to show) in the Basic tab: the widget also shows while CarPlay is on screen. CarPlay is recognised by an app package name containing "carplay".
-- The Check tab lists the last five apps that were on screen, to find the CarPlay app name if this head unit uses a different one.
+- Bluetooth OBD values in the widget. The collector connects to an ELM327 Bluetooth OBD adapter on its own (RFCOMM channel 1, no pairing, so no stock "authentication failed" popup) and reads live values once a second while the widget is on screen.
+- New items, each with its own line picker (marked "(OBD)" in the settings): boost pressure, fuel flow (L/h), intake air temperature, instant fuel economy, engine load, throttle, air flow (MAF), fuel rail pressure, EGR, ECU voltage, engine torque, DPF temperature, exhaust temperature. Boost, fuel flow and intake temperature start on line 3; the rest start off.
+- Read-only: the collector can send only a few adapter setup commands and Mode 01 current-value requests. Clearing trouble codes and every other OBD service are not on its allowlist.
+- Adapter address: taken from `palisade-obd.conf` (`mac=`) on the USB stick or from the OBD check package, or from an already paired device named like an OBD adapter. The collector keeps its own copy of the address.
+- The Check tab shows the OBD connection state. While the OBD check package (palisade.obd 0.2.4 or later) runs a check, the widget lets go of the adapter and reconnects afterwards.
+- `widget=no` in `palisade-obd.conf` turns OBD in the widget off.
 
 ### Recent changes
+- 0.3.1: The widget can also show while CarPlay is on screen ("AA + 카플레이" choice in the Basic tab).
 - 0.3.0: One "line" button per item with a picker; a notice that each line shows at most 3 items.
 - 0.2.9: Bold first-line labels, text size per line, settings split into tabs.
 - 0.2.8: Lines 2 and 3 are bold.
@@ -25,7 +30,7 @@
 - 0.1.19: Real outside temperature and coolant temperature.
 
 ### Install
-1. Unzip `palisade-aawidget-usb-0.3.1.zip` and copy `NEMESIS.data` and `packages/` to the root of a FAT32 USB stick.
+1. Unzip `palisade-aawidget-usb-0.3.2.zip` and copy `NEMESIS.data` and `packages/` to the root of a FAT32 USB stick.
 2. Plug the stick in with the ignition on; NEMESIS installs it, updating any earlier version in place.
 3. If HMG-API is installed, the stock-menu and star (★) button shortcut is installed too. No separate file is needed.
 4. For the NEMESIS package portal, upload `palisade.aawidget-0.3.1.zip`.

@@ -1,0 +1,121 @@
+package com.palisade.aawidget.collector;
+
+import java.util.Locale;
+import java.util.regex.Pattern;
+
+/**
+ * Bluetooth OBD (ELM327) 응답 풀이. 안드로이드 API를 쓰지 않아 PC에서 시험합니다.
+ *
+ * 읽기 전용: 보낼 수 있는 명령은 어댑터 설정(AT) 몇 개와 Mode 01 현재값 요청뿐입니다.
+ * 고장코드 지우기(04)나 다른 서비스는 허용 목록에 없어 보낼 수 없습니다.
+ * PID 와 풀이식은 palisade-obd 0.2.2~0.2.3 실차 결과(2026-12-05, ECU 7E8 디젤)로 확인한 것만 씁니다.
+ */
+final class ObdParse {
+
+    private ObdParse() {
+    }
+
+    static final Pattern ALLOW = Pattern.compile("AT(Z|E0|L0|S0|H1|SP0|AT1)|01[0-9A-F]{2}");
+
+    /** 허용 목록에 없는 명령이면 SecurityException. 보내기 직전에 꼭 부릅니다. */
+    static String check(String cmd) {
+        if (cmd == null || !ALLOW.matcher(cmd).matches()) throw new SecurityException("OBD 명령 거부: " + cmd);
+        return cmd;
+    }
+
+    /** 매번 읽는 PID: 차속, 연료 소비율, 흡기 압력, 엔진 부하, 스로틀 */
+    static final String[] FAST = {"0D", "5E", "0B", "04", "11"};
+    /** 돌아가며 읽는 PID: 흡기 온도, 공기 유량, 연료 레일 압력, EGR, ECU 전압, 실제 토크, DPF 온도, 배기 온도, 대기압 */
+    static final String[] SLOW = {"0F", "10", "23", "2C", "42", "62", "7C", "78", "33"};
+
+    /** PID → 수집기 출력 키 */
+    static String key(String pid) {
+        String[][] m = {{"0D", "obdSpeed"}, {"5E", "obdFuel"}, {"0B", "obdMap"}, {"04", "obdLoad"}, {"11", "obdThr"},
+                {"0F", "obdIat"}, {"10", "obdMaf"}, {"23", "obdRail"}, {"2C", "obdEgr"}, {"42", "obdVolt"},
+                {"62", "obdTorque"}, {"7C", "obdDpf"}, {"78", "obdEgt"}, {"33", "obdBaro"}};
+        for (String[] x : m) if (x[0].equals(pid)) return x[1];
+        return null;
+    }
+
+    /**
+     * "41 pid" 뒤의 데이터 바이트. 헤더 켜짐(ATH1), 공백 꺼짐(ATS0) 응답에서 한 프레임짜리만 봅니다.
+     * 엔진 ECU(7E8) 답을 먼저 쓰고, 없으면 처음 온 ECU 답을 씁니다. 없으면 null.
+     */
+    static int[] data(String resp, String pid) {
+        if (resp == null) return null;
+        int[] first = null;
+        for (String raw : resp.split("[\\r\\n|]+")) {
+            String l = raw.replace(" ", "").toUpperCase(Locale.US);
+            if (l.length() < 9 || !l.matches("[0-9A-F]+")) continue;
+            if (l.charAt(3) != '0') continue; // 한 프레임(PCI 0N)만
+            int len = Character.digit(l.charAt(4), 16);
+            if (len < 2 || l.length() < 5 + 2 * len) continue;
+            String d = l.substring(5, 5 + 2 * len);
+            if (!d.startsWith("41" + pid)) continue;
+            int[] b = new int[len - 2];
+            for (int k = 0; k < b.length; k++) b[k] = Integer.parseInt(d.substring(4 + 2 * k, 6 + 2 * k), 16);
+            if (l.startsWith("7E8")) return b;
+            if (first == null) first = b;
+        }
+        return first;
+    }
+
+    /** 수집기 한 줄에 넣을 값 (단위 없는 숫자). 풀 수 없으면 null. */
+    static String decode(String pid, int[] b) {
+        if (b == null || b.length == 0) return null;
+        int a = b[0];
+        int ab = b.length >= 2 ? a * 256 + b[1] : -1;
+        if ("0D".equals(pid) || "0B".equals(pid) || "33".equals(pid)) return String.valueOf(a);
+        if ("04".equals(pid) || "11".equals(pid) || "2C".equals(pid)) return f1(a * 100.0 / 255);
+        if ("0F".equals(pid)) return String.valueOf(a - 40);
+        if ("62".equals(pid)) return String.valueOf(a - 125);
+        if (ab < 0) return null;
+        if ("5E".equals(pid)) return f2(ab / 20.0);
+        if ("10".equals(pid)) return f2(ab / 100.0);
+        if ("23".equals(pid)) return String.valueOf(ab * 10);
+        if ("42".equals(pid)) return f2(ab / 1000.0);
+        if ("7C".equals(pid) || "78".equals(pid)) {
+            // 첫 바이트는 센서 지원 표시. 실차 7E8 은 00 이었지만 뒤 값(117~124°C)이 맞아 보여 첫 센서 값을 씁니다.
+            if (b.length < 3) return null;
+            double t = (b[1] * 256 + b[2]) / 10.0 - 40;
+            return t < -40 || t > 1200 ? null : f1(t);
+        }
+        return null;
+    }
+
+    /** 응답이 차량 쪽 문제(시동 꺼짐 등)를 말하는지 */
+    static boolean noVehicle(String resp) {
+        if (resp == null) return true;
+        String r = resp.toUpperCase(Locale.US);
+        return r.contains("UNABLE") || r.contains("CAN ERROR") || r.contains("BUS") || r.contains("STOPPED")
+                || r.contains("NO DATA") || r.contains("ERROR");
+    }
+
+    static String f1(double x) {
+        return String.format(Locale.US, "%.1f", x);
+    }
+
+    static String f2(double x) {
+        return String.format(Locale.US, "%.2f", x);
+    }
+
+    /** 수집기 설정 한 줄 "key=value" 에서 값 (palisade-obd.conf 형식). */
+    static String conf(String text, String key) {
+        if (text == null) return null;
+        for (String l : text.split("\n")) {
+            l = l.trim();
+            if (l.startsWith("#")) continue;
+            int eq = l.indexOf('=');
+            if (eq > 0 && l.substring(0, eq).trim().equals(key)) {
+                String v = l.substring(eq + 1).trim();
+                return v.isEmpty() ? null : v;
+            }
+        }
+        return null;
+    }
+
+    /** OBD 어댑터처럼 보이는 블루투스 이름 */
+    static boolean obdLike(String name) {
+        return name != null && name.matches("(?i).*(obd|elm|v-?link|vgate|icar|konnwei|veepeak|carista|vlinker|kiwi|scan).*");
+    }
+}

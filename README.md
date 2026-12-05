@@ -18,10 +18,11 @@ A NEMESIS package for the Gen5W head unit (Android 4.4, Hyundai Palisade LX2 wit
 
 - Range, fuel (estimated from range), A/C set temperature, outside temperature, coolant temperature, engine RPM, 12V battery, gear P/R/N/D, speed, parking brake, seat heating/ventilation, odometer.
 - Warnings: seat belt, low fuel, washer fluid, open windows, urea (DEF), tyre pressure, engine oil. A new warning also pops up in the middle of the screen for 5 seconds.
+- Optional Bluetooth OBD values from an ELM327 adapter (read-only): boost, fuel flow, intake temperature, instant fuel economy, engine load, throttle, MAF, fuel rail pressure, EGR, ECU voltage, torque, DPF and exhaust temperature. Put the adapter's address in `palisade-obd.conf` (`mac=...`) on the USB stick.
 - Pick the line for every item (big line, line 2, line 3 or off; at most 3 items per line).
 - Text and background colour, background transparency (0–100%), window size presets (60–140%), text size per line, and a position you can drag. Long-press the widget to open the settings.
 
-The app only **reads** values from the stock vehicle services and never changes any vehicle setting. Vehicle values are exchanged only inside the head unit (127.0.0.1) and are never sent anywhere else.
+The app only **reads** values from the stock vehicle services and the OBD adapter and never changes any vehicle setting. OBD commands are limited to an allowlist of adapter setup and Mode 01 current-value requests. Vehicle values are exchanged only inside the head unit (127.0.0.1) and are never sent anywhere else.
 
 ## Layout
 
