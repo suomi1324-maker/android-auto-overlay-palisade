@@ -1,4 +1,10 @@
-## Android Auto Overlay for Palisade 0.3.6
+## Android Auto Overlay for Palisade 0.3.7
+
+- Gear number: reads OBD PID A4 and shows "D6" style when the car reports it (on 2026-12-05 it reported no gear in P).
+- Drive log for calibrating a gear estimate: while moving, speed, RPM, load, throttle and the raw PID A4 answer go to `palisade-obd/drive-<date>.csv` on the USB stick. No location data.
+- OBD RPM is read every cycle.
+
+### 0.3.6
 
 - OBD check: also asks the body control module (header 7A0) for the tyre pressure record with the read-only request 22 C00B, then restores the default header, and writes the raw answer to the report. The widget will show tyre pressures once the answer's layout is confirmed on this car.
 
@@ -50,7 +56,7 @@
 - 0.1.19: Real outside temperature and coolant temperature.
 
 ### Install
-1. Unzip `palisade-aawidget-usb-0.3.6.zip` and copy `NEMESIS.data` and `packages/` to the root of a FAT32 USB stick.
+1. Unzip `palisade-aawidget-usb-0.3.7.zip` and copy `NEMESIS.data` and `packages/` to the root of a FAT32 USB stick.
 2. Plug the stick in with the ignition on; NEMESIS installs it, updating any earlier version in place.
 3. If HMG-API is installed, the stock-menu and star (★) button shortcut is installed too. No separate file is needed.
 4. For the NEMESIS package portal, upload `palisade.aawidget-0.3.1.zip`.

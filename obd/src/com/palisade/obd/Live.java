@@ -205,8 +205,10 @@ public final class Live {
             System.arraycopy(ObdParse.FAST, 0, batch, 0, ObdParse.FAST.length);
             for (int k = 0; k < 2; k++) batch[ObdParse.FAST.length + k] = ObdParse.SLOW[slow++ % ObdParse.SLOW.length];
             int ok = 0;
+            String gearRaw = "";
             for (String pid : batch) {
                 String r = elm.cmd("01" + pid, 2500);
+                if ("A4".equals(pid)) gearRaw = r.replace('\n', '|');
                 String v = ObdParse.value(r.replace(" ", ""), pid);
                 if (v == null) continue;
                 ok++;
@@ -223,8 +225,49 @@ public final class Live {
             }
             state = "on";
             flush();
+            drive(gearRaw);
             sleep(watching() ? 150L : 4000L);
         }
+    }
+
+    /**
+     * 기어비 맞추기용 주행 기록: 움직일 때(차속 5 km/h 이상) 차속·회전수·부하와 PID A4 원본을
+     * USB palisade-obd/drive-날짜.csv 에 씁니다 (USB 가 없으면 건너뜀). 위치 정보는 없습니다.
+     */
+    private void drive(String gearRaw) {
+        String sp = vals.get("obdSpeed"), rpm = vals.get("obdRpm");
+        if (sp == null || rpm == null) return;
+        try {
+            if (Integer.parseInt(sp) < 5) return;
+        } catch (Throwable t) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        String day = new java.text.SimpleDateFormat("yyyyMMdd", Locale.US).format(new java.util.Date(now));
+        for (String u : new String[]{"/storage/usb0", "/storage/usb1", "/mnt/usb0"}) {
+            File d = new File(u);
+            if (!d.isDirectory() || !d.canWrite()) continue;
+            File f = new File(new File(d, "palisade-obd"), "drive-" + day + ".csv");
+            try {
+                f.getParentFile().mkdirs();
+                if (f.length() > 4 * 1024 * 1024) return;
+                boolean head = !f.exists();
+                FileOutputStream o = new FileOutputStream(f, true);
+                if (head) o.write("time,speed_kmh,rpm,load_pct,throttle_pct,gear_a4,a4_raw\n".getBytes("UTF-8"));
+                String t = new java.text.SimpleDateFormat("HH:mm:ss", Locale.US).format(new java.util.Date(now));
+                String g = vals.get("obdGear");
+                String line = t + "," + sp + "," + rpm + "," + nz(vals.get("obdLoad")) + "," + nz(vals.get("obdThr")) + ","
+                        + nz(g) + "," + gearRaw.replace(',', ' ') + "\n";
+                o.write(line.getBytes("UTF-8"));
+                o.close();
+            } catch (Throwable ignored) {
+            }
+            return;
+        }
+    }
+
+    private static String nz(String s) {
+        return s == null ? "" : s;
     }
 
     /** 상태 창이 최근 30초 안에 값을 읽었는지 (수집기가 쓰는 파일의 시각으로 봅니다) */

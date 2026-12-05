@@ -24,15 +24,15 @@ public final class ObdParse {
     }
 
     /** 매번 읽는 PID: 차속, 연료 소비율, 흡기 압력, 엔진 부하, 스로틀 */
-    public static final String[] FAST = {"0D", "5E", "0B", "04", "11"};
+    public static final String[] FAST = {"0D", "0C", "5E", "0B", "04", "11"};
     /** 돌아가며 읽는 PID: 흡기 온도, 공기 유량, 연료 레일 압력, EGR, ECU 전압, 실제 토크, DPF 온도, 배기 온도, 대기압 */
-    public static final String[] SLOW = {"7C", "8B", "0F", "10", "23", "2C", "42", "7C", "8B", "62", "78", "33", "85"};
+    public static final String[] SLOW = {"7C", "8B", "0F", "10", "23", "2C", "42", "7C", "8B", "62", "78", "33", "85", "A4"};
 
     /** PID → 수집기 출력 키 */
     public static String key(String pid) {
         String[][] m = {{"0D", "obdSpeed"}, {"5E", "obdFuel"}, {"0B", "obdMap"}, {"04", "obdLoad"}, {"11", "obdThr"},
                 {"0F", "obdIat"}, {"10", "obdMaf"}, {"23", "obdRail"}, {"2C", "obdEgr"}, {"42", "obdVolt"},
-                {"62", "obdTorque"}, {"7C", "obdDpf"}, {"78", "obdEgt"}, {"33", "obdBaro"}, {"8B", "obdRegen"}, {"85", "obdUrea"}};
+                {"62", "obdTorque"}, {"7C", "obdDpf"}, {"78", "obdEgt"}, {"33", "obdBaro"}, {"8B", "obdRegen"}, {"85", "obdUrea"}, {"0C", "obdRpm"}, {"A4", "obdGear"}};
         for (String[] x : m) if (x[0].equals(pid)) return x[1];
         return null;
     }
@@ -103,6 +103,13 @@ public final class ObdParse {
         if ("04".equals(pid) || "11".equals(pid) || "2C".equals(pid)) return f1(a * 100.0 / 255);
         if ("0F".equals(pid)) return String.valueOf(a - 40);
         if ("62".equals(pid)) return String.valueOf(a - 125);
+        if ("0C".equals(pid)) return ab < 0 ? null : String.valueOf(ab / 4);
+        if ("A4".equals(pid)) {
+            // PID A4 변속기 실제 기어: A bit1 = 기어 지원, B 상위 4비트 = 기어 단수. 실차 P 에서는 A(00)만 왔습니다.
+            if (b.length < 2 || (a & 2) == 0) return null;
+            int g = b[1] >> 4;
+            return g >= 1 && g <= 10 ? String.valueOf(g) : null;
+        }
         if ("85".equals(pid)) {
             // PID 85 NOx 환원제(요소수): A bit2 = 탱크 잔량 지원, F = 잔량 (×100/255 %). 실차 7EF: C1 → 76%
             if (b.length < 6 || (a & 4) == 0) return null;

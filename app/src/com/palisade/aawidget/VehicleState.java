@@ -176,7 +176,11 @@ public final class VehicleState {
         if ((p != null && p == 1) || (sp != null && sp == 1)) return "P";
         if (r != null && r == 1) return "R";
         if (n != null && n == 1) return "N";
-        if (p != null || sp != null || r != null || n != null) return "D";
+        if (p != null || sp != null || r != null || n != null) {
+            // OBD PID A4 가 단수를 주면 "D6" 처럼 붙입니다 (주던 차에서만).
+            Integer g = i("obdGear");
+            return g != null && g >= 1 && g <= 10 ? "D" + g : "D";
+        }
         return null;
     }
 
