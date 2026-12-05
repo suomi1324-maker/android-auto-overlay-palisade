@@ -78,3 +78,17 @@ ls -l "$OUT/palisade-aawidget-usb.zip"
 # NEMESIS 포털 제출용: USB 감싸개 없이 패키지 자체 (NEMESIS.data 에 id 가 있는 쪽)
 cp "$B/usb/packages/palisade.aawidget.zip" "$OUT/palisade.aawidget.zip"
 
+
+echo "== AA navigation recon package (read-only)"
+R=$HERE/aa-nav-recon
+mkdir -p "$B/nr/packages"
+(cd "$R" && chmod 755 svc/*.sh scripts/*.sh && zip -q -r -X "$B/nr/packages/palisade.aanavrecon.zip" NEMESIS.data svc scripts)
+cat > "$B/nr/NEMESIS.data" <<'EON'
+[nemesis]
+version=1.0
+type=install
+path=packages/palisade.aanavrecon.zip
+EON
+rm -f "$OUT/palisade-aanav-recon-usb.zip"
+(cd "$B/nr" && zip -q -r -X "$OUT/palisade-aanav-recon-usb.zip" NEMESIS.data packages)
+ls -l "$OUT/palisade-aanav-recon-usb.zip"

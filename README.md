@@ -31,6 +31,7 @@ The app only **reads** values from the stock vehicle services and never changes 
 | `app/` | Widget app (API 19): overlay window and settings screen |
 | `package/` | NEMESIS 1.1 package definition and install/uninstall scripts |
 | `hmgapi-shortcut/` | HMG-API mod adding a stock-menu and star (★) button shortcut. Ships inside the widget package and is installed with it when HMG-API is present |
+| `aa-nav-recon/` | Read-only recon package for finding where Android Auto turn-by-turn guidance arrives inside the head unit. Records logs during guidance and copies the results, plus copies of related system files for analysis, to USB. Sends nothing to the cluster, HUD or vehicle modules |
 | `test/` | Tests that run on a PC against fake vehicle services |
 
 ## Build

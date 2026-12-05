@@ -1,0 +1,19 @@
+[nemesis]
+version=1.1
+id=palisade.aanavrecon
+name=Palisade AA Navigation Recon (read-only)
+type=service
+package-version=0.1.0
+short-desc="Records logs during Android Auto guidance (read-only)"
+detailed-desc="Records logs and screen state for 45 minutes right after install and on the next two starts. Plug in the install USB (or a USB with a palisade-aanav folder) to copy the results and copies of related system files to it. Changes no settings and sends nothing to the cluster or any vehicle module."
+os="any"
+models="any"
+postinstall=scripts/postinstall.sh
+preuninstall=scripts/preuninstall.sh
+
+[service.0]
+name=recorder
+kind=sh
+path=svc/aanav.sh
+uid=root
+mode=restart
