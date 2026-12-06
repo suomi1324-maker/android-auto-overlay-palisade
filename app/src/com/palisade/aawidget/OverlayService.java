@@ -171,7 +171,7 @@ public class OverlayService extends Service {
         Notification n = new Notification.Builder(this)
                 .setSmallIcon(R.drawable.icon)
                 .setContentTitle(getString(R.string.app_name))
-                .setContentText("안드로이드 오토 상태 창 실행 중")
+                .setContentText(I18n.t("안드로이드 오토 상태 창 실행 중"))
                 .setContentIntent(pi)
                 .setOngoing(true)
                 .getNotification();
@@ -318,7 +318,7 @@ public class OverlayService extends Service {
     }
 
     private TextView text(float sizePx, int color, boolean bold) {
-        TextView t = new TextView(this);
+        TextView t = new I18n.Text(this);
         t.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(sizePx));
         t.setTextColor(color);
         t.setSingleLine(true);
@@ -385,6 +385,7 @@ public class OverlayService extends Service {
     }
 
     private void buildViews() {
+        I18n.load(prefs);
         cellLabels.clear();
         rings.clear();
         theme = Theme.get(prefs.getInt(K_THEME, 0));
@@ -603,7 +604,7 @@ public class OverlayService extends Service {
             icon.setLayoutParams(ilp);
             v.addView(icon);
             for (String x : warnings) {
-                TextView t = new TextView(this);
+                TextView t = new I18n.Text(this);
                 t.setText(x);
                 t.setTextColor(Color.WHITE);
                 t.setTypeface(Typeface.DEFAULT_BOLD);

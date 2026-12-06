@@ -1,4 +1,9 @@
-## Android Auto Overlay for Palisade 0.3.18
+## Android Auto Overlay for Palisade 0.3.19
+
+- Language choice in Settings → basic tab: 한국어 (default) or English. Widget values, labels, warnings, settings screens, dialogs and the notification follow the choice; spoken alerts stay in Korean. Raw check/survey reports from the collector stay as they are.
+- Page wording: the page picker shows "Page 2 · 첫줄" and the page count buttons "1 Page / 2 Pages / 3 Pages".
+
+### 0.3.18
 
 - Widget pages: choose 1, 2 or 3 pages in Settings → items. With more than one page, each item's picker offers "page + line" (e.g. "2쪽 첫줄"), and the widget shows a ◀ 1 / 3 ▶ row to flip pages. Warnings appear on every page; the fuel bar only on page 1. Items on a page that was removed fall back to page 1.
 - Fuel temperature from the engine ECU (read-only `22 ED01`, every tenth cycle, OBDb definition not yet verified) as an optional item; the check report shows the raw reply. Allowlist: `22 ED01`.

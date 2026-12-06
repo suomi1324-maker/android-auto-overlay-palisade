@@ -37,6 +37,7 @@ public class SettingsActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         prefs = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE);
+        I18n.load(prefs);
         startService(new Intent(this, OverlayService.class));
 
         LinearLayout col = new LinearLayout(this);
@@ -63,6 +64,24 @@ public class SettingsActivity extends Activity {
 
         // 기본
         LinearLayout p = pages[0];
+        // 언어: 한국어(기본) / English. 바꾸면 설정 화면을 다시 그립니다.
+        p.addView(label("언어 / Language"));
+        LinearLayout langRow = row();
+        String curLang = prefs.getString(I18n.K_LANG, "ko");
+        for (int i = 0; i < I18n.LANGS.length; i++) {
+            final String code = I18n.LANGS[i];
+            Button bt = choice(I18n.LANG_NAMES[i], code.equals(curLang));
+            bt.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    prefs.edit().putString(I18n.K_LANG, code).commit();
+                    I18n.load(prefs);
+                    startService(new Intent(OverlayService.ACTION_PREVIEW, null, SettingsActivity.this, OverlayService.class));
+                    recreate();
+                }
+            });
+            langRow.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        p.addView(langRow);
         p.addView(label("언제 띄울까요"));
         modeRow = row();
         p.addView(modeRow);
@@ -262,8 +281,8 @@ public class SettingsActivity extends Activity {
                     if (vals[i] == cur) checked = i;
                 }
                 new android.app.AlertDialog.Builder(SettingsActivity.this)
-                        .setTitle("음높이")
-                        .setSingleChoiceItems(names, checked, new android.content.DialogInterface.OnClickListener() {
+                        .setTitle(I18n.t("음높이"))
+                        .setSingleChoiceItems(I18n.t(names), checked, new android.content.DialogInterface.OnClickListener() {
                             public void onClick(android.content.DialogInterface d, int which) {
                                 prefs.edit().putInt(OverlayService.K_TTS_PITCH, vals[which]).commit();
                                 pitchBt.setText("음높이  " + pitchName(vals[which]) + " ▾");
@@ -410,14 +429,14 @@ public class SettingsActivity extends Activity {
             final int cur = Math.max(OverlayService.FONT_MIN, Math.min(OverlayService.FONT_MAX, prefs.getInt(key, 100)));
             LinearLayout r = row();
             r.setGravity(Gravity.CENTER_VERTICAL);
-            TextView name = new TextView(this);
+            TextView name = new I18n.Text(this);
             name.setText(FONT_LINES[i]);
             name.setTextColor(Color.WHITE);
             name.setTextSize(TypedValue.COMPLEX_UNIT_PX, 26);
             r.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.2f));
             for (final int step : new int[]{-10, 0, 10}) {
                 if (step == 0) {
-                    TextView v = new TextView(this);
+                    TextView v = new I18n.Text(this);
                     v.setText(cur + "%");
                     v.setTextColor(0xFF38BDF8);
                     v.setGravity(Gravity.CENTER);
@@ -446,7 +465,7 @@ public class SettingsActivity extends Activity {
         LinearLayout pr = row();
         for (int i = 1; i <= OverlayService.MAX_PAGES; i++) {
             final int c = i;
-            Button bt = choice(i + "장", i == pages);
+            Button bt = choice(i + (i == 1 ? " Page" : " Pages"), i == pages);
             bt.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
                     prefs.edit().putInt(OverlayService.K_PAGES, c).putInt(OverlayService.K_CUR_PAGE, 1).commit();
@@ -467,7 +486,7 @@ public class SettingsActivity extends Activity {
                 itemBox.addView(pair, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT));
             }
-            TextView name = new TextView(this);
+            TextView name = new I18n.Text(this);
             name.setText(it[1]);
             name.setTextColor(ln != 0 ? Color.WHITE : 0xFF94A3B8);
             name.setTextSize(TypedValue.COMPLEX_UNIT_PX, 26);
@@ -475,7 +494,7 @@ public class SettingsActivity extends Activity {
             name.setPadding(idx % 2 == 1 ? 40 : 0, 0, 0, 0);
             pair.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.3f));
             final int pg = OverlayService.pageOf(prefs, it[0]);
-            Button bt = button(pages > 1 && ln != 0 ? pg + "쪽 " + LINE_NAMES[ln] + " ▾" : "표시줄  " + LINE_NAMES[ln] + " ▾");
+            Button bt = button(pages > 1 && ln != 0 ? "Page " + pg + " · " + LINE_NAMES[ln] + " ▾" : "표시줄  " + LINE_NAMES[ln] + " ▾");
             bt.setTextColor(0xFF38BDF8);
             bt.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
@@ -515,7 +534,7 @@ public class SettingsActivity extends Activity {
         for (int m = 1; m <= OverlayService.MINI_COUNT; m++) {
             LinearLayout mr = row();
             mr.setGravity(Gravity.CENTER_VERTICAL);
-            TextView name = new TextView(this);
+            TextView name = new I18n.Text(this);
             boolean any = false;
             for (int slot = 0; slot < 2; slot++) any |= OverlayService.miniKey(prefs, m, slot).length() > 0;
             name.setText("작은 창 " + m + (any ? "" : " (꺼짐)"));
@@ -650,7 +669,7 @@ public class SettingsActivity extends Activity {
     }
 
     private TextView title(String s) {
-        TextView t = new TextView(this);
+        TextView t = new I18n.Text(this);
         t.setText(s);
         t.setTextColor(Color.WHITE);
         t.setTextSize(TypedValue.COMPLEX_UNIT_PX, 40);
@@ -658,7 +677,7 @@ public class SettingsActivity extends Activity {
     }
 
     private TextView label(String s) {
-        TextView t = new TextView(this);
+        TextView t = new I18n.Text(this);
         t.setText(s);
         t.setTextColor(0xFF38BDF8);
         t.setTextSize(TypedValue.COMPLEX_UNIT_PX, 26);
@@ -667,7 +686,7 @@ public class SettingsActivity extends Activity {
     }
 
     private TextView small(String s) {
-        TextView t = new TextView(this);
+        TextView t = new I18n.Text(this);
         t.setText(s);
         t.setTextColor(0xFFCBD5E1);
         t.setTextSize(TypedValue.COMPLEX_UNIT_PX, 22);
@@ -682,7 +701,7 @@ public class SettingsActivity extends Activity {
     }
 
     private Button button(String s) {
-        Button bt = new Button(this);
+        Button bt = new I18n.Btn(this);
         bt.setText(s);
         bt.setTextSize(TypedValue.COMPLEX_UNIT_PX, 26);
         return bt;
@@ -691,7 +710,7 @@ public class SettingsActivity extends Activity {
     static final String[] LINE_NAMES = {"끔", "첫줄", "둘째줄", "셋째줄"};
 
     /**
-     * 표시줄 고르기 창: 첫줄 · 둘째줄 · 셋째줄 · 끔. 페이지가 2장 이상이면 "1쪽 첫줄" 처럼 페이지와 줄을 함께 고릅니다.
+     * 표시줄 고르기 창: 첫줄 · 둘째줄 · 셋째줄 · 끔. 페이지가 2장 이상이면 "Page 1 · 첫줄" 처럼 페이지와 줄을 함께 고릅니다.
      * 누르면 바로 저장하고 닫습니다.
      */
     private void pickLine(final String[] it, int cur, int curPg, int pages) {
@@ -703,7 +722,7 @@ public class SettingsActivity extends Activity {
             for (int l = 1; l <= 3; l++, i++) {
                 lines[i] = l;
                 pgs[i] = p;
-                names[i] = pages > 1 ? p + "쪽 " + LINE_NAMES[l] : LINE_NAMES[l];
+                names[i] = pages > 1 ? "Page " + p + " · " + LINE_NAMES[l] : LINE_NAMES[l];
                 if (l == cur && p == curPg) checked = i;
             }
         }
@@ -711,8 +730,8 @@ public class SettingsActivity extends Activity {
         pgs[n - 1] = curPg;
         names[n - 1] = LINE_NAMES[0];
         new android.app.AlertDialog.Builder(this)
-                .setTitle(it[1] + (pages > 1 ? " · 페이지와 표시줄" : " · 표시줄"))
-                .setSingleChoiceItems(names, checked, new android.content.DialogInterface.OnClickListener() {
+                .setTitle(I18n.t(it[1] + (pages > 1 ? " · 페이지와 표시줄" : " · 표시줄")))
+                .setSingleChoiceItems(I18n.t(names), checked, new android.content.DialogInterface.OnClickListener() {
                     public void onClick(android.content.DialogInterface d, int which) {
                         prefs.edit().putInt(OverlayService.K_LINE_PREFIX + it[0], lines[which])
                                 .putInt(OverlayService.K_PAGE_PREFIX + it[0], pgs[which])
@@ -763,8 +782,8 @@ public class SettingsActivity extends Activity {
                             String cur = prefs.getString(OverlayService.K_TTS_ENGINE, "");
                             int checked = Math.max(0, pkgs.indexOf(cur));
                             new android.app.AlertDialog.Builder(SettingsActivity.this)
-                                    .setTitle("음성 엔진 (깔린 것 " + (pkgs.size() - 1) + "개)")
-                                    .setSingleChoiceItems(names.toArray(new String[0]), checked, new android.content.DialogInterface.OnClickListener() {
+                                    .setTitle(I18n.t("음성 엔진 (깔린 것 " + (pkgs.size() - 1) + "개)"))
+                                    .setSingleChoiceItems(I18n.t(names.toArray(new String[0])), checked, new android.content.DialogInterface.OnClickListener() {
                                         public void onClick(android.content.DialogInterface d, int which) {
                                             prefs.edit().putString(OverlayService.K_TTS_ENGINE, pkgs.get(which)).commit();
                                             engBt.setText("엔진  " + engineLabel(pkgs.get(which)) + " ▾");
@@ -778,7 +797,7 @@ public class SettingsActivity extends Activity {
                 }
             });
         } catch (Throwable t) {
-            android.widget.Toast.makeText(this, "음성 엔진 목록을 못 읽었습니다", android.widget.Toast.LENGTH_SHORT).show();
+            android.widget.Toast.makeText(this, I18n.t("음성 엔진 목록을 못 읽었습니다"), android.widget.Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -811,8 +830,8 @@ public class SettingsActivity extends Activity {
             if (vals[i] == cur) checked = i;
         }
         new android.app.AlertDialog.Builder(this)
-                .setTitle("작은 창 " + n + " · " + title)
-                .setSingleChoiceItems(names, checked, new android.content.DialogInterface.OnClickListener() {
+                .setTitle(I18n.t("작은 창 " + n + " · " + title))
+                .setSingleChoiceItems(I18n.t(names), checked, new android.content.DialogInterface.OnClickListener() {
                     public void onClick(android.content.DialogInterface d, int which) {
                         prefs.edit().putInt(OverlayService.K_MINI_PREFIX + n + "_" + what, vals[which]).commit();
                         d.dismiss();
@@ -842,8 +861,8 @@ public class SettingsActivity extends Activity {
             if (keys[i + 1].equals(cur)) checked = i + 1;
         }
         new android.app.AlertDialog.Builder(this)
-                .setTitle("작은 창 " + n + " · 값 " + (slot + 1))
-                .setSingleChoiceItems(names, checked, new android.content.DialogInterface.OnClickListener() {
+                .setTitle(I18n.t("작은 창 " + n + " · 값 " + (slot + 1)))
+                .setSingleChoiceItems(I18n.t(names), checked, new android.content.DialogInterface.OnClickListener() {
                     public void onClick(android.content.DialogInterface d, int which) {
                         prefs.edit().putString(OverlayService.K_MINI_PREFIX + n + "_" + (slot == 0 ? "a" : "b"), keys[which]).commit();
                         d.dismiss();
