@@ -112,9 +112,10 @@ final class ClimateScan {
                 }
             }
             Object proxy = stub == null ? null : stub.getMethod("asInterface", IBinder.class).invoke(null, b);
-            boolean all = name.endsWith(".datc"); // 공조 서비스는 함수 전부
+            boolean all = name.endsWith(".datc") || name.endsWith(".bcm"); // 공조·BCM 서비스는 함수 전부
             for (Method m : iface.getMethods()) {
                 if (!all && !interesting(m.getName())) continue;
+                if (privateGetter(m.getName())) continue; // 전화번호·IMEI·USIM·디지털키 등은 읽지 않습니다
                 StringBuilder sig = new StringBuilder(m.getReturnType().getSimpleName()).append(' ').append(m.getName()).append('(');
                 Class<?>[] pt = m.getParameterTypes();
                 for (int i = 0; i < pt.length; i++) sig.append(i > 0 ? ", " : "").append(pt[i].getName());
@@ -155,6 +156,13 @@ final class ClimateScan {
         } catch (Throwable t) {
             rep.append("(오류 ").append(t).append(")\n");
         }
+    }
+
+    /** 개인 정보가 나올 수 있는 조회 함수 (읽지도 적지도 않음) */
+    static boolean privateGetter(String m) {
+        String l = m.toLowerCase(Locale.US);
+        return l.startsWith("getccu") || l.contains("imei") || l.contains("msisdn") || l.contains("usim") || l.contains("eid")
+                || l.contains("digitalkey") || l.contains("modeminfo") || l.contains("evse") || l.contains("provisioning");
     }
 
     static boolean interesting(String m) {

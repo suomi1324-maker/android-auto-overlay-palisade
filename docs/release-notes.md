@@ -1,4 +1,8 @@
-## Android Auto Overlay for Palisade 0.3.14
+## Android Auto Overlay for Palisade 0.3.15
+
+- "차량 제어 조사 실행" now lists every function of the body control service (BCM) and reads every argument-less getter, like the climate service. Getters that can return personal data (modem/USIM/IMEI/MSISDN/EID, digital key, charging station IDs, provisioning) are skipped. Still read-only. Collector 0.1.16.
+
+### 0.3.14
 
 - Voice: the recorded file is opened by the app and handed to the media player as a file descriptor (the media server cannot read `/data/local/tmp`, so playback by path failed silently). Audio focus is requested while it plays. New "output channel" choice (music, notification, alarm, system, ring) for both the recording and the speech engine; the test result line shows the channel and its volume.
 - DPF record from the engine (header 7E0, read-only `22 ED03`, OBDb definition): distance since the last regeneration (on line 3 by default), DPF differential pressure, regeneration requests by soot load, regeneration count, fuel used since the last regeneration. The bit offset is checked on the car: last-regeneration odometer + distance since = current odometer. Allowlist: `ATSH7E0`, `22 ED03`. A soot mass in grams or percent is not in standard OBD or in the public definitions, so it is not shown.
