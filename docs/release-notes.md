@@ -1,4 +1,10 @@
-## Android Auto Overlay for Palisade 0.3.21
+## Android Auto Overlay for Palisade 0.3.22
+
+- Includes the OEM-style settings beta (charcoal/blue look, vertical menu on the left, live preview card on the Basic tab).
+- Display mode: "Android Auto" and "AA + CarPlay" are merged into one AA/CARPLAY option; an old Android-Auto-only setting is read as AA/CARPLAY.
+- Language choice is a one-line dropdown.
+
+### 0.3.21
 
 - Simpler settings: four tabs (Basic, Items, Look, Advanced). Fuel moved into Basic; check, survey, event recording and voice moved into Advanced.
 - The Items tab lists only the items that are on, page by page, each with a line picker and an ✕ to turn it off. "+ Add item" opens a list grouped by category (basic vehicle, driving, OBD engine, tyres · battery, DPF · DEF); tap to add to that page, tap a blue one again to remove it.
