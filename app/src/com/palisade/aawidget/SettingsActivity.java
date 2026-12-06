@@ -439,6 +439,24 @@ public class SettingsActivity extends Activity {
                     LinearLayout.LayoutParams.WRAP_CONTENT));
         }
         itemBox.removeAllViews();
+        // 위젯 페이지 수: 1장이면 지금처럼 한 화면, 2~3장이면 항목마다 페이지를 고르고 위젯의 ◀ ▶ 로 넘깁니다.
+        final int pages = OverlayService.pageCount(prefs);
+        itemBox.addView(label("위젯 페이지"));
+        itemBox.addView(small("2장 이상이면 항목마다 나올 페이지를 고르고, 위젯 아래 ◀ ▶ 단추로 넘깁니다. 경고는 모든 페이지에 나옵니다."));
+        LinearLayout pr = row();
+        for (int i = 1; i <= OverlayService.MAX_PAGES; i++) {
+            final int c = i;
+            Button bt = choice(i + "장", i == pages);
+            bt.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    prefs.edit().putInt(OverlayService.K_PAGES, c).putInt(OverlayService.K_CUR_PAGE, 1).commit();
+                    changed();
+                }
+            });
+            pr.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        itemBox.addView(pr, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
         // 항목마다 이름 + [표시줄 ○○ ▾] 버튼 하나. 누르면 첫줄·둘째줄·셋째줄·끔 중에서 고릅니다. 두 칸씩 놓습니다.
         LinearLayout pair = null;
         int idx = 0;
@@ -456,11 +474,12 @@ public class SettingsActivity extends Activity {
             name.setGravity(Gravity.CENTER_VERTICAL);
             name.setPadding(idx % 2 == 1 ? 40 : 0, 0, 0, 0);
             pair.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.3f));
-            Button bt = button("표시줄  " + LINE_NAMES[ln] + " ▾");
+            final int pg = OverlayService.pageOf(prefs, it[0]);
+            Button bt = button(pages > 1 && ln != 0 ? pg + "쪽 " + LINE_NAMES[ln] + " ▾" : "표시줄  " + LINE_NAMES[ln] + " ▾");
             bt.setTextColor(0xFF38BDF8);
             bt.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
-                    pickLine(it, ln);
+                    pickLine(it, ln, pg, pages);
                 }
             });
             pair.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -671,20 +690,33 @@ public class SettingsActivity extends Activity {
 
     static final String[] LINE_NAMES = {"끔", "첫줄", "둘째줄", "셋째줄"};
 
-    /** 표시줄 고르기 창: 첫줄 · 둘째줄 · 셋째줄 · 끔. 누르면 바로 저장하고 닫습니다. */
-    private void pickLine(final String[] it, int cur) {
-        final int[] lines = {1, 2, 3, 0};
-        String[] names = new String[lines.length];
-        int checked = 0;
-        for (int i = 0; i < lines.length; i++) {
-            names[i] = LINE_NAMES[lines[i]];
-            if (lines[i] == cur) checked = i;
+    /**
+     * 표시줄 고르기 창: 첫줄 · 둘째줄 · 셋째줄 · 끔. 페이지가 2장 이상이면 "1쪽 첫줄" 처럼 페이지와 줄을 함께 고릅니다.
+     * 누르면 바로 저장하고 닫습니다.
+     */
+    private void pickLine(final String[] it, int cur, int curPg, int pages) {
+        final int n = pages * 3 + 1;
+        final int[] lines = new int[n], pgs = new int[n];
+        String[] names = new String[n];
+        int checked = n - 1;
+        for (int p = 1, i = 0; p <= pages; p++) {
+            for (int l = 1; l <= 3; l++, i++) {
+                lines[i] = l;
+                pgs[i] = p;
+                names[i] = pages > 1 ? p + "쪽 " + LINE_NAMES[l] : LINE_NAMES[l];
+                if (l == cur && p == curPg) checked = i;
+            }
         }
+        lines[n - 1] = 0;
+        pgs[n - 1] = curPg;
+        names[n - 1] = LINE_NAMES[0];
         new android.app.AlertDialog.Builder(this)
-                .setTitle(it[1] + " · 표시줄")
+                .setTitle(it[1] + (pages > 1 ? " · 페이지와 표시줄" : " · 표시줄"))
                 .setSingleChoiceItems(names, checked, new android.content.DialogInterface.OnClickListener() {
                     public void onClick(android.content.DialogInterface d, int which) {
-                        prefs.edit().putInt(OverlayService.K_LINE_PREFIX + it[0], lines[which]).commit();
+                        prefs.edit().putInt(OverlayService.K_LINE_PREFIX + it[0], lines[which])
+                                .putInt(OverlayService.K_PAGE_PREFIX + it[0], pgs[which])
+                                .putInt(OverlayService.K_CUR_PAGE, lines[which] != 0 ? pgs[which] : OverlayService.curPage(prefs)).commit(); // 미리보기는 고른 페이지로
                         d.dismiss();
                         changed();
                     }

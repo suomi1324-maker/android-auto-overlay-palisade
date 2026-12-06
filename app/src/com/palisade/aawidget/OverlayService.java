@@ -105,6 +105,8 @@ public class OverlayService extends Service {
     private TextView extra;
     private TextView detail, warn, compactLine, status;
     private LinearLayout fullBox;
+    private LinearLayout pager; // 위젯 페이지 넘김 줄 (◀ 1 / 3 ▶), 페이지가 2장 이상일 때만
+    private TextView pageLabel;
     private FuelBar fuelBar;
     /** 큰 글씨 줄: 고른 값마다 칸 하나 (값, 아래 이름). 한 줄에 3칸씩 bigBox 안의 가로줄에 놓습니다. */
     private LinearLayout bigBox;
@@ -489,6 +491,19 @@ public class OverlayService extends Service {
         } else {
             fullBox.addView(warn);
         }
+        // 페이지 넘김 줄: ◀ 1 / 3 ▶ (설정에서 페이지를 2장 이상 만들었을 때만 보입니다)
+        pager = new LinearLayout(this);
+        pager.setOrientation(LinearLayout.HORIZONTAL);
+        pager.setGravity(Gravity.CENTER);
+        pager.setPadding(0, px(6), 0, 0);
+        TextView prev = pageButton("◀", -1);
+        pageLabel = text(16 * fs(3), labelColor, true);
+        pageLabel.setPadding(px(14), 0, px(14), 0);
+        TextView next = pageButton("▶", 1);
+        pager.addView(prev);
+        pager.addView(pageLabel);
+        pager.addView(next);
+        fullBox.addView(pager);
         box.addView(fullBox);
 
 
@@ -1066,7 +1081,10 @@ public class OverlayService extends Service {
         boolean lowFuel = s.warnings().contains("연료 부족") || (fr >= 0 && fr < 0.15f);
         // 설정에서 고른 줄대로 나눕니다 (1 = 큰 글씨, 2·3 = 작은 글씨, 0 = 끔).
         List<String> l1 = new java.util.ArrayList<String>(), l2 = new java.util.ArrayList<String>(), l3 = new java.util.ArrayList<String>();
+        // 페이지: 2장 이상이면 지금 페이지에 넣은 항목만 보여 줍니다 (경고는 모든 페이지에).
+        int pages = pageCount(prefs), page = curPage(prefs);
         for (String[] it : VehicleState.VALUES) {
+            if (pages > 1 && pageOf(prefs, it[0]) != page) continue;
             int ln = lineOf(prefs, it[0]);
             (ln == 1 ? l1 : ln == 2 ? l2 : ln == 3 ? l3 : new java.util.ArrayList<String>()).add(it[0]);
         }
@@ -1123,7 +1141,9 @@ public class OverlayService extends Service {
         }
         bigBox.setVisibility(bigShown.isEmpty() ? View.GONE : View.VISIBLE);
 
-        fuelBar.setVisibility(fr < 0 || hidden.contains("fuelBar") ? View.GONE : View.VISIBLE);
+        fuelBar.setVisibility(fr < 0 || hidden.contains("fuelBar") || page != 1 ? View.GONE : View.VISIBLE);
+        pager.setVisibility(pages > 1 ? View.VISIBLE : View.GONE);
+        if (pages > 1) pageLabel.setText(page + " / " + pages);
         fuelBar.set(fr < 0 ? 0f : fr, lowFuel ? 0xFFF59E0B : theme.accent);
         String d = s.lineText(l2, full);
         detail.setText(d);
@@ -1160,6 +1180,28 @@ public class OverlayService extends Service {
         }
     }
 
+    /** ◀ / ▶ 단추. 누르면 앞·뒤 페이지로 (끝에서는 처음/마지막으로 돌아갑니다). */
+    private TextView pageButton(String t, final int step) {
+        TextView b = text(20 * fs(3), mainColor, true);
+        b.setText(t);
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(px(18), px(4), px(18), px(4));
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(0x33FFFFFF);
+        g.setCornerRadius(px(14));
+        b.setBackgroundDrawable(g);
+        b.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                int n = pageCount(prefs);
+                int cur = curPage(prefs);
+                int nx = ((cur - 1 + step) % n + n) % n + 1;
+                prefs.edit().putInt(K_CUR_PAGE, nx).commit();
+                render();
+            }
+        });
+        return b;
+    }
+
     /** 링 안에 값이 들어가게 글자를 줄입니다 (고리 안쪽 폭의 약 70%). */
     private void fitRing(TextView tv, String v, float designSize) {
         float base = px(designSize), inner = px(120 * fs(1)) * 0.70f;
@@ -1179,6 +1221,26 @@ public class OverlayService extends Service {
 
     /** 설정에서 끈 항목 키 목록 */
     public static final String K_LINE_PREFIX = "line_"; // line_range 등: 0 끔, 1 큰 글씨 줄, 2 둘째 줄, 3 셋째 줄
+
+    public static final String K_PAGES = "pages";          // 위젯 페이지 수 1~3
+    public static final String K_PAGE_PREFIX = "page_";    // page_range 등: 그 항목이 나올 페이지 (1~3)
+    public static final String K_CUR_PAGE = "curPage";     // 지금 보고 있는 페이지
+    public static final int MAX_PAGES = 3;
+
+    static int pageCount(SharedPreferences p) {
+        return Math.max(1, Math.min(MAX_PAGES, p.getInt(K_PAGES, 1)));
+    }
+
+    /** 항목이 나올 페이지. 페이지 수를 줄여 없어진 페이지에 있던 항목은 1페이지에 나옵니다. */
+    static int pageOf(SharedPreferences p, String key) {
+        int v = p.getInt(K_PAGE_PREFIX + key, 1);
+        return v >= 1 && v <= pageCount(p) ? v : 1;
+    }
+
+    static int curPage(SharedPreferences p) {
+        int v = p.getInt(K_CUR_PAGE, 1);
+        return v >= 1 && v <= pageCount(p) ? v : 1;
+    }
 
     /** 값이 나올 줄. 예전 켜기/끄기 설정(show_키)이 있으면 그것을 따릅니다. */
     static int lineOf(SharedPreferences p, String key) {

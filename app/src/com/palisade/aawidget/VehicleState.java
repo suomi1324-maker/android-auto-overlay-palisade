@@ -314,6 +314,7 @@ public final class VehicleState {
             {"egr", "EGR (OBD)", "EGR", "0"}, {"ecuVolt", "ECU 전압 (OBD)", "전압", "0"},
             {"torque", "엔진 토크 (OBD)", "토크", "0"}, {"dpf", "DPF 온도 (OBD)", "DPF", "0"},
             {"egt", "배기 온도 (OBD)", "배기", "0"}, {"atfTemp", "미션오일 온도 (OBD)", "미션오일", "0"},
+            {"fuelTemp", "연료 온도 (OBD)", "연료 온도", "0"},
             {"tpms", "타이어 공기압 (OBD, 앞·앞 / 뒤·뒤)", "공기압", "3"}, {"tireTemp", "타이어 온도 (OBD)", "타이어", "0"},
             {"batSoh", "12V 배터리 수명 (OBD)", "배터리 수명", "3"}, {"batSoc", "12V 배터리 충전량 (OBD)", "배터리 충전", "0"},
             {"crankTq", "크랭크 토크 (OBD)", "크랭크 토크", "0"},
@@ -455,6 +456,7 @@ public final class VehicleState {
         if ("torque".equals(key)) return within(d("obdTorque"), -125, 130, "토크 ", "%", true);
         if ("dpf".equals(key)) return within(d("obdDpf"), -40, 1000, "DPF ", "°", true);
         if ("egt".equals(key)) return within(d("obdEgt"), -40, 1200, "배기 ", "°", true);
+        if ("fuelTemp".equals(key)) return within(d("obdFuelT"), -40, 150, "연료 ", "°", true);
         if ("atfTemp".equals(key)) return within(d("obdAtf"), -40, 200, "미션오일 ", "°", true);
         if ("tpms".equals(key)) {
             Double a = d("obdTpFl"), b = d("obdTpFr"), c = d("obdTpRl"), e = d("obdTpRr");

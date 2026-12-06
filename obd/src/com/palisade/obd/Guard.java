@@ -30,8 +30,8 @@ public final class Guard {
         // 변속기(7E1) 읽기만: 22 01A0 (레버·미션오일 온도·단수), 22 01A4 (현재·다음 단수). 출처 OBDb.
         + "|ATSH7E1|2201A0|2201A4"
         // 엔진(7E0) DPF 기록 읽기만: 22 ED03 (재생 후 주행거리·차압·재생 횟수). 출처 OBDb.
-        // 22 ED05 (엔진 쪽 기어 단수·크랭크 토크) 도 읽기만.
-        + "|ATSH7E0|22ED03|22ED05|22ED27");
+        // 22 ED01 (연료 온도), 22 ED05 (엔진 쪽 기어 단수·크랭크 토크) 도 읽기만.
+        + "|ATSH7E0|22ED01|22ED03|22ED05|22ED27");
 
     public static boolean allowed(String cmd) {
         if (cmd == null) return false;

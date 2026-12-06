@@ -133,6 +133,7 @@ public class HostTest {
         eq("D6", VehicleState.parse("t=1;pgsP=0;park=0;pgsR=0;pgsN=0;obdGearX=6;obdGear=3").gear(), "변속기 단수 우선");
         eq("D4", VehicleState.parse("t=1;pgsP=0;park=0;pgsR=0;pgsN=0;obdEcuGear=4").gear(), "엔진 쪽 기어 단수");
         eq("P", VehicleState.parse("t=1;pgsP=1;park=1;obdEcuGear=1").gear(), "P 는 단수 안 붙임");
+        eq("연료 31°", VehicleState.parse("t=1;obdFuelT=31.2").small("fuelTemp", 0), "연료 온도");
         eq("크랭크 토크 412 Nm", VehicleState.parse("t=1;obdCrankTq=412").small("crankTq", 0), "크랭크 토크");
         eq("미션오일 50°", VehicleState.parse("t=1;obdAtf=50").small("atfTemp", 0), "미션오일 온도");
         {

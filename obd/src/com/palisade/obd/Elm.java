@@ -51,6 +51,7 @@ public final class Elm {
         public final Map<String, List<String>> afterPending = new TreeMap<String, List<String>>();
         public String tpmsRaw = "";            // BCM 7A0 22C00B 원본 (풀이 확인 전)
         public String tcuA0Raw = "", tcuA4Raw = ""; // 변속기 7E1 22 01A0 / 22 01A4 원본
+        public String ed01Raw = "";             // 엔진 7E0 22 ED01 원본 (연료 온도)
         public String ed05Raw = "";             // 엔진 7E0 22 ED05 원본 (엔진 쪽 기어·크랭크 토크)
         public long millis;
         public int commands;
@@ -275,6 +276,7 @@ public final class Elm {
         try {
             cmd("ATSH7E0", 2000);
             r.ed05Raw = cmd("22ED05", 3000);
+            r.ed01Raw = cmd("22ED01", 3000);
         } finally {
             cmd("ATSH7DF", 2000);
         }
@@ -407,7 +409,7 @@ public final class Elm {
 
     /** 엔진 22 ED05 풀이 (OBDb, 검증 전): 기어 bix 176, 크랭크 토크 bix 240 (×600/255 Nm). */
     static void ed05Report(Result r, StringBuilder o) {
-        o.append("\n== 엔진 쪽 기어 (7E0, 22 ED05 읽기, OBDb 정의, 차에서 확인 전)\n");
+        o.append("\n== 엔진 쪽 기어·연료 온도 (7E0, 22 ED05 · 22 ED01 읽기, OBDb 정의, 차에서 확인 전)\n");
         o.append("ED05: ").append(r.ed05Raw.isEmpty() ? "(묻지 않음)" : pretty(r.ed05Raw)).append('\n');
         int[] b = com.palisade.aawidget.collector.ObdParse.uds(r.ed05Raw.replace(" ", ""), null, "ED05");
         for (int off : new int[]{0, -24}) {
@@ -415,6 +417,13 @@ public final class Elm {
             int tq = com.palisade.aawidget.collector.ObdParse.bits(b, 240, 8, off);
             o.append("풀이 (기준 ").append(off == 0 ? "DID 뒤부터" : "62 부터").append("): 기어 ").append(g)
              .append(" · 크랭크 토크 ").append(tq < 0 ? "-" : Math.round(tq * 600 / 255.0) + "Nm").append('\n');
+        }
+        o.append("ED01: ").append(r.ed01Raw.isEmpty() ? "(묻지 않음)" : pretty(r.ed01Raw)).append('\n');
+        int[] f = com.palisade.aawidget.collector.ObdParse.uds(r.ed01Raw.replace(" ", ""), null, "ED01");
+        for (int off : new int[]{0, -24}) {
+            int t = com.palisade.aawidget.collector.ObdParse.bits(f, 216, 8, off);
+            o.append("연료 온도 (기준 ").append(off == 0 ? "DID 뒤부터" : "62 부터").append("): ")
+             .append(t < 0 ? "-" : String.format(Locale.US, "%.1f°C", t * 0.7843 - 50)).append('\n');
         }
     }
 

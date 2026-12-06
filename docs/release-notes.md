@@ -1,4 +1,9 @@
-## Android Auto Overlay for Palisade 0.3.17
+## Android Auto Overlay for Palisade 0.3.18
+
+- Widget pages: choose 1, 2 or 3 pages in Settings → items. With more than one page, each item's picker offers "page + line" (e.g. "2쪽 첫줄"), and the widget shows a ◀ 1 / 3 ▶ row to flip pages. Warnings appear on every page; the fuel bar only on page 1. Items on a page that was removed fall back to page 1.
+- Fuel temperature from the engine ECU (read-only `22 ED01`, every tenth cycle, OBDb definition not yet verified) as an optional item; the check report shows the raw reply. Allowlist: `22 ED01`.
+
+### 0.3.17
 
 - Gear number from the engine ECU: the transmission (7E1) answers "not supported" to `22 01A4`, so the engine's own copy of the current gear is read instead (header 7E0, read-only `22 ED05`, every third cycle, OBDb definition not yet verified on this car). When it gives 1-10 in D, the gear shows as "D4". Crankshaft torque from the same record is an optional item.
 - The OBD check report shows the raw `22 ED05` reply with both bit offsets, and the drive log (now `drive2-<date>.csv`) adds `ecu_gear`, `crank_nm` and the raw reply. Allowlist: `22 ED05`.

@@ -229,6 +229,7 @@ public final class Live {
             if (cycle % 3 == 2) engineGear(elm); // 엔진 쪽 기어 단수도 세 번에 한 번
             if (cycle % 20 == 2) dpfLog(elm); // DPF 기록은 자주 바뀌지 않아 스무 번에 한 번
             if (cycle % 10 == 5) tpms(elm); // 타이어 공기압은 열 번에 한 번
+            if (cycle % 10 == 8) fuelTemp(elm); // 연료 온도는 천천히 바뀌어 열 번에 한 번
             if (cycle % 20 == 12) battery(elm); // 배터리 센서는 스무 번에 한 번
             flush();
             drive(gearRaw);
@@ -393,6 +394,27 @@ public final class Live {
             if (t >= 0) put("obdBatT", String.format(Locale.US, "%.1f", t / 2.0 - 40), now);
             if (cur >= 0) put("obdBatA", String.format(Locale.US, "%.1f", cur / 10.0), now);
             if (v >= 0) put("obdBatV", String.format(Locale.US, "%.2f", v * 12.75 / 255 + 6), now);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 엔진(7E0) 22 ED01: 연료 온도 (bix 216, ×0.7843 − 50 °C). OBDb 정의(검증 전), 읽기 전용. */
+    private void fuelTemp(Elm elm) {
+        try {
+            String r;
+            try {
+                elm.cmd("ATSH7E0", 2000);
+                r = elm.cmd("22ED01", 3000).replace(" ", "");
+            } finally {
+                elm.cmd("ATSH7DF", 2000);
+            }
+            int[] b = ObdParse.uds(r, ObdParse.ECU_HDR, "ED01");
+            if (b == null) return;
+            int t = ObdParse.bits(b, 216, 8, 0);
+            if (t < 0) return;
+            double c = t * 0.7843 - 50;
+            if (c < -40 || c > 150) return;
+            put("obdFuelT", String.format(Locale.US, "%.1f", c), System.currentTimeMillis());
         } catch (Throwable ignored) {
         }
     }
