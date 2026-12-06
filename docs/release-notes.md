@@ -1,4 +1,8 @@
-## Android Auto Overlay for Palisade 0.3.19
+## Android Auto Overlay for Palisade 0.3.20
+
+- Settings → items: a "Turn all items off" button (with a confirmation) sets every value's line to Off, so you can switch on only the ones you want.
+
+### 0.3.19
 
 - Language choice in Settings → basic tab: 한국어 (default) or English. Widget values, labels, warnings, settings screens, dialogs and the notification follow the choice; spoken alerts stay in Korean. Raw check/survey reports from the collector stay as they are.
 - Page wording: the page picker shows "Page 2 · 첫줄" and the page count buttons "1 Page / 2 Pages / 3 Pages".

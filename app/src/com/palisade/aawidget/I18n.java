@@ -28,6 +28,9 @@ public final class I18n {
 
     /** 긴 말부터 바꿉니다 (예: "주행가능거리" 를 "주행" 보다 먼저). */
     static final String[][] D = {
+            {"모든 값의 표시줄을 끔으로 바꿉니다. 필요한 항목만 다시 켜세요.", "Sets every value's line to Off. Turn back on only the ones you need."},
+            {"표시 항목 전체 끄기", "Turn all items off"},
+            {"모두 끄기", "Turn all off"},
             {"언어 / Language", "Language"},
             {"열선·통풍 자동 켜기를 만들기 전 조사입니다. 순정 공조·차체 서비스의 열선·통풍·창문·에어컨·히터 함수 목록과 관련 시스템 파일을 USB palisade-climate 폴더에 복사합니다 (수십 MB, 1~3분). 차에는 아무것도 보내지 않습니다.", "Survey before building automatic seat heating/ventilation. Copies the function lists of the stock climate and body services (seat heat, ventilation, windows, A/C, heater) and related system files to the palisade-climate folder on the USB drive (tens of MB, 1-3 min). Nothing is sent to the car."},
             {"녹음 파일 없음: USB 의 palisade-voice/dpf.mp3 를 넣고 다시 켜면 그 목소리로 나옵니다. 지금은 음성 엔진으로 읽습니다.", "No recording: put palisade-voice/dpf.mp3 on the USB drive and restart to use that voice. The speech engine is used for now."},

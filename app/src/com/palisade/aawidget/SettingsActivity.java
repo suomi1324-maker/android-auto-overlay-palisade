@@ -289,7 +289,7 @@ public class SettingsActivity extends Activity {
                                 d.dismiss();
                             }
                         })
-                        .setNegativeButton("닫기", null)
+                        .setNegativeButton(I18n.t("닫기"), null)
                         .show();
             }
         });
@@ -475,6 +475,28 @@ public class SettingsActivity extends Activity {
             pr.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         }
         itemBox.addView(pr, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        // 표시 항목 전체를 "끔" 으로 (확인 창을 거칩니다). 경고 줄·팝업 같은 켜고 끄기 항목은 그대로 둡니다.
+        Button allOff = button("표시 항목 전체 끄기");
+        allOff.setTextColor(0xFFF59E0B);
+        allOff.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                new android.app.AlertDialog.Builder(SettingsActivity.this)
+                        .setTitle(I18n.t("표시 항목 전체 끄기"))
+                        .setMessage(I18n.t("모든 값의 표시줄을 끔으로 바꿉니다. 필요한 항목만 다시 켜세요."))
+                        .setPositiveButton(I18n.t("모두 끄기"), new android.content.DialogInterface.OnClickListener() {
+                            public void onClick(android.content.DialogInterface d, int w) {
+                                SharedPreferences.Editor e = prefs.edit();
+                                for (String[] it : VehicleState.VALUES) e.putInt(OverlayService.K_LINE_PREFIX + it[0], 0);
+                                e.commit();
+                                changed();
+                            }
+                        })
+                        .setNegativeButton(I18n.t("닫기"), null)
+                        .show();
+            }
+        });
+        itemBox.addView(allOff, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
         // 항목마다 이름 + [표시줄 ○○ ▾] 버튼 하나. 누르면 첫줄·둘째줄·셋째줄·끔 중에서 고릅니다. 두 칸씩 놓습니다.
         LinearLayout pair = null;
@@ -740,7 +762,7 @@ public class SettingsActivity extends Activity {
                         changed();
                     }
                 })
-                .setNegativeButton("닫기", null)
+                .setNegativeButton(I18n.t("닫기"), null)
                 .show();
     }
 
@@ -790,7 +812,7 @@ public class SettingsActivity extends Activity {
                                             d.dismiss();
                                         }
                                     })
-                                    .setNegativeButton("닫기", null)
+                                    .setNegativeButton(I18n.t("닫기"), null)
                                     .show();
                         }
                     });
@@ -838,7 +860,7 @@ public class SettingsActivity extends Activity {
                         changed();
                     }
                 })
-                .setNegativeButton("닫기", null)
+                .setNegativeButton(I18n.t("닫기"), null)
                 .show();
     }
 
@@ -869,7 +891,7 @@ public class SettingsActivity extends Activity {
                         changed();
                     }
                 })
-                .setNegativeButton("닫기", null)
+                .setNegativeButton(I18n.t("닫기"), null)
                 .show();
     }
 
