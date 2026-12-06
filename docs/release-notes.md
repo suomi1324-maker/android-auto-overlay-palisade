@@ -1,4 +1,9 @@
-## Android Auto Overlay for Palisade 0.3.24
+## Android Auto Overlay for Palisade 1.0.0
+
+- Public build: nothing is uploaded anywhere. The OBD check, the survey and the drive/DTC logs are saved only on the head unit and copied to the USB stick (`palisade-obd/` folder). The hand-off to a separate cloud-upload app has been removed.
+- Install and usage guides in Korean and English: `docs/INSTALL.ko.md`, `docs/INSTALL.md` (including how to pair and set up a Bluetooth OBD2 adapter).
+
+### 0.3.24
 
 - Every line is now cells: lines 2 and 3 show "value on top, name underneath" like line 1, three cells per line. All cells have the same width (widget width ÷ 3), and value and name are both centred, so short names such as "DPF" sit exactly under their value and columns line up across lines. Values that do not fit are shrunk.
 - Tyre pressure and tyre temperature show as two lines in their cell: "앞타이어 36 36" over "뒷타이어 36 36".

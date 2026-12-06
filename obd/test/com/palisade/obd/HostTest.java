@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
 public final class HostTest {
     private static int fails = 0;
 
-    // Drive 업로더(palisade-uploader)의 거르기 규칙과 같은 것. 보고서가 여기에 걸리지 않아야 그대로 올라갑니다.
+    // 개인정보 거르기 규칙. 보고서가 여기에 걸리지 않아야 합니다.
     static final Pattern UP_DROP = Pattern.compile(
         "(?i)(gps|nmea|\\$G[PNL](GGA|RMC|GSA|GSV|VTG|GLL)|latitud|longitud|\\blat\\s*[=:]|\\blon\\s*[=:]|\\blng\\s*[=:]|\\bwgs|location|geo[-_ ]?fix|"
         + "contact|phonebook|pbap|calllog|call_log|callhistory|\\bsms\\b|\\bmms\\b|address ?book|"

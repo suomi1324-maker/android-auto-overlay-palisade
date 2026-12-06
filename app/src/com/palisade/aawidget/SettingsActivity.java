@@ -250,7 +250,7 @@ public class SettingsActivity extends Activity {
         p.addView(rec);
 
         p.addView(label("OBD 점검"));
-        p.addView(small("지원 PID 개수, 값, 고장코드를 한 번 읽어 Drive 와 USB 의 palisade-obd 폴더에 저장합니다 (1~5분, 읽기 전용)."));
+        p.addView(small("지원 PID 개수, 값, 고장코드를 한 번 읽어 USB 의 palisade-obd 폴더에 저장합니다 (1~5분, 읽기 전용, 어디로도 보내지 않음)."));
         obdInfo = small("");
         p.addView(obdInfo);
         Button ob = button("OBD 점검 실행");

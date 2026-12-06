@@ -6,7 +6,6 @@ PKG_DIR=$(cd "${D:-/data/nemesis/apps/palisade.aawidget/obd}" 2>/dev/null && pwd
 [ -n "$PKG_DIR" ] || PKG_DIR=/data/nemesis/apps/palisade.aawidget/obd
 STATE_DIR=${OBD_STATE:-/data/local/tmp/palisade-obd}
 PIDFILE=$STATE_DIR/probe.pid
-UPLOADER=${OBD_UPLOADER:-/data/nemesis/apps/palisade.uploader}
 mkdir -p "$STATE_DIR/sessions" 2>/dev/null
 chmod 700 "$STATE_DIR" 2>/dev/null
 
@@ -81,7 +80,8 @@ take_clear_order() {
   [ $ok = yes ]
 }
 
-# 점검 한 번: 블루투스 환경 기록 → OBD 점검(또는 지시받은 고장코드 지우기) → Drive 업로드 줄에 넣기 → USB 사본 → 알림
+# 점검 한 번: 블루투스 환경 기록 → OBD 점검(또는 지시받은 고장코드 지우기) → USB 사본 → 알림.
+# 기록은 헤드유닛과 사용자의 USB 에만 남고, 어디로도 보내지 않습니다.
 probe_now() {
   why=${1:-manual}
   mode=${2:-run}
@@ -108,14 +108,11 @@ probe_now() {
   : > "$SES/done"
   [ $mode = run ] && echo "$res" > "$STATE_DIR/last-result"
   [ $mode = clear ] && echo "$res" > "$STATE_DIR/last-clear"
-  up=no
-  if [ -f "$UPLOADER/bin/enqueue.sh" ]; then
-    sh "$UPLOADER/bin/enqueue.sh" obd "$SES" >/dev/null 2>&1 && up=yes
-  fi
   u=$(find_usb)
-  [ -n "$u" ] && copy_dir "$SES" "$u/palisade-obd/obd-$S" && sync
+  usb=no
+  [ -n "$u" ] && copy_dir "$SES" "$u/palisade-obd/obd-$S" && sync && usb=yes
   msg=$(summary "$res")
-  [ $up = yes ] && msg="$msg (Drive 업로드 대기)" || msg="$msg (Drive 업로더 없음: USB 로 가져오세요)"
+  [ $usb = yes ] && msg="$msg (USB palisade-obd 폴더에 저장)" || msg="$msg (USB 없음: 헤드유닛에만 저장)"
   [ $mode = clear ] && toast "OBD 고장코드 지우기: $msg" || toast "OBD 점검: $msg"
   echo "$msg"
 }

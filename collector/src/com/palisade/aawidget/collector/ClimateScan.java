@@ -86,7 +86,7 @@ final class ClimateScan {
         rep.append(String.format(Locale.US, "\n합계 %d개, %.1f MB\n", copy.size(), bytes / 1048576.0));
         Main.save(new File(out, "report.txt"), rep.toString());
         return "저장됨: " + out.getPath() + "\n맞은 파일 " + hits.size() + "개, 복사 " + copy.size() + "개 ("
-                + String.format(Locale.US, "%.1f MB", bytes / 1048576.0) + ")\n이 폴더를 통째로 Google Drive 에 올려 주세요.";
+                + String.format(Locale.US, "%.1f MB", bytes / 1048576.0) + ")";
     }
 
     /** 서비스 인터페이스의 함수 목록·번호와, 인자 없는 get 함수의 지금 값 (조회만). */

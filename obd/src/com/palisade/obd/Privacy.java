@@ -4,7 +4,7 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** 기록에 남기기 전 개인정보 거르기. Drive 업로더도 한 번 더 거릅니다. */
+/** 기록에 남기기 전 개인정보 거르기 (USB 에 남는 보고서도 위치·전화번호·주소를 가립니다). */
 public final class Privacy {
     private Privacy() {}
 

@@ -31,7 +31,7 @@ A NEMESIS package for the Gen5W head unit (Android 4.4, Hyundai Palisade LX2 wit
 
 Tap the widget to shrink/enlarge it, drag it to move it, and long-press it to open the settings.
 
-The app only **reads** values from the stock vehicle services and the OBD adapter and never changes any vehicle setting. OBD commands are limited to an allowlist of adapter setup, Mode 01 current values and a few read-only manufacturer data requests (`22` reads). Vehicle values are exchanged only inside the head unit (127.0.0.1) and are never sent anywhere else.
+The app only **reads** values from the stock vehicle services and the OBD adapter and never changes any vehicle setting. OBD commands are limited to an allowlist of adapter setup, Mode 01 current values and a few read-only manufacturer data requests (`22` reads). Vehicle values are exchanged only inside the head unit (127.0.0.1) and are never sent anywhere else. **No data is sent to the internet or to any server**: OBD check results, drive logs and diagnostic logs are stored only on the head unit and your USB stick, and the developer collects no user data. The one exception to read-only is the fault-code clear, which runs only when you put an order file on the USB stick and start it yourself.
 
 ## Layout
 
@@ -46,6 +46,8 @@ The app only **reads** values from the stock vehicle services and the OBD adapte
 
 ## Install
 
+**Step-by-step installation, usage and Bluetooth OBD2 adapter setup: [docs/INSTALL.md](docs/INSTALL.md).**
+
 Unzip `palisade-aawidget-usb-<version>.zip`, copy its contents to the root of a FAT32 USB stick and plug it in; NEMESIS installs it. `palisade.aawidget-<version>.zip` is the bare package for the NEMESIS package portal.
 
 ## Build
@@ -58,4 +60,4 @@ This is an unofficial modification. Behaviour may differ between cars and head u
 
 ## Version numbers
 
-The last digit of `0.x.y` runs from 1 to 9; after 0.2.9 comes 0.3.0. Changes are listed in [docs/release-notes.md](docs/release-notes.md).
+1.0.0 is the first public version. The last digit runs from 1 to 9; after 9 the middle digit goes up (1.0.9 is followed by 1.1.0). Changes are listed in [docs/release-notes.md](docs/release-notes.md).

@@ -9,5 +9,5 @@
 #pair=yes
 # 먼저 쓸 연결 방법. 비워 두면 insecure-ch1 (인증 팝업 없이 붙는 방법) 부터 시도합니다.
 #way=insecure-ch1
-# 설치 뒤 자동 점검할 시동 횟수 (기본 10)
-#boots=10
+# no 로 두면 위젯의 실시간 OBD 읽기를 끕니다 (점검 버튼은 그대로 씀).
+#widget=yes

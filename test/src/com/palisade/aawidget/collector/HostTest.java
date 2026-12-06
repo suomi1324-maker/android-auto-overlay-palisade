@@ -104,7 +104,7 @@ public class HostTest {
         eq("null", ObdParse.data("NO DATA", "0D"), "NO DATA");
         eq("null", ObdParse.data("SEARCHING...\nUNABLE TO CONNECT", "0D"), "시동 꺼짐");
         eq(true, ObdParse.noVehicle("CAN ERROR"), "차량 오류");
-        eq("00:1D:A6:68:98:8A", ObdParse.conf("# 주석\nmac=00:1D:A6:68:98:8A\npin=1234\n", "mac"), "설정 mac");
+        eq("00:11:22:33:44:55", ObdParse.conf("# 주석\nmac=00:11:22:33:44:55\npin=1234\n", "mac"), "설정 mac");
         eq("null", ObdParse.conf("mac=\n", "mac"), "빈 mac");
         eq(true, ObdParse.obdLike("OBDII"), "OBD 이름");
         eq(false, ObdParse.obdLike("Galaxy S24"), "폰 이름");

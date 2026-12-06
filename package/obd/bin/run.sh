@@ -24,5 +24,5 @@ fi
 (probe_now manual; rm "$PIDFILE" 2>/dev/null) </dev/null >/dev/null 2>&1 &
 echo $! > "$PIDFILE"
 echo "점검을 시작했습니다. 시동을 켠 채로 1~5분 기다려 주세요. 끝나면 알림이 뜹니다."
-echo "결과: Drive palisade-headunit/obd/ 또는 USB palisade-obd/ 폴더"
+echo "결과: USB palisade-obd/ 폴더"
 exit 0
