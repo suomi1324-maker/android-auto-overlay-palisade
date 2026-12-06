@@ -740,17 +740,28 @@ public class OverlayService extends Service {
             try {
                 if (player != null) player.release();
                 player = new android.media.MediaPlayer();
-                player.setAudioStreamType(android.media.AudioManager.STREAM_MUSIC);
-                player.setDataSource(f.getPath());
+                final int stream = voiceStream(prefs);
+                player.setAudioStreamType(stream);
+                // 미디어 서버는 /data/local/tmp 를 열 권한이 없어서, 앱이 연 파일을 넘깁니다 (경로로 넘기면 prepare 실패).
+                FileInputStream in = new FileInputStream(f);
+                try {
+                    player.setDataSource(in.getFD());
+                    player.prepare();
+                } finally {
+                    in.close();
+                }
+                final android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                int focus = am.requestAudioFocus(null, stream, android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
                 player.setOnCompletionListener(new android.media.MediaPlayer.OnCompletionListener() {
                     public void onCompletion(android.media.MediaPlayer mp) {
                         mp.release();
                         if (player == mp) player = null;
+                        am.abandonAudioFocus(null);
                     }
                 });
-                player.prepare();
                 player.start();
-                ttsStatus("녹음 파일 재생 " + f.getName());
+                ttsStatus("녹음 파일 재생 " + f.getName() + " · " + streamName(stream) + " 채널 · 볼륨 "
+                        + am.getStreamVolume(stream) + "/" + am.getStreamMaxVolume(stream) + (focus == 1 ? "" : " · 오디오 포커스 거절"));
                 return;
             } catch (Throwable t) {
                 ttsStatus("녹음 파일 재생 실패 " + f.getName() + " " + t.getClass().getSimpleName() + " · 음성 엔진으로 읽음");
@@ -764,6 +775,22 @@ public class OverlayService extends Service {
             }
         }
         say(text);
+    }
+
+    /** 음성 출력 채널 (설정 > 음성 출력 채널). 헤드유닛마다 들리는 채널이 달라 고를 수 있게 했습니다. */
+    public static final String K_VOICE_STREAM = "voiceStream";
+    public static final int[] VOICE_STREAMS = {android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.STREAM_NOTIFICATION,
+            android.media.AudioManager.STREAM_ALARM, android.media.AudioManager.STREAM_SYSTEM, android.media.AudioManager.STREAM_RING};
+    public static final String[] VOICE_STREAM_NAMES = {"음악", "알림", "알람", "시스템", "벨소리"};
+
+    static int voiceStream(SharedPreferences p) {
+        int i = p.getInt(K_VOICE_STREAM, 0);
+        return VOICE_STREAMS[Math.max(0, Math.min(VOICE_STREAMS.length - 1, i))];
+    }
+
+    static String streamName(int stream) {
+        for (int i = 0; i < VOICE_STREAMS.length; i++) if (VOICE_STREAMS[i] == stream) return VOICE_STREAM_NAMES[i];
+        return String.valueOf(stream);
     }
 
     private void say(final String msg) {
@@ -814,7 +841,7 @@ public class OverlayService extends Service {
             int pitch = Math.max(50, Math.min(200, prefs.getInt(K_TTS_PITCH, 100)));
             tts.setPitch(pitch / 100f);
             java.util.HashMap<String, String> p = new java.util.HashMap<String, String>();
-            p.put(android.speech.tts.TextToSpeech.Engine.KEY_PARAM_STREAM, String.valueOf(android.media.AudioManager.STREAM_MUSIC));
+            p.put(android.speech.tts.TextToSpeech.Engine.KEY_PARAM_STREAM, String.valueOf(voiceStream(prefs)));
             int r = tts.speak(msg, android.speech.tts.TextToSpeech.QUEUE_FLUSH, p);
             String eng = tts.getDefaultEngine();
             ttsStatus("읽음 " + (r == 0 ? "성공" : "실패 " + r) + " · 엔진 " + eng

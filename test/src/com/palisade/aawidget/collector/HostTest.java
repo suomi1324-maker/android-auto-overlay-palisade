@@ -132,6 +132,15 @@ public class HostTest {
         eq(-1, ObdParse.bits(new int[]{1}, 8, 8, 0), "범위 밖");
         eq("D6", VehicleState.parse("t=1;pgsP=0;park=0;pgsR=0;pgsN=0;obdGearX=6;obdGear=3").gear(), "변속기 단수 우선");
         eq("미션오일 50°", VehicleState.parse("t=1;obdAtf=50").small("atfTemp", 0), "미션오일 온도");
+        eq("DPF 재생 후 123 km", VehicleState.parse("t=1;obdDpfDist=123.4").small("dpfDist", 0), "DPF 재생 후 거리");
+        {
+            // 22 ED03: 마지막 재생 누적 10000.000 km + 재생 후 123.456 km = 누적 10123.456 km (did 뒤 바이트, 기준 0)
+            int[] b = new int[60];
+            long[][] put = {{328, 10000000L}, {360, 123456L}, {392, 10123456L}};
+            for (long[] pv : put) for (int i = 0; i < 4; i++) b[(int) pv[0] / 8 + i] = (int) ((pv[1] >> (24 - 8 * i)) & 0xFF);
+            eq("0", String.valueOf(ObdParse.ed03Offset(b)), "ED03 기준");
+            eq("123456", String.valueOf(ObdParse.bitsL(b, 360, 0)), "ED03 재생 후 거리");
+        }
         eq("null", String.valueOf(VehicleState.parse("t=1;terrain=0;dmCur=15;dmBcm=-1").driveMode()), "드라이브 모드 값 없음 (15, -1)");
         eq("모드 2", VehicleState.parse("t=1;terrain=0;dmCur=15;dmBcm=2").driveMode(), "드라이브 모드 알림 값");
         eq("모드 1", VehicleState.parse("t=1;terrain=0;dmCur=1").driveMode(), "드라이브 모드 조회 값");

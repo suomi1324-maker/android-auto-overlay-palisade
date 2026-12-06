@@ -114,6 +114,28 @@ public final class ObdParse {
         return v;
     }
 
+    public static final String ECU_HDR = "7E8";
+
+    /**
+     * 22 ED03 (엔진 DPF 기록) 기준 보정값. 마지막 재생 때 누적거리 + 재생 후 주행거리 = 지금 누적거리 가 맞는 기준을 찾습니다.
+     * 못 찾으면 Integer.MIN_VALUE.
+     */
+    public static int ed03Offset(int[] b) {
+        for (int off : new int[]{0, -24, -8, -16, 8, 16, 24, -32}) {
+            long last = bitsL(b, 328, off), dist = bitsL(b, 360, off), odo = bitsL(b, 392, off);
+            if (last < 0 || dist < 0 || odo < 0) continue;
+            if (odo < 1000 || odo > 2000000000L || dist > 50000000L) continue;
+            if (Math.abs(last + dist - odo) < 5000) return off;
+        }
+        return Integer.MIN_VALUE;
+    }
+
+    /** 32비트 값 (bits 는 int 라 넘칠 수 있어 따로). 범위 밖이면 -1. */
+    public static long bitsL(int[] b, int bix, int off) {
+        int hi = bits(b, bix, 16, off), lo = bits(b, bix + 16, 16, off);
+        return hi < 0 || lo < 0 ? -1 : ((long) hi << 16) | lo;
+    }
+
     /** 22 01A0 답(did 뒤 바이트)이 그 기준에서 그럴듯한가: 레버 0·5~12, 미션오일 -20~150°C */
     public static boolean tcuPlausible(int[] a0, int off) {
         int lever = bits(a0, 160, 8, off), temp = bits(a0, 104, 8, off);

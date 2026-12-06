@@ -276,6 +276,29 @@ public class SettingsActivity extends Activity {
         });
         vr.addView(pitchBt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         p.addView(vr);
+        // 음성이 안 들리면 출력 채널을 바꿔 봅니다 (헤드유닛·안드로이드 오토 상태에 따라 들리는 채널이 다릅니다).
+        p.addView(small("소리가 안 나면 출력 채널을 바꾸고 다시 시험하세요. 시험 결과 줄에 채널·볼륨이 나옵니다."));
+        final LinearLayout sr2 = row();
+        p.addView(sr2);
+        final Runnable fillStreams = new Runnable() {
+            public void run() {
+                sr2.removeAllViews();
+                int cur = prefs.getInt(OverlayService.K_VOICE_STREAM, 0);
+                for (int i = 0; i < OverlayService.VOICE_STREAM_NAMES.length; i++) {
+                    final int c = i;
+                    final Runnable self = this;
+                    Button bt = choice(OverlayService.VOICE_STREAM_NAMES[i], i == cur);
+                    bt.setOnClickListener(new View.OnClickListener() {
+                        public void onClick(View v) {
+                            prefs.edit().putInt(OverlayService.K_VOICE_STREAM, c).commit();
+                            self.run();
+                        }
+                    });
+                    sr2.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                }
+            }
+        };
+        fillStreams.run();
 
         ScrollView sv = new ScrollView(this);
         sv.addView(col);

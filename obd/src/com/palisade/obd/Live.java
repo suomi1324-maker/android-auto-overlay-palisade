@@ -226,6 +226,7 @@ public final class Live {
             }
             state = "on";
             if (cycle % 3 == 1) tcu(elm); // 변속기 단수는 세 번에 한 번
+            if (cycle % 20 == 2) dpfLog(elm); // DPF 기록은 자주 바뀌지 않아 스무 번에 한 번
             flush();
             drive(gearRaw);
             sleep(watching() ? 150L : 4000L);
@@ -309,6 +310,42 @@ public final class Live {
             }
         } catch (Throwable ignored) {
         }
+    }
+
+    private int ed03Off = Integer.MIN_VALUE;
+
+    /** 엔진(7E0) 22 ED03: 재생 후 주행거리·DPF 차압·재생 요청/횟수·재생 후 연료 (OBDb 정의, 읽기 전용). */
+    private void dpfLog(Elm elm) {
+        try {
+            String r;
+            try {
+                elm.cmd("ATSH7E0", 2000);
+                r = elm.cmd("22ED03", 3000).replace(" ", "");
+            } finally {
+                elm.cmd("ATSH7DF", 2000);
+            }
+            int[] b = ObdParse.uds(r, ObdParse.ECU_HDR, "ED03");
+            if (b == null) return;
+            int off = ObdParse.ed03Offset(b);
+            if (off != Integer.MIN_VALUE) ed03Off = off;
+            if (ed03Off == Integer.MIN_VALUE) return;
+            long now = System.currentTimeMillis();
+            long dist = ObdParse.bitsL(b, 360, ed03Off);
+            int dp = ObdParse.bits(b, 288, 8, ed03Off), req = ObdParse.bits(b, 320, 8, ed03Off);
+            int fuel = ObdParse.bits(b, 432, 8, ed03Off), cnt = ObdParse.bits(b, 440, 8, ed03Off);
+            put("obdDpfDist", dist >= 0 ? String.format(Locale.US, "%.1f", dist / 1000.0) : null, now);
+            put("obdDpfDp", dp >= 0 ? String.format(Locale.US, "%.1f", dp * 4.31373) : null, now);
+            put("obdDpfReq", req >= 0 ? String.valueOf(req) : null, now);
+            put("obdDpfFuel", fuel >= 0 ? String.format(Locale.US, "%.1f", fuel * 1.2549) : null, now);
+            put("obdDpfCnt", cnt >= 0 ? String.valueOf(cnt) : null, now);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void put(String k, String v, long now) {
+        if (v == null) return;
+        vals.put(k, v);
+        times.put(k, now);
     }
 
     private static String nz(String s) {

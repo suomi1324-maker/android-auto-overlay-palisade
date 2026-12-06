@@ -312,7 +312,10 @@ public final class VehicleState {
             {"maf", "공기 유량 (OBD)", "공기 유량", "0"}, {"rail", "연료 레일 압력 (OBD)", "레일 압력", "0"},
             {"egr", "EGR (OBD)", "EGR", "0"}, {"ecuVolt", "ECU 전압 (OBD)", "전압", "0"},
             {"torque", "엔진 토크 (OBD)", "토크", "0"}, {"dpf", "DPF 온도 (OBD)", "DPF", "0"},
-            {"egt", "배기 온도 (OBD)", "배기", "0"}, {"atfTemp", "미션오일 온도 (OBD)", "미션오일", "0"}, {"ureaLvl", "요소수 잔량 (OBD)", "요소수", "3"},
+            {"egt", "배기 온도 (OBD)", "배기", "0"}, {"atfTemp", "미션오일 온도 (OBD)", "미션오일", "0"},
+            {"dpfDist", "DPF 재생 후 주행거리 (OBD)", "재생 후", "3"}, {"dpfDp", "DPF 차압 (OBD)", "DPF 차압", "0"},
+            {"dpfReq", "매연 재생요청 횟수 (OBD)", "재생요청", "0"}, {"dpfCnt", "DPF 재생 횟수 (OBD)", "DPF 재생", "0"},
+            {"dpfFuel", "재생 후 연료 사용 (OBD)", "재생 후 연료", "0"}, {"ureaLvl", "요소수 잔량 (OBD)", "요소수", "3"},
     };
 
     /** 켜고 끄기만 하는 항목 {키, 설정 화면 이름, 처음 설치했을 때 켜짐/꺼짐} */
@@ -448,6 +451,11 @@ public final class VehicleState {
         if ("dpf".equals(key)) return within(d("obdDpf"), -40, 1000, "DPF ", "°", true);
         if ("egt".equals(key)) return within(d("obdEgt"), -40, 1200, "배기 ", "°", true);
         if ("atfTemp".equals(key)) return within(d("obdAtf"), -40, 200, "미션오일 ", "°", true);
+        if ("dpfDist".equals(key)) return within(d("obdDpfDist"), 0, 50000, "DPF 재생 후 ", " km", true);
+        if ("dpfDp".equals(key)) return within(d("obdDpfDp"), 0, 1100, "DPF 차압 ", "", false);
+        if ("dpfReq".equals(key)) return within(d("obdDpfReq"), 0, 255, "매연 재생요청 ", "", true);
+        if ("dpfCnt".equals(key)) return within(d("obdDpfCnt"), 0, 255, "DPF 재생 ", "회", true);
+        if ("dpfFuel".equals(key)) return within(d("obdDpfFuel"), 0, 320, "재생 후 연료 ", " L", true);
         return null;
     }
 
