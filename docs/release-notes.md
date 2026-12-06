@@ -1,5 +1,6 @@
 ## Android Auto Overlay for Palisade 0.3.20
 
+- The gear number from the engine ECU (`22 ED05`, added in 0.3.17) is confirmed on the car: the widget shows "D1"…"D8" while driving.
 - Settings → items: a "Turn all items off" button (with a confirmation) sets every value's line to Off, so you can switch on only the ones you want.
 
 ### 0.3.19

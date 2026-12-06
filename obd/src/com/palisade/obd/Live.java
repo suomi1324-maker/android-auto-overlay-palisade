@@ -421,7 +421,7 @@ public final class Live {
 
     private String ed05 = "";
 
-    /** 엔진(7E0) 22 ED05: 엔진 쪽 기어 단수(bix 176)·크랭크 토크(bix 240). OBDb 정의(검증 전), 읽기 전용. */
+    /** 엔진(7E0) 22 ED05: 엔진 쪽 기어 단수(bix 176, 실차 확인 2026-12-06)·크랭크 토크(bix 240). OBDb 정의, 읽기 전용. */
     private void engineGear(Elm elm) {
         try {
             String r;

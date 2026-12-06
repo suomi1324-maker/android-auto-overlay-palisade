@@ -200,7 +200,7 @@ public final class VehicleState {
         if (p != null || sp != null || r != null || n != null) {
             // OBD PID A4 가 단수를 주면 "D6" 처럼 붙입니다 (주던 차에서만).
             Integer g = i("obdGearX"); // 변속기 22 01A4 (OBDb 정의)
-            if (g == null) g = i("obdEcuGear"); // 엔진 쪽 기어 22 ED05 (OBDb 정의, 검증 전)
+            if (g == null) g = i("obdEcuGear"); // 엔진 쪽 기어 22 ED05 (OBDb 정의, 실차 확인 2026-12-06)
             if (g == null) g = i("obdGear");
             return g != null && g >= 1 && g <= 10 ? "D" + g : "D";
         }
