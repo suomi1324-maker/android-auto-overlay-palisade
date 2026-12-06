@@ -113,6 +113,15 @@ public class OverlayService extends Service {
     private final java.util.Map<String, TextView> bigValues = new java.util.HashMap<String, TextView>();
     private final java.util.Map<String, View> bigCells = new java.util.LinkedHashMap<String, View>();
     private String bigFlow;
+    /** 둘째·셋째 줄도 칸 (값 위, 이름 아래). 한 줄에 3칸씩. */
+    private LinearLayout line2Box, line3Box;
+    private final java.util.Map<String, TextView> smallValues = new java.util.HashMap<String, TextView>();
+    private final java.util.Map<String, View> smallCells2 = new java.util.LinkedHashMap<String, View>();
+    private final java.util.Map<String, View> smallCells3 = new java.util.LinkedHashMap<String, View>();
+    private final java.util.Map<String, TextView> smallValues3 = new java.util.HashMap<String, TextView>();
+    private String flow2, flow3;
+    /** 칸 하나의 폭(px). 모든 줄이 같은 폭이라 세로로 가운데가 맞습니다. */
+    private int cellW;
     private final java.util.List<TextView> cellLabels = new java.util.ArrayList<TextView>();
 
     @Override
@@ -335,12 +344,19 @@ public class OverlayService extends Service {
         c.setGravity(theme.labelTop ? Gravity.LEFT : Gravity.CENTER_HORIZONTAL);
         TextView l = text(14 * fs(1), labelColor, true);
         l.setText(label);
+        // 값과 이름 모두 칸 폭을 꽉 채우고 가운데 정렬: "DPF" 처럼 짧은 이름도 값의 가운데 아래에 옵니다.
+        LinearLayout.LayoutParams fill = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        int g = theme.labelTop ? Gravity.LEFT : Gravity.CENTER_HORIZONTAL;
+        value.setGravity(g);
+        l.setGravity(g);
+        l.setEllipsize(android.text.TextUtils.TruncateAt.END);
         if (theme.labelTop) {
-            c.addView(l);
-            c.addView(value);
+            c.addView(l, fill);
+            c.addView(value, new LinearLayout.LayoutParams(fill));
         } else {
-            c.addView(value);
-            c.addView(l);
+            c.addView(value, fill);
+            c.addView(l, new LinearLayout.LayoutParams(fill));
         }
         cellLabels.add(l);
         if (theme.cells == Theme.CELL_TILE) { // 타일: 칸마다 둥근 배경
@@ -358,8 +374,8 @@ public class OverlayService extends Service {
             android.widget.FrameLayout f = new android.widget.FrameLayout(this);
             int d = px(120 * fs(1));
             RingView rv = new RingView(this, Math.max(3, px(8 * fs(1))), theme.track);
-            f.addView(rv, new android.widget.FrameLayout.LayoutParams(d, d));
-            f.addView(c, new android.widget.FrameLayout.LayoutParams(d, d, Gravity.CENTER));
+            f.addView(rv, new android.widget.FrameLayout.LayoutParams(d, d, Gravity.CENTER_HORIZONTAL));
+            f.addView(c, new android.widget.FrameLayout.LayoutParams(d, d, Gravity.CENTER_HORIZONTAL));
             c.setGravity(Gravity.CENTER);
             value.setGravity(Gravity.CENTER);
             l.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(12 * fs(1)));
@@ -369,6 +385,62 @@ public class OverlayService extends Service {
             return f;
         }
         return c;
+    }
+
+    /** 둘째·셋째 줄 칸: 값(조금 작게) 위, 이름 아래, 둘 다 칸 가운데. */
+    private View smallCell(TextView value, String label, int line) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        TextView l = text(12 * fs(line), labelColor, true);
+        l.setText(label);
+        l.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        value.setGravity(Gravity.CENTER_HORIZONTAL);
+        l.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout.LayoutParams fill = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        c.addView(value, fill);
+        c.addView(l, new LinearLayout.LayoutParams(fill));
+        c.setPadding(0, px(4), 0, 0);
+        cellLabels.add(l);
+        return c;
+    }
+
+    /** 위젯 폭(px). 0 이면 내용만큼(예전 방식). 설정의 "위젯 폭"(화면 폭의 %)에서 정합니다. */
+    int widgetWidth() {
+        int pct = prefs.getInt(K_WIDTH_PCT, WIDTH_DEFAULT);
+        if (pct <= 0) return 0;
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        return Math.round(Math.max(dm.widthPixels, dm.heightPixels) * Math.min(60, pct) / 100f);
+    }
+
+    /** 칸 안에 들어가게 글자를 줄입니다. */
+    private void fitCell(TextView tv, String v, float designSize) {
+        float base = px(designSize), inner = cellW - px(10);
+        android.graphics.Paint p = new android.graphics.Paint(tv.getPaint());
+        p.setTextSize(base);
+        float w = p.measureText(I18n.t(v));
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, w > inner && inner > 0 ? base * inner / w : base);
+    }
+
+    /** 줄 하나를 칸 3개씩 가로줄로 놓습니다 (바뀔 때만). */
+    private String layoutCells(LinearLayout box, List<String> keys, java.util.Map<String, View> cells, String old) {
+        String flow = keys.toString();
+        if (flow.equals(old)) return old;
+        for (View cv : cells.values()) {
+            if (cv.getParent() != null) ((android.view.ViewGroup) cv.getParent()).removeView(cv);
+        }
+        box.removeAllViews();
+        LinearLayout r = null;
+        for (int k = 0; k < keys.size(); k++) {
+            if (k % VehicleState.PER_LINE == 0) {
+                r = new LinearLayout(this);
+                r.setOrientation(LinearLayout.HORIZONTAL);
+                r.setGravity(Gravity.CENTER_HORIZONTAL);
+                box.addView(r);
+            }
+            r.addView(cells.get(keys.get(k)), new LinearLayout.LayoutParams(cellW, LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
+        return flow;
     }
 
     private void buildViews() {
@@ -412,6 +484,12 @@ public class OverlayService extends Service {
             if (alpha > 0 && theme.stroke != 0) bg.setStroke(Math.max(1, px(theme.strokeW)), theme.stroke);
             box.setBackgroundDrawable(bg);
         }
+        // 칸 폭: 위젯 폭을 정했으면 (폭 - 좌우 여백) / 3, 아니면 고정 칸 폭. 모든 줄이 같은 칸 폭을 씁니다.
+        int ww = widgetWidth();
+        int padH = box.getPaddingLeft() + box.getPaddingRight();
+        int tileGap = theme.cells == Theme.CELL_TILE ? px(8) : theme.cells == Theme.CELL_RING ? px(12) : 0;
+        cellW = ww > 0 ? (ww - padH) / VehicleState.PER_LINE - tileGap : px(170 * fs(1));
+        if (ww > 0) box.setMinimumWidth(ww);
         if (theme.header) { // 순정: 위쪽 제목 탭과 파란 밑줄
             LinearLayout hd = new LinearLayout(this);
             hd.setOrientation(LinearLayout.VERTICAL);
@@ -454,17 +532,34 @@ public class OverlayService extends Service {
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(theme.bar == FuelBar.FLAT ? 5 : 10));
         bp.topMargin = px(8);
         fullBox.addView(fuelBar, bp);
+        // 둘째·셋째 줄 글자(작게 보기와 미리보기 판단용, 화면에는 칸으로 놓음)
         detail = text(18 * fs(2), subColor, true);
-        wrap(detail);
-        detail.setGravity(Gravity.CENTER_HORIZONTAL);
-        detail.setPadding(0, px(6), 0, 0);
-        fullBox.addView(detail);
         extra = text(18 * fs(3), subColor, true);
-        extra.setGravity(Gravity.CENTER_HORIZONTAL);
-        wrap(extra);
-        fullBox.addView(extra);
+        smallValues.clear();
+        smallValues3.clear();
+        smallCells2.clear();
+        smallCells3.clear();
+        flow2 = null;
+        flow3 = null;
+        for (String[] it : VehicleState.VALUES) {
+            TextView v2 = text(21 * fs(2), mainColor, true);
+            smallValues.put(it[0], v2);
+            smallCells2.put(it[0], smallCell(v2, it[2], 2));
+            TextView v3 = text(21 * fs(3), mainColor, true);
+            smallValues3.put(it[0], v3);
+            smallCells3.put(it[0], smallCell(v3, it[2], 3));
+        }
+        line2Box = new LinearLayout(this);
+        line2Box.setOrientation(LinearLayout.VERTICAL);
+        line2Box.setPadding(0, px(4), 0, 0);
+        fullBox.addView(line2Box);
+        line3Box = new LinearLayout(this);
+        line3Box.setOrientation(LinearLayout.VERTICAL);
+        line3Box.setPadding(0, px(4), 0, 0);
+        fullBox.addView(line3Box);
         warn = text(18 * fs(4), theme.warnPill ? 0xFFFEF3C7 : 0xFFF59E0B, true);
         wrap(warn);
+        if (ww > 0) warn.setMaxWidth(ww - padH);
         warn.setGravity(Gravity.CENTER_HORIZONTAL);
         if (theme.warnPill) { // 타일: 경고는 주황 바탕
             GradientDrawable wb = new GradientDrawable();
@@ -1084,6 +1179,7 @@ public class OverlayService extends Service {
             bigShown.add(k);
             TextView tv = bigValues.get(k);
             tv.setText(v);
+            if (!theme.oneRow && rings.get(k) == null) fitCell(tv, v, 30 * fs(1));
             boolean orange = ("battery".equals(k) && s.batteryLow()) || ("fuel".equals(k) && lowFuel);
             tv.setTextColor(orange ? 0xFFF59E0B : mainColor);
             RingView rv = rings.get(k);
@@ -1116,7 +1212,8 @@ public class OverlayService extends Service {
                     if (k > 0) r.setPadding(0, px(6), 0, 0);
                     bigBox.addView(r);
                 }
-                LinearLayout.LayoutParams lp = cellParams();
+                LinearLayout.LayoutParams lp = theme.oneRow ? cellParams()
+                        : new LinearLayout.LayoutParams(cellW, LinearLayout.LayoutParams.WRAP_CONTENT);
                 if (theme.cells == Theme.CELL_TILE) {
                     lp.leftMargin = px(4);
                     lp.rightMargin = px(4);
@@ -1139,10 +1236,11 @@ public class OverlayService extends Service {
         fuelBar.set(fr < 0 ? 0f : fr, lowFuel ? 0xFFF59E0B : theme.accent);
         String d = s.lineText(l2, full);
         detail.setText(d);
-        detail.setVisibility(d.length() > 0 ? View.VISIBLE : View.GONE);
         String ex = s.lineText(l3, full);
         extra.setText(ex);
-        extra.setVisibility(ex.length() > 0 ? View.VISIBLE : View.GONE);
+        // 둘째·셋째 줄: 값이 있는 항목만 칸으로 (수치 위, 이름 아래)
+        flow2 = fillLine(s, full, l2, smallValues, smallCells2, line2Box, flow2, 2);
+        flow3 = fillLine(s, full, l3, smallValues3, smallCells3, line3Box, flow3, 3);
         warn.setText(join(w));
         warn.setVisibility(w.isEmpty() ? View.GONE : View.VISIBLE);
 
@@ -1194,6 +1292,22 @@ public class OverlayService extends Service {
         return b;
     }
 
+    private String fillLine(VehicleState s, int full, List<String> keys, java.util.Map<String, TextView> values,
+                            java.util.Map<String, View> cells, LinearLayout box, String old, int line) {
+        List<String> shown = new java.util.ArrayList<String>();
+        for (String k : keys) {
+            String v = s.big(k, full);
+            if (v == null) continue;
+            shown.add(k);
+            TextView tv = values.get(k);
+            tv.setText(v);
+            fitCell(tv, v, 21 * fs(line));
+        }
+        String f = layoutCells(box, shown, cells, old);
+        box.setVisibility(shown.isEmpty() ? View.GONE : View.VISIBLE);
+        return f;
+    }
+
     /** 링 안에 값이 들어가게 글자를 줄입니다 (고리 안쪽 폭의 약 70%). */
     private void fitRing(TextView tv, String v, float designSize) {
         float base = px(designSize), inner = px(120 * fs(1)) * 0.70f;
@@ -1214,6 +1328,8 @@ public class OverlayService extends Service {
     /** 설정에서 끈 항목 키 목록 */
     public static final String K_LINE_PREFIX = "line_"; // line_range 등: 0 끔, 1 큰 글씨 줄, 2 둘째 줄, 3 셋째 줄
 
+    public static final String K_WIDTH_PCT = "widthPct";   // 위젯 폭: 화면 폭의 % (0 = 내용만큼)
+    public static final int WIDTH_DEFAULT = 33;            // 처음 값: 안드로이드 오토 넓은 화면의 미디어 칸 폭쯤
     public static final String K_PAGES = "pages";          // 위젯 페이지 수 1~3
     public static final String K_PAGE_PREFIX = "page_";    // page_range 등: 그 항목이 나올 페이지 (1~3)
     public static final String K_CUR_PAGE = "curPage";     // 지금 보고 있는 페이지

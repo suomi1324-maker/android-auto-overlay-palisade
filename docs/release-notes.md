@@ -1,4 +1,9 @@
-## Android Auto Overlay for Palisade 0.3.23
+## Android Auto Overlay for Palisade 0.3.24
+
+- Every line is now cells: lines 2 and 3 show "value on top, name underneath" like line 1, three cells per line. All cells have the same width (widget width ÷ 3), and value and name are both centred, so short names such as "DPF" sit exactly under their value and columns line up across lines. Values that do not fit are shrunk.
+- Widget width: new setting "위젯 폭 (미디어 칸에 맞추기)" (Basic tab), a share of the screen width (default 33%, 20-50% in 1% steps, or Auto). Set it to the width of Android Auto's media panel and drag the widget over the top of the media card so the playback controls below stay visible.
+
+### 0.3.23
 
 - Drive mode names, confirmed on the car: 0 Comfort, 1 Sport, 2 Eco, 5 Smart (shown as "컴포트/스포츠/에코/스마트", or in English). Terrain modes: 1 SNOW, 2 SAND, 3 MUD ("험로 MUD"). Unknown numbers still show as "모드 n".
 

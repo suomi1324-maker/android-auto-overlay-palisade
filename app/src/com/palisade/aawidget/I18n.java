@@ -28,6 +28,9 @@ public final class I18n {
 
     /** 긴 말부터 바꿉니다 (예: "주행가능거리" 를 "주행" 보다 먼저). */
     static final String[][] D = {
+            {"안드로이드 오토 오른쪽 미디어 칸 폭에 맞춰 두면 위젯이 그 칸 밖으로 넘어가지 않아요. − / + 로 1%씩 맞추고, 위치는 위젯을 끌어서 맞추세요.", "Match the width of Android Auto's media panel on the right so the widget stays inside it. Adjust in 1% steps with − / +, and drag the widget into place."},
+            {"위젯 폭 (미디어 칸에 맞추기)", "Widget width (fit to media panel)"},
+            {"자동", "Auto"},
             {"컴포트", "Comfort"},
             {"스포츠", "Sport"},
             {"스마트", "Smart"},

@@ -33,6 +33,7 @@ public class SettingsActivity extends Activity {
     private static final int STROKE = 0xFF3C5068, TEXT = 0xFFF1F6FC, MUTED = 0xFFBDCBDB;
     private static final int ACCENT = 0xFF9AD3F6, INK = 0xFF0A2538;
     private final Handler h = new Handler();
+    private LinearLayout widthRow;
     private LinearLayout modeRow, cornerRow, alphaRow, itemBox, sizeRow, textColorRow, bgColorRow, themeRow, themeRow2, tabRow, fontBox;
     static final String[] TABS = {"기본", "항목", "모양", "고급"}; // 연료는 기본 탭, 점검·조사·음성은 고급 탭
     static final String[] FONT_LINES = {"큰 줄", "2줄", "3줄", "경고 줄"};
@@ -133,6 +134,10 @@ public class SettingsActivity extends Activity {
         p.addView(label("창 크기 (전체)"));
         sizeRow = column();
         p.addView(sizeRow, new LinearLayout.LayoutParams(-1, -2));
+        p.addView(label("위젯 폭 (미디어 칸에 맞추기)"));
+        p.addView(small("안드로이드 오토 오른쪽 미디어 칸 폭에 맞춰 두면 위젯이 그 칸 밖으로 넘어가지 않아요. − / + 로 1%씩 맞추고, 위치는 위젯을 끌어서 맞추세요."));
+        widthRow = row();
+        p.addView(widthRow, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout metrics = row();
         metrics.setPadding(dp(8), dp(16), dp(8), dp(16));
@@ -742,6 +747,38 @@ public class SettingsActivity extends Activity {
                 }
             });
             gridAdd(sizeRow, bt, i, 3);
+        }
+        widthRow.removeAllViews();
+        final int wp = prefs.getInt(OverlayService.K_WIDTH_PCT, OverlayService.WIDTH_DEFAULT);
+        Button auto = choice("자동", wp <= 0);
+        auto.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                prefs.edit().putInt(OverlayService.K_WIDTH_PCT, 0).commit();
+                changed();
+            }
+        });
+        widthRow.addView(auto, new LinearLayout.LayoutParams(0, -2, 1f));
+        for (final int step : new int[]{-1, 0, 1}) {
+            if (step == 0) {
+                Button cur = choice(wp <= 0 ? "--" : wp + "%", wp > 0);
+                cur.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        prefs.edit().putInt(OverlayService.K_WIDTH_PCT, OverlayService.WIDTH_DEFAULT).commit();
+                        changed();
+                    }
+                });
+                widthRow.addView(cur, new LinearLayout.LayoutParams(0, -2, 1f));
+                continue;
+            }
+            Button bt = button(step < 0 ? "−" : "+");
+            bt.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    int base = wp <= 0 ? OverlayService.WIDTH_DEFAULT : wp;
+                    prefs.edit().putInt(OverlayService.K_WIDTH_PCT, Math.max(20, Math.min(50, base + step))).commit();
+                    changed();
+                }
+            });
+            widthRow.addView(bt, new LinearLayout.LayoutParams(0, -2, 1f));
         }
         alphaRow.removeAllViews();
         int transparency = 100 - Math.max(0, Math.min(100, prefs.getInt(OverlayService.K_ALPHA, 80)));
