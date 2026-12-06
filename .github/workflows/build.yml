@@ -64,11 +64,15 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]')
         env:
           GH_TOKEN: ${{ github.token }}
+          BETA: ${{ contains(github.event.head_commit.message, '[beta]') }}
         run: |
           v=$(sed -n 's/^package-version=//p' package/NEMESIS.data)
-          if gh release view "v$v" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "v$v already released"; exit 0; fi
+          # [beta] 도 있으면 v<버전>-beta 프리릴리즈로 올립니다 (최신 정식 릴리즈는 그대로).
+          tag="v$v"; title="v$v"; pre=
+          if [ "$BETA" = true ]; then tag="v$v-beta"; title="v$v beta"; pre=--prerelease; fi
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "$tag already released"; exit 0; fi
           cp out/palisade-aawidget-usb.zip "out/palisade-aawidget-usb-$v.zip"
           cp out/palisade.aawidget.zip "out/palisade.aawidget-$v.zip"
-          gh release create "v$v" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "v$v" \
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$title" $pre \
             --notes-file docs/release-notes.md \
             "out/palisade-aawidget-usb-$v.zip" "out/palisade.aawidget-$v.zip"

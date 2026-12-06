@@ -96,7 +96,10 @@ probe_now() {
   # 상태 창의 실시간 읽기(같은 어댑터)가 hold 를 보고 연결을 놓습니다 (몇 초).
   : > "$STATE_DIR/hold"
   [ -n "$OBD_TEST_PATH" ] || sleep 5
-  obd $mode "$SES" "$STATE_DIR/obd.conf" > "$STATE_DIR/run.log" 2>&1
+  # 설정 화면에서 고른 어댑터 주소(settings.conf)가 있으면 USB 설정 뒤에 붙여 그 값이 쓰이게 합니다.
+  { cat "$STATE_DIR/obd.conf" 2>/dev/null; echo; cat "$STATE_DIR/settings.conf" 2>/dev/null; } > "$STATE_DIR/obd-run.conf"
+  chmod 600 "$STATE_DIR/obd-run.conf" 2>/dev/null
+  obd $mode "$SES" "$STATE_DIR/obd-run.conf" > "$STATE_DIR/run.log" 2>&1
   rm -f "$STATE_DIR/hold"
   sleep 1
   kill $LC 2>/dev/null

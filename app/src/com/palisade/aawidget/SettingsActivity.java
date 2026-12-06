@@ -249,6 +249,67 @@ public class SettingsActivity extends Activity {
         });
         p.addView(rec);
 
+        p.addView(label("OBD 어댑터 (블루투스)"));
+        p.addView(small("주변 블루투스 기기를 찾아 OBD 어댑터를 고르거나 주소(MAC)를 직접 넣습니다. 여기서 고른 주소가 USB 의 palisade-obd.conf 보다 먼저 쓰입니다. 처음 쓰는 어댑터는 고른 뒤 'OBD 점검 실행' 을 한 번 눌러 페어링하세요."));
+        final TextView adInfo = small("");
+        p.addView(adInfo);
+        final Runnable showAdapter = new Runnable() {
+            public void run() {
+                new Thread(new Runnable() {
+                    public void run() {
+                        final String r = sendFor(47827, "?\n", 3000);
+                        runOnUiThread(new Runnable() {
+                            public void run() {
+                                adInfo.setText(adapterText(r));
+                            }
+                        });
+                    }
+                }).start();
+            }
+        };
+        showAdapter.run();
+        Button scan = button("어댑터 검색 (약 20초)");
+        scan.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                adInfo.setText(I18n.t("검색 중… (실시간 OBD 읽기는 잠시 멈춥니다)"));
+                new Thread(new Runnable() {
+                    public void run() {
+                        final String r = sendFor(47827, "scan\n", 60000);
+                        runOnUiThread(new Runnable() {
+                            public void run() {
+                                pickAdapter(r, adInfo, showAdapter);
+                            }
+                        });
+                    }
+                }).start();
+            }
+        });
+        p.addView(scan);
+        Button typeMac = button("주소 직접 입력");
+        typeMac.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                final android.widget.EditText et = new android.widget.EditText(SettingsActivity.this);
+                et.setHint("00:11:22:33:44:55");
+                et.setSingleLine(true);
+                new android.app.AlertDialog.Builder(SettingsActivity.this)
+                        .setTitle(I18n.t("어댑터 주소 (MAC)"))
+                        .setView(et)
+                        .setPositiveButton(I18n.english() ? "Save" : "저장", new android.content.DialogInterface.OnClickListener() {
+                            public void onClick(android.content.DialogInterface d, int w) {
+                                saveMac(et.getText().toString().trim(), adInfo, showAdapter);
+                            }
+                        })
+                        .setNeutralButton(I18n.t("지우기"), new android.content.DialogInterface.OnClickListener() {
+                            public void onClick(android.content.DialogInterface d, int w) {
+                                saveMac("", adInfo, showAdapter);
+                            }
+                        })
+                        .setNegativeButton(I18n.t("닫기"), null)
+                        .show();
+            }
+        });
+        p.addView(typeMac);
+
         p.addView(label("OBD 점검"));
         p.addView(small("지원 PID 개수, 값, 고장코드를 한 번 읽어 USB 의 palisade-obd 폴더에 저장합니다 (1~5분, 읽기 전용, 어디로도 보내지 않음)."));
         obdInfo = small("");
@@ -270,6 +331,38 @@ public class SettingsActivity extends Activity {
             }
         });
         p.addView(ob);
+
+        p.addView(label("시동 끄면 어댑터 절전 (시험)"));
+        p.addView(small("OBD 단자는 시동을 꺼도 전원이 살아 있어 어댑터가 배터리를 씁니다. 켜 두면 차가 답하지 않을 때(시동 꺼짐) 어댑터에 절전 명령(ATLP)을 보내고, 시동을 다시 걸 때까지 연결하지 않습니다. 차에는 아무것도 보내지 않습니다. 값싼 복제 어댑터는 이 명령을 무시할 수 있습니다."));
+        final Button slp = button("");
+        final Runnable showSleep = new Runnable() {
+            public void run() {
+                slp.setText(prefs.getBoolean("obdSleep", false) ? "어댑터 절전: 켜짐" : "어댑터 절전: 꺼짐");
+            }
+        };
+        showSleep.run();
+        slp.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                final boolean on = !prefs.getBoolean("obdSleep", false);
+                prefs.edit().putBoolean("obdSleep", on).apply();
+                showSleep.run();
+                new Thread(new Runnable() {
+                    public void run() {
+                        final String r = send(47826, on ? "1" : "0");
+                        runOnUiThread(new Runnable() {
+                            public void run() {
+                                if (!"on".equals(r) && !"off".equals(r)) {
+                                    prefs.edit().putBoolean("obdSleep", !on).apply();
+                                    showSleep.run();
+                                    android.widget.Toast.makeText(SettingsActivity.this, I18n.t(r), android.widget.Toast.LENGTH_LONG).show();
+                                }
+                            }
+                        });
+                    }
+                }).start();
+            }
+        });
+        p.addView(slp);
 
         p.addView(label("고장코드 지우기"));
         p.addView(small("저장된 고장코드를 USB 에 기록한 뒤 한 번 지웁니다. 시동을 끄고 전원(IGN ON)만 켠 정차 상태에서만 지우고, 엔진이 돌고 있으면 지우지 않습니다 (1~5분)."));
@@ -449,6 +542,107 @@ public class SettingsActivity extends Activity {
 
     static String requestDiag() {
         return request(47821, 90000);
+    }
+
+    static String adapterText(String r) {
+        if (r != null && r.startsWith("mac=")) {
+            String m = r.substring(4).trim();
+            return m.length() == 0 ? I18n.t("고른 주소 없음 (USB 의 palisade-obd.conf 또는 이름으로 자동)") : I18n.t("고른 어댑터 주소: ") + m;
+        }
+        return I18n.t(r == null ? "" : r);
+    }
+
+    private void saveMac(final String mac, final TextView info, final Runnable after) {
+        final String m = mac.toUpperCase(java.util.Locale.US).replace('-', ':');
+        if (m.length() > 0 && !m.matches("([0-9A-F]{2}:){5}[0-9A-F]{2}")) {
+            info.setText(I18n.t("주소 형식이 아닙니다 (예: 00:11:22:33:44:55)"));
+            return;
+        }
+        new Thread(new Runnable() {
+            public void run() {
+                final String r = sendFor(47827, "mac=" + m + "\n", 3000);
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        if (r.startsWith("mac=")) {
+                            info.setText(adapterText(r) + (m.length() > 0 ? "\n" + I18n.t("저장했습니다. 처음 쓰는 어댑터면 'OBD 점검 실행' 을 한 번 눌러 페어링하세요.") : ""));
+                        } else {
+                            info.setText(I18n.t(r));
+                        }
+                    }
+                });
+            }
+        }).start();
+    }
+
+    /** 검색 결과 "DEV\t주소\t이름\t표시\t신호" 에서 고르기. OBD 로 보이는 것을 앞에. */
+    private void pickAdapter(String r, final TextView info, final Runnable after) {
+        if (r == null || !r.contains("DEV\t")) {
+            info.setText(r != null && r.startsWith("ERR ") ? I18n.t(r.substring(4).trim())
+                    : I18n.t("기기를 찾지 못했습니다. 어댑터가 꽂혀 불이 켜져 있는지, 폰에 연결되어 있지 않은지 확인하세요."));
+            return;
+        }
+        final java.util.List<String> macs = new java.util.ArrayList<String>();
+        java.util.List<String> labels = new java.util.ArrayList<String>();
+        for (int pass = 0; pass < 2; pass++) {
+            for (String l : r.split("\n")) {
+                String[] f = l.split("\t", -1);
+                if (f.length < 4 || !f[0].equals("DEV")) continue;
+                boolean obd = f[3].contains("O");
+                if ((pass == 0) != obd) continue;
+                macs.add(f[1]);
+                String name = f[2].length() == 0 ? I18n.t("(이름 없음)") : f[2];
+                labels.add((obd ? "★ " : "") + name + "  " + f[1] + (f[3].contains("B") ? "  · " + I18n.t("페어링됨") : ""));
+            }
+        }
+        info.setText(I18n.t("찾은 기기 ") + macs.size() + I18n.t("개. ★ 는 OBD 어댑터로 보이는 기기예요."));
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(I18n.t("OBD 어댑터 고르기"))
+                .setItems(labels.toArray(new String[0]), new android.content.DialogInterface.OnClickListener() {
+                    public void onClick(android.content.DialogInterface d, int w) {
+                        saveMac(macs.get(w), info, after);
+                    }
+                })
+                .setNegativeButton(I18n.t("닫기"), null)
+                .show();
+    }
+
+    static String sendFor(int port, String line, int timeoutMs) {
+        java.net.Socket s = new java.net.Socket();
+        try {
+            s.connect(new java.net.InetSocketAddress("127.0.0.1", port), 1000);
+            s.setSoTimeout(timeoutMs);
+            s.getOutputStream().write(line.getBytes("UTF-8"));
+            s.getOutputStream().flush();
+            String r = OverlayService.readAll(s.getInputStream());
+            return r == null || r.length() == 0 ? "수집기가 답하지 않았습니다." : r.trim();
+        } catch (Throwable t) {
+            return "수집기에 연결하지 못했습니다 (새 패키지로 업데이트 후 다시 시도): " + t.getClass().getSimpleName();
+        } finally {
+            try {
+                s.close();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /** 한 줄을 보내고 답을 받습니다 (어댑터 절전 옵션). */
+    static String send(int port, String line) {
+        java.net.Socket s = new java.net.Socket();
+        try {
+            s.connect(new java.net.InetSocketAddress("127.0.0.1", port), 1000);
+            s.setSoTimeout(3000);
+            s.getOutputStream().write(line.getBytes("UTF-8"));
+            s.getOutputStream().flush();
+            String r = OverlayService.readAll(s.getInputStream());
+            return r == null || r.length() == 0 ? "수집기가 답하지 않았습니다." : r.trim();
+        } catch (Throwable t) {
+            return "수집기에 연결하지 못했습니다 (새 패키지로 업데이트 후 다시 시도): " + t.getClass().getSimpleName();
+        } finally {
+            try {
+                s.close();
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
     static String request(int port, int timeoutMs) {

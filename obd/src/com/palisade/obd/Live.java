@@ -28,10 +28,14 @@ import java.util.Map;
  */
 public final class Live {
 
-    public static final int EXIT_LOST = 0, EXIT_NO_ADAPTER = 3, EXIT_HOLD = 4, EXIT_BT_OFF = 5, EXIT_CONNECT = 6, EXIT_BUSY = 7;
+    public static final int EXIT_LOST = 0, EXIT_NO_ADAPTER = 3, EXIT_HOLD = 4, EXIT_BT_OFF = 5, EXIT_CONNECT = 6, EXIT_BUSY = 7, EXIT_SLEEP = 8;
 
     static final String OBD_STATE = "/data/local/tmp/palisade-obd";
     static final File HOLD = new File(OBD_STATE, "hold");
+    /** 설정 → 고급 → "시동 끄면 어댑터 절전 (시험)" 을 켜면 수집기가 만드는 표시 파일. */
+    static final File SLEEP = new File(OBD_STATE, "adapter-sleep");
+    /** 차가 이만큼 연달아 답하지 않으면(시동 꺼짐) 어댑터에 ATLP 를 보냅니다. */
+    static final int SLEEP_AFTER = 3;
     static final java.util.UUID SPP = java.util.UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
 
     private final File out;
@@ -127,9 +131,10 @@ public final class Live {
         tries = 0;
         err = "";
         SppLink link = null;
+        int slept = -1;
         try {
             link = new SppLink(s);
-            loop(new Elm(link, new Elm.Log() {
+            slept = loop(new Elm(link, new Elm.Log() {
                 public void line(String x) {
                 }
             }));
@@ -142,6 +147,7 @@ public final class Live {
             } catch (IOException ignored) {
             }
         }
+        if (slept == EXIT_SLEEP) return EXIT_SLEEP;
         if (held()) {
             state = "paused";
             vals.clear();
@@ -195,11 +201,18 @@ public final class Live {
         return s;
     }
 
-    private void loop(Elm elm) throws IOException {
+    /** 절전 옵션: 표시 파일이 있거나 palisade-obd.conf 에 sleep=yes. */
+    private boolean sleepWanted() {
+        if (SLEEP.exists()) return true;
+        return "yes".equals(ObdParse.conf(readConf(), "sleep"));
+    }
+
+    /** 시동이 꺼진 채로 답이 없으면 어댑터를 절전시키고(ATLP, 어댑터에만 보내는 명령) EXIT_SLEEP, 아니면 -1. */
+    private int loop(Elm elm) throws IOException {
         elm.cmd("ATZ", 4000);
         for (String c : new String[]{"ATE0", "ATL0", "ATS0", "ATH1", "ATAT1", "ATSP0"}) elm.cmd(c, 2000);
         elm.cmd("010D", 12000); // 처음 한 번은 프로토콜을 찾느라 오래 걸립니다 (SEARCHING...)
-        int slow = 0, cycle = 0;
+        int slow = 0, cycle = 0, quiet = 0;
         while (!held()) {
             cycle++;
             String[] batch = new String[ObdParse.FAST.length + 2];
@@ -220,11 +233,20 @@ public final class Live {
             if (ok == 0) {
                 state = "nocar"; // 시동 꺼짐 등. 연결은 두고 천천히 다시 묻습니다.
                 vals.clear();
+                if (++quiet >= SLEEP_AFTER && sleepWanted()) {
+                    // 어댑터 절전 (시험). 값싼 복제품은 무시할 수 있습니다. 차에는 아무것도 보내지 않습니다.
+                    String r = elm.cmd("ATLP", 3000);
+                    state = "sleep";
+                    err = ("ATLP " + r).replace('\n', ' ').replace(';', ',').replace('=', ':').trim();
+                    flush();
+                    return EXIT_SLEEP;
+                }
                 flush();
                 sleep(10000L);
                 continue;
             }
             state = "on";
+            quiet = 0;
             if (cycle % 3 == 1) tcu(elm); // 변속기 단수는 세 번에 한 번
             if (cycle % 3 == 2) engineGear(elm); // 엔진 쪽 기어 단수도 세 번에 한 번
             if (cycle % 20 == 2) dpfLog(elm); // DPF 기록은 자주 바뀌지 않아 스무 번에 한 번
@@ -235,6 +257,7 @@ public final class Live {
             drive(gearRaw);
             sleep(watching() ? 150L : 4000L);
         }
+        return -1;
     }
 
     /**
@@ -510,8 +533,19 @@ public final class Live {
         }
     }
 
-    /** 어댑터 설정: 점검 기록 폴더의 사본, USB 루트, 마지막으로 이 상태 창이 저장한 사본. */
+    /** 설정 화면에서 고른 어댑터 주소 (mac=...). USB 설정 파일보다 먼저 씁니다. */
+    static final File PICKED = new File(OBD_STATE, "settings.conf");
+
+    /** 어댑터 설정: 설정 화면에서 고른 주소가 있으면 그것을 앞에 붙입니다 (같은 키는 앞의 값이 이김). */
     private String readConf() {
+        String picked = read(PICKED);
+        String base = readBaseConf();
+        if (picked != null && ObdParse.conf(picked, "mac") != null) return picked + "\n" + base;
+        return base;
+    }
+
+    /** 점검 기록 폴더의 사본, USB 루트, 마지막으로 이 상태 창이 저장한 사본. */
+    private String readBaseConf() {
         File copy = new File(dir, "obd.conf");
         String[] paths = {OBD_STATE + "/obd.conf", "/storage/usb0/palisade-obd.conf", "/storage/usb1/palisade-obd.conf",
                 "/mnt/usb0/palisade-obd.conf", "/storage/sdcard0/palisade-obd.conf", copy.getPath()};
@@ -529,7 +563,7 @@ public final class Live {
     /** 주소·연결 방법 줄만 사본으로 둡니다 (PIN 은 쓰지 않으므로 남기지 않습니다). */
     private static void keep(String conf, File copy) {
         StringBuilder sb = new StringBuilder();
-        for (String k : new String[]{"mac", "way", "widget"}) {
+        for (String k : new String[]{"mac", "way", "widget", "sleep"}) {
             String v = ObdParse.conf(conf, k);
             if (v != null) sb.append(k).append('=').append(v).append('\n');
         }

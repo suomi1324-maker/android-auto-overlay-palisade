@@ -66,6 +66,12 @@ public final class Main {
             if (Looper.getMainLooper() == null) Looper.prepareMainLooper();
             System.exit(Live.run(args[1]));
         }
+        if (args.length >= 1 && args[0].equals("scan")) {
+            // 설정 화면의 "어댑터 검색": 페어링된 기기와 주변 클래식 블루투스 기기 목록만 출력합니다 (연결·명령 없음).
+            if (Looper.getMainLooper() == null) Looper.prepareMainLooper();
+            new Main().scanList(args.length > 1 ? Integer.parseInt(args[1]) : 15);
+            System.exit(0);
+        }
         if (args.length < 2 || !(args[0].equals("run") || args[0].equals("clear"))) {
             System.out.println("사용법: run|clear <결과 폴더> [설정 파일]  |  mask");
             System.exit(2);
@@ -531,6 +537,25 @@ public final class Main {
     }
 
     // ---- 도우미 ----
+
+    /** "DEV\t주소\t이름\t표시(B 페어링됨, O OBD로 보임)\t신호" 줄들. 헤드유닛 화면에만 보여 주므로 주소를 가리지 않습니다. */
+    private void scanList(int sec) {
+        ad = BluetoothAdapter.getDefaultAdapter();
+        if (ad == null || !ad.isEnabled()) {
+            System.out.println("ERR 블루투스가 꺼져 있습니다");
+            return;
+        }
+        for (BluetoothDevice d : ad.getBondedDevices()) remember(d, d.getName(), 0).bonded = true;
+        classicScan(Math.max(5, Math.min(sec, 30)) * 1000L);
+        synchronized (found) {
+            for (Found f : found.values()) {
+                String n = f.name == null ? "" : f.name.replace('\t', ' ').replace('\n', ' ');
+                System.out.println("DEV\t" + f.dev.getAddress() + "\t" + n + "\t" + (f.bonded ? "B" : "")
+                        + (Privacy.obdLike(f.name) ? "O" : "") + "\t" + (f.rssi == 0 ? "" : String.valueOf(f.rssi)));
+            }
+        }
+        System.out.println("END");
+    }
 
     private Found remember(BluetoothDevice d, String name, int rssi) {
         Found f = found.get(d.getAddress());

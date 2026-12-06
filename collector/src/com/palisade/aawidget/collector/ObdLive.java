@@ -24,6 +24,9 @@ final class ObdLive {
     static long nextStart;
     static int lastExit = -1;
     static long lastSeenTouch;
+    /** 어댑터를 절전시킨 뒤(종료 코드 8) 시동이 다시 걸릴 때까지 연결하지 않습니다. 연결하면 어댑터가 깨어나기 때문입니다. */
+    static boolean sleeping;
+    static String sleepRunTime;
 
     static void ensure() {
         // format() 마다 check() 가 점검기 프로세스를 관리합니다.
@@ -35,11 +38,22 @@ final class ObdLive {
                 lastExit = proc.exitValue();
                 proc = null;
                 nextStart = now + delay(lastExit);
+                if (lastExit == 8) {
+                    sleeping = true;
+                    sleepRunTime = Main.value("runTime");
+                }
             } catch (IllegalThreadStateException running) {
                 return;
             }
         }
         if (now < nextStart || !JAR.isFile()) return;
+        if (sleeping) {
+            if (!engineBack()) {
+                nextStart = now + 5000L;
+                return;
+            }
+            sleeping = false;
+        }
         if (HOLD.exists() && now - HOLD.lastModified() < 15 * 60 * 1000L) {
             nextStart = now + 5000L;
             return;
@@ -55,6 +69,18 @@ final class ObdLive {
         }
     }
 
+    /** 절전 뒤 시동이 다시 걸렸는지: 엔진 가동 시간이 바뀌었거나 차가 움직임. */
+    static boolean engineBack() {
+        String rt = Main.value("runTime");
+        if (rt != null && !rt.equals(sleepRunTime) && !"0".equals(rt)) return true;
+        try {
+            String sp = Main.value("speed");
+            return sp != null && Double.parseDouble(sp) > 3;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     /** 종료 코드 (obd Live) 에 따라 다시 띄우기까지 쉬는 시간 */
     static long delay(int code) {
         switch (code) {
@@ -64,6 +90,7 @@ final class ObdLive {
             case 5: return 30000L;     // 블루투스 꺼짐
             case 6: return 15000L;     // 연결 실패
             case 7: return 5000L;      // 이미 하나가 돌고 있음
+            case 8: return 5000L;      // 어댑터 절전시킴 (시동 꺼짐): 시동이 다시 걸릴 때까지 기다림
             default: return 15000L;
         }
     }
@@ -78,6 +105,10 @@ final class ObdLive {
                 SEEN.setLastModified(now);
             } catch (Throwable ignored) {
             }
+        }
+        if (sleeping) {
+            sb.append(";obd=sleep");
+            return;
         }
         String t = read(LIVE);
         if (t == null) {
