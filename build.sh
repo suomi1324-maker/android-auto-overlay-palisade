@@ -24,8 +24,9 @@ rm -rf "$B"; mkdir -p "$B/col" "$B/app/classes" "$B/app/gen" "$B/pkg/lib" "$B/pk
 JAVAC="javac -nowarn -encoding UTF-8 -source 8 -target 8 -Xlint:-options"
 
 echo "== PC 시험"
-$JAVAC -d "$B/test" $(find "$HERE/test/src" -name '*.java') "$HERE/collector/src/com/palisade/aawidget/collector/Main.java" "$HERE/app/src/com/palisade/aawidget/VehicleState.java"
+$JAVAC -d "$B/test" $(find "$HERE/test/src" -name '*.java') "$HERE/collector/src/com/palisade/aawidget/collector/Main.java" "$HERE/collector/src/com/palisade/aawidget/collector/ObdParse.java" "$HERE/app/src/com/palisade/aawidget/VehicleState.java" "$HERE/app/src/com/palisade/aawidget/DisplayMode.java"
 java -cp "$B/test" com.palisade.aawidget.collector.HostTest
+java -cp "$B/test" com.palisade.aawidget.DisplayModeTest
 
 dex() { # dex <out.jar|out.dex> <classes dir>
   if [ -n "$BT" ]; then
@@ -42,6 +43,14 @@ dex() { # dex <out.jar|out.dex> <classes dir>
 echo "== 수집기 (collector.jar)"
 $JAVAC -bootclasspath "$AJAR" -d "$B/col" $(find "$HERE/collector/src" -name '*.java')
 dex "$B/pkg/lib/collector.jar" "$B/col"
+
+echo "== OBD 점검기 (obd.jar): 점검·고장코드와 상태 창 실시간 읽기"
+mkdir -p "$B/obd/cls" "$B/obd/host" "$B/pkg/obd/lib"
+$JAVAC -d "$B/obd/host" "$HERE"/obd/src/com/palisade/obd/Guard.java "$HERE"/obd/src/com/palisade/obd/Obd.java \
+  "$HERE"/obd/src/com/palisade/obd/Elm.java "$HERE"/obd/src/com/palisade/obd/Privacy.java "$HERE/collector/src/com/palisade/aawidget/collector/ObdParse.java" $(find "$HERE/obd/test" -name '*.java')
+java -Dfile.encoding=UTF-8 -cp "$B/obd/host" com.palisade.obd.HostTest
+$JAVAC -bootclasspath "$AJAR" -d "$B/obd/cls" $(find "$HERE/obd/src" -name '*.java') "$HERE/collector/src/com/palisade/aawidget/collector/ObdParse.java"
+dex "$B/pkg/obd/lib/obd.jar" "$B/obd/cls"
 
 echo "== 상태 창 앱 (aawidget.apk)"
 "$AAPT" package -f -m -J "$B/app/gen" -M "$HERE/app/AndroidManifest.xml" -S "$HERE/app/res" -I "$AJAR" -F "$B/app/unsigned.apk"
@@ -62,10 +71,13 @@ fi
 
 echo "== NEMESIS 패키지"
 cp -r "$HERE/package/NEMESIS.data" "$HERE/package/svc" "$HERE/package/scripts" "$B/pkg/"
+cp -r "$HERE/package/obd/bin" "$HERE/package/obd/conf" "$B/pkg/obd/"
+chmod 755 "$B/pkg/obd/bin/"*.sh
 # 바로가기(HMG-API 모드)도 같은 패키지에 넣습니다: HMG-API가 있으면 postinstall 이 설치합니다.
 cp -r "$HERE/hmgapi-shortcut/nemesis/mod" "$B/pkg/"
 chmod 755 "$B/pkg/svc/"*.sh "$B/pkg/scripts/"*.sh
-(cd "$B/pkg" && zip -q -r -X ../usb/packages/palisade.aawidget.zip NEMESIS.data svc scripts lib app mod)
+[ -d "$HERE/package/voice" ] && cp -r "$HERE/package/voice" "$B/pkg/" || mkdir -p "$B/pkg/voice"
+(cd "$B/pkg" && zip -q -r -X ../usb/packages/palisade.aawidget.zip NEMESIS.data svc scripts lib app mod obd voice)
 cat > "$B/usb/NEMESIS.data" <<'EON'
 [nemesis]
 version=1.0

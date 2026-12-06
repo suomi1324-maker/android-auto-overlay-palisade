@@ -149,6 +149,15 @@ public final class VehicleState {
     }
 
     public static final String UREA_WARN = "요소수 경고";
+    public static final String DPF_WARN = "DPF 재생 중";
+
+    /** DPF 재생 중: PID 8B 재생 비트, 또는 DPF 입구 온도(PID 7C) 450°C 이상 (공회전 117°C, 재생 때 보통 500~600°C) */
+    public boolean dpfRegen() {
+        Integer r = i("obdRegen");
+        if (r != null && r == 1) return true;
+        Double t = d("obdDpf");
+        return t != null && t >= 450 && t < 1000;
+    }
 
     public boolean batteryLow() {
         Integer b = i("bat12v");
@@ -162,12 +171,54 @@ public final class VehicleState {
      * 기어 "P" "R" "N" "D". 이 차는 몇 단인지는 주지 않고 P·R·N 여부만 줍니다(주차 가이드 서비스).
      * 셋 다 아니면 D 로 봅니다. 값이 하나도 없으면 null.
      */
+    /**
+     * 드라이브 모드 번호 → 이름 (실차 확인 2026-12-06: 0 컴포트, 1 스포츠, 2 에코, 5 스마트).
+     * 이름이 없는 번호는 "모드 3" 처럼 번호를 보여 줍니다.
+     */
+    static final java.util.Map<Integer, String> DRIVE_MODE_NAMES = new java.util.HashMap<Integer, String>();
+    /** 험로 모드 번호 → 이름 (실차 확인 2026-12-06: 1 SNOW, 2 SAND, 3 MUD). */
+    static final java.util.Map<Integer, String> TERRAIN_NAMES = new java.util.HashMap<Integer, String>();
+
+    static {
+        DRIVE_MODE_NAMES.put(0, "컴포트");
+        DRIVE_MODE_NAMES.put(1, "스포츠");
+        DRIVE_MODE_NAMES.put(2, "에코");
+        DRIVE_MODE_NAMES.put(5, "스마트");
+        TERRAIN_NAMES.put(1, "SNOW");
+        TERRAIN_NAMES.put(2, "SAND");
+        TERRAIN_NAMES.put(3, "MUD");
+    }
+
+    static boolean validMode(Integer m) {
+        return m != null && m >= 0 && m < 15;
+    }
+
+    /** "스포츠", 모르는 번호는 "모드 3", 험로 모드가 켜져 있으면 "험로 MUD". 값이 없으면 null. */
+    public String driveMode() {
+        Integer t = i("terrain");
+        if (validMode(t) && t > 0) {
+            String tn = TERRAIN_NAMES.get(t);
+            return "험로 " + (tn != null ? tn : String.valueOf(t));
+        }
+        Integer m = i("dmBcm");
+        if (!validMode(m)) m = i("dmCur");
+        if (!validMode(m)) return null;
+        String n = DRIVE_MODE_NAMES.get(m);
+        return n != null ? n : "모드 " + m;
+    }
+
     public String gear() {
         Integer p = i("pgsP"), sp = i("park"), r = i("pgsR"), n = i("pgsN");
         if ((p != null && p == 1) || (sp != null && sp == 1)) return "P";
         if (r != null && r == 1) return "R";
         if (n != null && n == 1) return "N";
-        if (p != null || sp != null || r != null || n != null) return "D";
+        if (p != null || sp != null || r != null || n != null) {
+            // OBD PID A4 가 단수를 주면 "D6" 처럼 붙입니다 (주던 차에서만).
+            Integer g = i("obdGearX"); // 변속기 22 01A4 (OBDb 정의)
+            if (g == null) g = i("obdEcuGear"); // 엔진 쪽 기어 22 ED05 (OBDb 정의, 실차 확인 2026-12-06)
+            if (g == null) g = i("obdGear");
+            return g != null && g >= 1 && g <= 10 ? "D" + g : "D";
+        }
         return null;
     }
 
@@ -230,6 +281,7 @@ public final class VehicleState {
         if (low != null && low == 1) w.add("연료 부족");
         Integer urea = i("urea");
         if (urea != null && urea != 0) w.add(UREA_WARN);
+        if (dpfRegen()) w.add(DPF_WARN);
         Integer washer = i("washer");
         if (washer != null && washer == 1) w.add("워셔액 부족");
         if (batteryLow()) w.add("12V 배터리 낮음");
@@ -264,15 +316,32 @@ public final class VehicleState {
             {"outside", "에어컨 설정 온도", "에어컨 설정", "1"}, {"battery", "12V 배터리", "12V 배터리", "1"},
             {"gear", "기어 P·R·N·D", "기어", "2"}, {"drive", "속도", "속도", "2"},
             {"ambient", "외기온", "외기", "2"}, {"coolant", "냉각수 온도", "냉각수", "2"}, {"rpm", "엔진 회전수", "회전수", "2"},
+            {"driveMode", "드라이브 모드", "모드", "2"},
             {"epb", "주차브레이크", "주차브레이크", "2"}, {"seats", "시트 열선·통풍", "시트", "2"}, {"odo", "누적주행거리", "누적", "2"},
             {"trip", "이번 주행 거리", "이번 주행", "0"}, {"runTime", "운행 시간", "운행", "0"}, {"driveTime", "주행 시간", "주행", "0"},
             {"idleTime", "공회전 시간", "공회전", "0"}, {"eco", "연비", "연비", "0"}, {"accel", "가속 페달", "가속 페달", "0"},
             {"steer", "조향각", "조향", "0"}, {"longAcc", "앞뒤 가속도", "가속도", "0"}, {"belts", "안전벨트", "벨트", "0"},
+            // 블루투스 OBD 어댑터 값 (수집기 0.1.11 부터, 어댑터가 연결됐을 때만 나옴)
+            {"boost", "부스트 압력 (OBD)", "부스트", "3"}, {"fuelRate", "연료 소비량 (OBD)", "연료 소비", "3"},
+            {"intake", "흡기 온도 (OBD)", "흡기", "3"}, {"instEco", "순간 연비 (OBD)", "순간 연비", "0"},
+            {"load", "엔진 부하 (OBD)", "부하", "0"}, {"throttle", "스로틀 (OBD)", "스로틀", "0"},
+            {"maf", "공기 유량 (OBD)", "공기 유량", "0"}, {"rail", "연료 레일 압력 (OBD)", "레일 압력", "0"},
+            {"egr", "EGR (OBD)", "EGR", "0"}, {"ecuVolt", "ECU 전압 (OBD)", "전압", "0"},
+            {"torque", "엔진 토크 (OBD)", "토크", "0"}, {"dpf", "DPF 온도 (OBD)", "DPF", "0"},
+            {"egt", "배기 온도 (OBD)", "배기", "0"}, {"atfTemp", "미션오일 온도 (OBD)", "미션오일", "0"},
+            {"fuelTemp", "연료 온도 (OBD)", "연료 온도", "0"},
+            {"tpms", "타이어 공기압 (OBD, 앞·앞 / 뒤·뒤)", "공기압 psi", "3"}, {"tireTemp", "타이어 온도 (OBD)", "타이어", "0"},
+            {"batSoh", "12V 배터리 수명 (OBD)", "배터리 수명", "3"}, {"batSoc", "12V 배터리 충전량 (OBD)", "배터리 충전", "0"},
+            {"crankTq", "크랭크 토크 (OBD)", "크랭크 토크", "0"},
+            {"batTemp", "12V 배터리 온도 (OBD)", "배터리", "0"},
+            {"dpfDist", "DPF 재생 후 주행거리 (OBD)", "재생 후", "3"}, {"dpfDp", "DPF 차압 (OBD)", "DPF 차압", "0"},
+            {"dpfReq", "매연 재생요청 횟수 (OBD)", "재생요청", "0"}, {"dpfCnt", "DPF 재생 횟수 (OBD)", "DPF 재생", "0"},
+            {"dpfFuel", "재생 후 연료 사용 (OBD)", "재생 후 연료", "0"}, {"ureaLvl", "요소수 잔량 (OBD)", "요소수", "3"},
     };
 
     /** 켜고 끄기만 하는 항목 {키, 설정 화면 이름, 처음 설치했을 때 켜짐/꺼짐} */
     public static final String[][] ITEMS = {
-            {"warn", "경고 줄", "on"}, {"alertPopup", "경고 팝업 (가운데 5초)", "on"}, {"urea", "요소수 경고", "on"},
+            {"warn", "경고 줄", "on"}, {"dpfWarn", "DPF 재생 경고 (OBD)", "on"}, {"dpfVoice", "DPF 재생 음성 안내", "on"}, {"alertPopup", "경고 팝업 (가운데 5초)", "on"}, {"urea", "요소수 경고", "on"},
             {"fuelBar", "연료 막대", "on"}, {"labels", "큰 값 아래 작은 이름", "on"},
     };
 
@@ -303,13 +372,27 @@ public final class VehicleState {
         if ("coolant".equals(key)) return coolant() == null ? null : "냉각수 " + coolant();
         if ("rpm".equals(key)) return rpm();
         if ("epb".equals(key)) return epbOn() ? "주차브레이크" : null;
+        if ("driveMode".equals(key)) return driveMode();
         if ("seats".equals(key)) return seats();
         if ("odo".equals(key)) return odometer() == null ? null : "누적 " + odometer();
         return extra(key);
     }
 
     /** 큰 글씨 칸에 쓰는 값 ("14°"). 아래 작은 이름은 bigLabel(). 주요 4개는 값이 없어도 "--" 로 자리를 지킵니다. */
+    /** 칸 안에 두 줄로: "앞타이어 36 36\n뒷타이어 36 36" (공기압 psi, 타이어 온도 °). 값이 없으면 null. */
+    public String tyreLines(String key) {
+        boolean p = "tpms".equals(key);
+        if (!p && !"tireTemp".equals(key)) return null;
+        String pre = p ? "obdTp" : "obdTt";
+        Double a = d(pre + "Fl"), b = d(pre + "Fr"), c = d(pre + "Rl"), e = d(pre + "Rr");
+        if (a == null || b == null || c == null || e == null) return null;
+        String u = p ? "" : "°";
+        return "앞타이어 " + Math.round(a) + u + " " + Math.round(b) + u + "\n뒷타이어 " + Math.round(c) + u + " " + Math.round(e) + u;
+    }
+
     public String big(String key, int fullRangeKm) {
+        String ty = tyreLines(key);
+        if (ty != null) return ty;
         if ("range".equals(key)) return range();
         if ("fuel".equals(key)) return fuelFraction(fullRangeKm) < 0 ? null : fuel(fullRangeKm);
         if ("outside".equals(key)) return acTemp();
@@ -366,7 +449,89 @@ public final class VehicleState {
             return "벨트 운전석 " + (db == null ? "--" : db == 1 ? "체결" : "풀림")
                     + ", 조수석 " + (ab == null ? "--" : ab == 1 ? "체결" : "풀림");
         }
+        return obd(key);
+    }
+
+    /** 블루투스 OBD 값 (수집기 키 obd*). 값이 없거나 이상하면 null. */
+    String obd(String key) {
+        if ("boost".equals(key)) {
+            Double map = d("obdMap"), baro = d("obdBaro");
+            if (map == null || map <= 0 || map > 400) return null;
+            double b = baro != null && baro > 60 && baro < 110 ? baro : 101.3;
+            return String.format(Locale.US, "부스트 %.2f bar", (map - b) / 100.0);
+        }
+        if ("fuelRate".equals(key)) {
+            Double f = d("obdFuel");
+            return f != null && f >= 0 && f < 200 ? "연료 소비 " + trim(f) + " L/h" : null;
+        }
+        if ("instEco".equals(key)) {
+            Double f = d("obdFuel"), sp = d("obdSpeed");
+            if (f == null || sp == null || sp < 5 || f <= 0.05) return null;
+            double e = sp / f;
+            return e < 100 ? "순간 연비 " + trim(e) + " km/L" : "순간 연비 99+ km/L";
+        }
+        if ("intake".equals(key)) return within(d("obdIat"), -40, 150, "흡기 ", "°", true);
+        if ("load".equals(key)) return within(d("obdLoad"), 0, 100, "부하 ", "%", true);
+        if ("throttle".equals(key)) return within(d("obdThr"), 0, 100, "스로틀 ", "%", true);
+        if ("maf".equals(key)) return within(d("obdMaf"), 0, 700, "공기 유량 ", " g/s", false);
+        if ("rail".equals(key)) {
+            Double r = d("obdRail");
+            return r != null && r > 0 && r < 300000 ? String.format(Locale.US, "레일 압력 %.1f MPa", r / 1000.0) : null;
+        }
+        if ("ureaLvl".equals(key)) return within(d("obdUrea"), 0, 100, "요소수 ", "%", true);
+        if ("egr".equals(key)) return within(d("obdEgr"), 0, 100, "EGR ", "%", true);
+        if ("ecuVolt".equals(key)) return within(d("obdVolt"), 5, 20, "전압 ", " V", false);
+        if ("torque".equals(key)) return within(d("obdTorque"), -125, 130, "토크 ", "%", true);
+        if ("dpf".equals(key)) return within(d("obdDpf"), -40, 1000, "DPF ", "°", true);
+        if ("egt".equals(key)) return within(d("obdEgt"), -40, 1200, "배기 ", "°", true);
+        if ("fuelTemp".equals(key)) return within(d("obdFuelT"), -40, 150, "연료 ", "°", true);
+        if ("atfTemp".equals(key)) return within(d("obdAtf"), -40, 200, "미션오일 ", "°", true);
+        if ("tpms".equals(key)) {
+            Double a = d("obdTpFl"), b = d("obdTpFr"), c = d("obdTpRl"), e = d("obdTpRr");
+            if (a == null || b == null || c == null || e == null) return null;
+            return "공기압 " + Math.round(a) + "·" + Math.round(b) + " / " + Math.round(c) + "·" + Math.round(e) + " psi";
+        }
+        if ("tireTemp".equals(key)) {
+            Double a = d("obdTtFl"), b = d("obdTtFr"), c = d("obdTtRl"), e = d("obdTtRr");
+            if (a == null || b == null || c == null || e == null) return null;
+            return "타이어 " + Math.round(a) + "·" + Math.round(b) + " / " + Math.round(c) + "·" + Math.round(e) + "°";
+        }
+        if ("crankTq".equals(key)) return within(d("obdCrankTq"), 0, 600, "크랭크 토크 ", " Nm", true);
+        if ("batSoh".equals(key)) return within(d("obdBatSoh"), 0, 100, "배터리 수명 ", "%", true);
+        if ("batSoc".equals(key)) return within(d("obdBatSoc"), 0, 100, "배터리 충전 ", "%", true);
+        if ("batTemp".equals(key)) return within(d("obdBatT"), -40, 90, "배터리 ", "°", true);
+        if ("dpfDist".equals(key)) return within(d("obdDpfDist"), 0, 50000, "DPF 재생 후 ", " km", true);
+        if ("dpfDp".equals(key)) return within(d("obdDpfDp"), 0, 1100, "DPF 차압 ", "", false);
+        if ("dpfReq".equals(key)) return within(d("obdDpfReq"), 0, 255, "매연 재생요청 ", "", true);
+        if ("dpfCnt".equals(key)) return within(d("obdDpfCnt"), 0, 255, "DPF 재생 ", "회", true);
+        if ("dpfFuel".equals(key)) return within(d("obdDpfFuel"), 0, 320, "재생 후 연료 ", " L", true);
         return null;
+    }
+
+    static String within(Double x, double lo, double hi, String label, String unit, boolean round) {
+        if (x == null || x < lo || x > hi) return null;
+        return label + (round ? String.valueOf(Math.round(x)) : trim(x)) + unit;
+    }
+
+    /** 블루투스 OBD 연결 상태 (설정 화면 확인 탭용) */
+    public String obdStatus() {
+        String t = obdState();
+        String e = v.get("obdErr"), n = v.get("obdTry");
+        if (n != null && !"0".equals(n)) t += " · 연결 시도 " + n + "회";
+        if (e != null && e.length() > 0) t += "\n  마지막 실패: " + e;
+        return t;
+    }
+
+    String obdState() {
+        String s = v.get("obd");
+        if (s == null) return "OBD: 수집기가 OBD 를 지원하지 않음 (업데이트 필요)";
+        if ("on".equals(s)) return "OBD: 연결됨";
+        if ("connecting".equals(s)) return "OBD: 어댑터에 연결 중";
+        if ("fail".equals(s)) return "OBD: 어댑터에 연결 못 함 (시동·어댑터 전원, 폰 연결 확인)";
+        if ("nocar".equals(s)) return "OBD: 어댑터는 연결됨, 차량 응답 없음 (시동 꺼짐?)";
+        if ("paused".equals(s)) return "OBD: 점검 패키지가 어댑터를 쓰는 중";
+        if ("off".equals(s)) return "OBD: 설정에서 끔 (widget=no)";
+        return "OBD: 어댑터 모름 (USB 의 palisade-obd.conf 에 mac= 를 적어 주세요)";
     }
 
     static String hm(Integer sec) {

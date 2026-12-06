@@ -1,0 +1,138 @@
+package com.palisade.aawidget;
+
+import android.graphics.Typeface;
+
+/**
+ * 상태 창 테마 (설정 > 글씨·색 > 테마). 0 기본은 예전 모양 그대로이고 글자색·배경색 설정을 따릅니다.
+ * 나머지는 디자인 시안 6개(글래스, 링, 캡슐, 계기판, 타일, 순정)를 옮긴 것이고, 투명도·크기 설정은 그대로 따릅니다.
+ */
+final class Theme {
+    static final String[] NAMES = {"기본", "글래스", "링 게이지", "한 줄 캡슐", "계기판", "타일", "순정"};
+
+    static final int CELL_PLAIN = 0, CELL_TILE = 1, CELL_RING = 2;
+    static final int FONT_BOLD = 0, FONT_MONO = 1, FONT_LIGHT = 2;
+
+    int bg = -1;            // 창 배경 RGB, -1 = 배경색 설정
+    int bg2 = -1;           // 아래쪽 그라데이션 RGB, -1 = 없음
+    boolean noBox;          // 창 배경 없이 칸마다 배경 (타일)
+    int value, label, sub;  // 글자색 ARGB, 0 = 글자색 설정에서 계산
+    int accent = 0xFF38BDF8;
+    int track = 0x33FFFFFF;
+    int stroke = 0x6638BDF8;
+    float strokeW = 2;
+    float radius = 20;
+    int font = FONT_BOLD;
+    int cells = CELL_PLAIN;
+    int cellBg;             // 타일 칸 RGB
+    boolean oneRow;         // 큰 글씨 칸을 한 줄로 (캡슐)
+    boolean header;         // 위쪽 제목 탭 (순정)
+    int bar = FuelBar.ROUND;
+    boolean labelTop;       // 이름을 값 위에 (계기판)
+    boolean warnPill;       // 경고 줄을 주황 바탕으로 (타일)
+
+    static Theme get(int n) {
+        Theme t = new Theme();
+        switch (n) {
+            case 1: // 글래스
+                t.bg = 0x0F1720;
+                t.value = 0xFFF8FAFC;
+                t.label = 0xFF94A3B8;
+                t.sub = 0xFFCBD5E1;
+                t.stroke = 0x29FFFFFF;
+                t.strokeW = 1;
+                t.radius = 26;
+                break;
+            case 2: // 링 게이지
+                t.bg = 0x0A0E14;
+                t.value = 0xFFF8FAFC;
+                t.label = 0xFF94A3B8;
+                t.sub = 0xFFCBD5E1;
+                t.stroke = 0;
+                t.radius = 26;
+                t.cells = CELL_RING;
+                t.track = 0xFF273241;
+                break;
+            case 3: // 한 줄 캡슐
+                t.bg = 0x0A0E14;
+                t.value = 0xFFF8FAFC;
+                t.label = 0xFF94A3B8;
+                t.sub = 0xFFCBD5E1;
+                t.stroke = 0x2E94A3B8;
+                t.strokeW = 1;
+                t.radius = 999;
+                t.oneRow = true;
+                t.bar = FuelBar.FLAT;
+                break;
+            case 4: // 계기판 (앰버)
+                t.bg = 0x050505;
+                t.value = 0xFFFFB020;
+                t.label = 0xFF8A7350;
+                t.sub = 0xFFB08A4A;
+                t.accent = 0xFFFFB020;
+                t.track = 0xFF3A2A0C;
+                t.stroke = 0xFF2B2417;
+                t.strokeW = 1;
+                t.radius = 6;
+                t.font = FONT_MONO;
+                t.bar = FuelBar.SEGMENTS;
+                t.labelTop = true;
+                break;
+            case 5: // 타일
+                t.noBox = true;
+                t.cellBg = 0x0A0E14;
+                t.value = 0xFFF8FAFC;
+                t.label = 0xFF94A3B8;
+                t.sub = 0xFFE2E8F0;
+                t.stroke = 0x2694A3B8;
+                t.strokeW = 1;
+                t.radius = 14;
+                t.cells = CELL_TILE;
+                t.warnPill = true;
+                break;
+            case 6: // 순정 느낌
+                t.bg = 0x1B2A3D;
+                t.bg2 = 0x0F1824;
+                t.value = 0xFFFFFFFF;
+                t.label = 0xFF7D8EA3;
+                t.sub = 0xFF9FB0C4;
+                t.accent = 0xFF4FA3FF;
+                t.track = 0xFF24364B;
+                t.stroke = 0xFF2C4058;
+                t.strokeW = 1;
+                t.radius = 4;
+                t.font = FONT_LIGHT;
+                t.header = true;
+                t.bar = FuelBar.FLAT;
+                break;
+            default:
+                break;
+        }
+        return t;
+    }
+
+    Typeface face(boolean bold) {
+        if (font == FONT_MONO) return Typeface.create(Typeface.MONOSPACE, bold ? Typeface.BOLD : Typeface.NORMAL);
+        if (font == FONT_LIGHT) return bold ? Typeface.create("sans-serif", Typeface.NORMAL) : Typeface.create("sans-serif-light", Typeface.NORMAL);
+        return bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT;
+    }
+
+    /** 링 게이지에 그릴 비율 (0~1). 모르면 -1 (빈 고리만). */
+    static float ringFraction(String key, String value, float fuel) {
+        if ("fuel".equals(key) || "range".equals(key)) return fuel;
+        if (value == null) return -1;
+        String num = value.replaceAll("[^0-9.\\-]", "");
+        float v;
+        try {
+            v = Float.parseFloat(num);
+        } catch (Throwable e) {
+            return -1;
+        }
+        float f;
+        if (value.endsWith("%")) f = v / 100f;
+        else if ("battery".equals(key)) f = (v - 11.5f) / 3f;
+        else if ("coolant".equals(key)) f = v / 120f;
+        else if ("rpm".equals(key)) f = v / 5000f;
+        else return -1;
+        return Math.max(0f, Math.min(1f, f));
+    }
+}

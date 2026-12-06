@@ -40,13 +40,14 @@ import java.util.List;
 public class OverlayService extends Service {
 
     public static final String PREFS = "aawidget";
-    public static final String K_MODE = "mode";       // "aa" | "aacp"(AA·카플레이) | "always" | "off"
+    public static final String K_MODE = "mode";       // DisplayMode: aacp, always, off (legacy aa accepted)
     public static final String K_RECENT_APPS = "recentApps"; // 최근 맨 앞에 온 앱 (카플레이 앱 이름 확인용)
     public static final String K_CORNER = "corner";   // 0 왼쪽 위, 1 오른쪽 위, 2 왼쪽 아래, 3 오른쪽 아래
     public static final String K_COMPACT = "compact";
     public static final String K_ALPHA = "alpha";     // 배경 불투명도 0~100 (0 = 완전 투명)
     public static final String K_TEXT_COLOR = "textColor"; // TEXT_COLORS 번호
     public static final String K_BG_COLOR = "bgColor";     // BG_COLORS 번호
+    public static final String K_THEME = "theme";          // Theme.NAMES 번호 (0 = 기본)
     public static final int SIZE_MIN = 50, SIZE_MAX = 150;
     public static final String[] TEXT_COLOR_NAMES = {"흰색", "노랑", "하늘", "초록", "주황", "검정"};
     public static final int[] TEXT_COLORS = {0xFFFFFFFF, 0xFFFDE047, 0xFF7DD3FC, 0xFF86EFAC, 0xFFFDBA74, 0xFF111111};
@@ -67,9 +68,27 @@ public class OverlayService extends Service {
     public static final String K_POS_Y = "posY";
     public static final String K_SHOW_PREFIX = "show_"; // show_range 등: false 면 상태 창에서 숨김
     public static final String ACTION_PREVIEW = "com.palisade.aawidget.PREVIEW";
+    public static final String ACTION_MODE_CHANGED = "com.palisade.aawidget.MODE_CHANGED";
     public static final String ACTION_REFRESH = "com.palisade.aawidget.REFRESH";
+    public static final String ACTION_SAY_TEST = "com.palisade.aawidget.SAY_TEST";
+    /** 음성 안내 결과 (점검 탭에 보여 줌) */
+    public static final String K_TTS_STATUS = "ttsStatus";
+    public static final String K_TTS_ENGINE = "ttsEngine"; // 음성 엔진 패키지 ("" = 헤드유닛 기본)
+    public static final String K_TTS_PITCH = "ttsPitch";   // 음높이 % (100 = 보통, 높이면 여성에 가까운 소리)
+    /** 미리 녹음한 음성 파일 폴더 (수집기가 패키지 voice/ 와 USB palisade-voice/ 에서 복사) */
+    public static final String VOICE_DIR = "/data/local/tmp/palisade-aawidget/voice";
 
-    static final String[] AA_PREFIXES = {"com.google.android.projection", "com.google.android.gms.car"};
+    /** name 의 녹음 파일 (dpf.mp3 등). 없으면 null. */
+    public static File voiceFile(String name) {
+        for (String ext : new String[]{".mp3", ".ogg", ".m4a", ".wav"}) {
+            File f = new File(VOICE_DIR, name + ext);
+            if (f.isFile() && f.canRead() && f.length() > 0) return f;
+        }
+        return null;
+    }
+
+    public static final String DPF_SPEECH = "DPF가 재생중입니다. 시속 60킬로미터 이상, 알피엠 1500 이상을 유지해주세요.";
+
     static final int PORT = 47820;
     static final String STATE_FILE = "/data/local/tmp/palisade-aawidget/state.txt";
 
@@ -86,12 +105,23 @@ public class OverlayService extends Service {
     private TextView extra;
     private TextView detail, warn, compactLine, status;
     private LinearLayout fullBox;
+    private LinearLayout pager; // 위젯 페이지 넘김 줄 (◀ 1 / 3 ▶), 페이지가 2장 이상일 때만
+    private TextView pageLabel;
     private FuelBar fuelBar;
     /** 큰 글씨 줄: 고른 값마다 칸 하나 (값, 아래 이름). 한 줄에 3칸씩 bigBox 안의 가로줄에 놓습니다. */
     private LinearLayout bigBox;
     private final java.util.Map<String, TextView> bigValues = new java.util.HashMap<String, TextView>();
     private final java.util.Map<String, View> bigCells = new java.util.LinkedHashMap<String, View>();
     private String bigFlow;
+    /** 둘째·셋째 줄도 칸 (값 위, 이름 아래). 한 줄에 3칸씩. */
+    private LinearLayout line2Box, line3Box;
+    private final java.util.Map<String, TextView> smallValues = new java.util.HashMap<String, TextView>();
+    private final java.util.Map<String, View> smallCells2 = new java.util.LinkedHashMap<String, View>();
+    private final java.util.Map<String, View> smallCells3 = new java.util.LinkedHashMap<String, View>();
+    private final java.util.Map<String, TextView> smallValues3 = new java.util.HashMap<String, TextView>();
+    private String flow2, flow3;
+    /** 칸 하나의 폭(px). 모든 줄이 같은 폭이라 세로로 가운데가 맞습니다. */
+    private int cellW;
     private final java.util.List<TextView> cellLabels = new java.util.ArrayList<TextView>();
 
     @Override
@@ -110,9 +140,11 @@ public class OverlayService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && ACTION_SAY_TEST.equals(intent.getAction())) announce("dpf", DPF_SPEECH);
         if (intent != null && ACTION_PREVIEW.equals(intent.getAction())) {
             previewUntil = SystemClock.uptimeMillis() + 15000L;
         }
+        if (intent != null && ACTION_MODE_CHANGED.equals(intent.getAction())) previewUntil = 0L;
         if (intent != null && (ACTION_REFRESH.equals(intent.getAction()) || ACTION_PREVIEW.equals(intent.getAction()))) {
             removeWindow(); // 위치·크기 설정을 다시 적용
         }
@@ -123,6 +155,20 @@ public class OverlayService extends Service {
 
     @Override
     public void onDestroy() {
+        if (player != null) {
+            try {
+                player.release();
+            } catch (Throwable ignored) {
+            }
+            player = null;
+        }
+        if (tts != null) {
+            try {
+                tts.shutdown();
+            } catch (Throwable ignored) {
+            }
+            tts = null;
+        }
         h.removeCallbacks(tick);
         removeWindow();
         super.onDestroy();
@@ -135,7 +181,7 @@ public class OverlayService extends Service {
         Notification n = new Notification.Builder(this)
                 .setSmallIcon(R.drawable.icon)
                 .setContentTitle(getString(R.string.app_name))
-                .setContentText("안드로이드 오토 상태 창 실행 중")
+                .setContentText(I18n.t("안드로이드 오토 상태 창 실행 중"))
                 .setContentIntent(pi)
                 .setOngoing(true)
                 .getNotification();
@@ -153,26 +199,19 @@ public class OverlayService extends Service {
     };
 
     private void step() {
-        String mode = prefs.getString(K_MODE, "aa");
+        String mode = prefs.getString(K_MODE, DisplayMode.PROJECTION);
         topPackage = topPackage();
         boolean preview = SystemClock.uptimeMillis() < previewUntil;
         noteTop(topPackage);
-        boolean want = preview || "always".equals(mode) || ("aa".equals(mode) && isAndroidAuto(topPackage))
-                || ("aacp".equals(mode) && (isAndroidAuto(topPackage) || isCarPlay(topPackage)));
+        boolean want = DisplayMode.shouldShow(mode, topPackage, preview);
         if (!want) {
             removeWindow();
             return;
         }
         fetchAsync();
         if (!shown) addWindow();
+        if (shown) syncMinis();
         render();
-    }
-
-    /** 카플레이 화면 앱: 이름에 carplay 가 들어간 패키지 (헤드유닛마다 이름이 달라 넓게 봅니다). */
-    static boolean isCarPlay(String pkg) {
-        if (pkg == null) return false;
-        String l = pkg.toLowerCase(java.util.Locale.US);
-        return l.contains("carplay") || l.contains("car_play") || l.contains("cplay");
     }
 
     private String lastNoted = "";
@@ -190,12 +229,6 @@ public class OverlayService extends Service {
             n++;
         }
         prefs.edit().putString(K_RECENT_APPS, sb.toString()).commit();
-    }
-
-    static boolean isAndroidAuto(String pkg) {
-        if (pkg == null) return false;
-        for (String p : AA_PREFIXES) if (pkg.startsWith(p)) return true;
-        return false;
     }
 
     @SuppressWarnings("deprecation")
@@ -281,13 +314,13 @@ public class OverlayService extends Service {
     }
 
     private TextView text(float sizePx, int color, boolean bold) {
-        TextView t = new TextView(this);
+        TextView t = new I18n.Text(this);
         t.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(sizePx));
         t.setTextColor(color);
         t.setSingleLine(true);
         // 배경이 옅으면 지도 위에서도 읽히게 글자에 그림자를 줍니다.
         if (textShadow) t.setShadowLayer(Math.max(2, px(3)), 0, Math.max(1, px(1)), mainColor == 0xFF111111 ? 0xCCFFFFFF : 0xE6000000);
-        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        if (bold || theme.font != Theme.FONT_BOLD) t.setTypeface(theme.face(bold));
         return t;
     }
 
@@ -305,35 +338,186 @@ public class OverlayService extends Service {
         t.setMaxLines(8);
     }
 
-    private LinearLayout cell(TextView value, String label) {
+    private View cell(String key, TextView value, String label) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setGravity(Gravity.CENTER_HORIZONTAL);
-        c.addView(value);
+        c.setGravity(theme.labelTop ? Gravity.LEFT : Gravity.CENTER_HORIZONTAL);
         TextView l = text(14 * fs(1), labelColor, true);
         l.setText(label);
-        c.addView(l);
+        // 값과 이름 모두 칸 폭을 꽉 채우고 가운데 정렬: "DPF" 처럼 짧은 이름도 값의 가운데 아래에 옵니다.
+        LinearLayout.LayoutParams fill = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        int g = theme.labelTop ? Gravity.LEFT : Gravity.CENTER_HORIZONTAL;
+        value.setGravity(g);
+        l.setGravity(g);
+        l.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        if (theme.labelTop) {
+            c.addView(l, fill);
+            c.addView(value, new LinearLayout.LayoutParams(fill));
+        } else {
+            c.addView(value, fill);
+            c.addView(l, new LinearLayout.LayoutParams(fill));
+        }
+        cellLabels.add(l);
+        if (theme.cells == Theme.CELL_TILE) { // 타일: 칸마다 둥근 배경
+            int alpha = Math.max(0, Math.min(100, prefs.getInt(K_ALPHA, 80)));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(((alpha * 255 / 100) << 24) | theme.cellBg);
+            bg.setCornerRadius(px(theme.radius));
+            bg.setStroke(Math.max(1, px(theme.strokeW)), theme.stroke);
+            c.setBackgroundDrawable(bg);
+            c.setPadding(px(14), px(8), px(14), px(8));
+            c.setMinimumWidth(px(130 * fs(1)));
+            return c;
+        }
+        if (theme.cells == Theme.CELL_RING) { // 링: 고리 안에 값과 이름
+            android.widget.FrameLayout f = new android.widget.FrameLayout(this);
+            int d = px(120 * fs(1));
+            RingView rv = new RingView(this, Math.max(3, px(8 * fs(1))), theme.track);
+            f.addView(rv, new android.widget.FrameLayout.LayoutParams(d, d, Gravity.CENTER_HORIZONTAL));
+            f.addView(c, new android.widget.FrameLayout.LayoutParams(d, d, Gravity.CENTER_HORIZONTAL));
+            c.setGravity(Gravity.CENTER);
+            value.setGravity(Gravity.CENTER);
+            l.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(12 * fs(1)));
+            l.setMaxWidth(Math.round(d * 0.7f));
+            l.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            rings.put(key, rv);
+            return f;
+        }
+        return c;
+    }
+
+    /** 타이어 공기압·온도는 앞/뒤 두 줄로 보여 줍니다. */
+    static boolean twoLine(String key) {
+        return "tpms".equals(key) || "tireTemp".equals(key);
+    }
+
+    private void twoLines(TextView t) {
+        t.setSingleLine(false);
+        t.setMaxLines(2);
+        t.setLineSpacing(0, 0.95f);
+    }
+
+    /** 둘째·셋째 줄 칸: 값(조금 작게) 위, 이름 아래, 둘 다 칸 가운데. */
+    private View smallCell(TextView value, String label, int line) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        TextView l = text(12 * fs(line), labelColor, true);
+        l.setText(label);
+        l.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        value.setGravity(Gravity.CENTER_HORIZONTAL);
+        l.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout.LayoutParams fill = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        c.addView(value, fill);
+        c.addView(l, new LinearLayout.LayoutParams(fill));
+        c.setPadding(0, px(4), 0, 0);
         cellLabels.add(l);
         return c;
     }
 
+    /** 위젯 폭(px). 0 이면 내용만큼(예전 방식). 설정의 "위젯 폭"(화면 폭의 %)에서 정합니다. */
+    int widgetWidth() {
+        int pct = prefs.getInt(K_WIDTH_PCT, WIDTH_DEFAULT);
+        if (pct <= 0) return 0;
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        return Math.round(Math.max(dm.widthPixels, dm.heightPixels) * Math.min(60, pct) / 100f);
+    }
+
+    /** 칸 안에 들어가게 글자를 줄입니다. */
+    private void fitCell(TextView tv, String v, float designSize) {
+        float base = px(designSize), inner = cellW - px(10);
+        android.graphics.Paint p = new android.graphics.Paint(tv.getPaint());
+        p.setTextSize(base);
+        float w = 0;
+        for (String line : I18n.t(v).split("\n")) w = Math.max(w, p.measureText(line)); // 두 줄 값은 긴 줄 기준
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, w > inner && inner > 0 ? base * inner / w : base);
+    }
+
+    /** 줄 하나를 칸 3개씩 가로줄로 놓습니다 (바뀔 때만). */
+    private String layoutCells(LinearLayout box, List<String> keys, java.util.Map<String, View> cells, String old) {
+        String flow = keys.toString();
+        if (flow.equals(old)) return old;
+        for (View cv : cells.values()) {
+            if (cv.getParent() != null) ((android.view.ViewGroup) cv.getParent()).removeView(cv);
+        }
+        box.removeAllViews();
+        LinearLayout r = null;
+        for (int k = 0; k < keys.size(); k++) {
+            if (k % VehicleState.PER_LINE == 0) {
+                r = new LinearLayout(this);
+                r.setOrientation(LinearLayout.HORIZONTAL);
+                r.setGravity(Gravity.CENTER_HORIZONTAL);
+                box.addView(r);
+            }
+            r.addView(cells.get(keys.get(k)), new LinearLayout.LayoutParams(cellW, LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
+        return flow;
+    }
+
     private void buildViews() {
+        I18n.load(prefs);
         cellLabels.clear();
+        rings.clear();
+        theme = Theme.get(prefs.getInt(K_THEME, 0));
+        // 글자색·배경색을 직접 고르면 테마 색보다 먼저 씁니다 (테마를 고르면 설정에서 두 값을 지워 테마 색으로 돌아갑니다).
+        boolean userText = prefs.contains(K_TEXT_COLOR) || theme.value == 0;
+        boolean userBg = prefs.contains(K_BG_COLOR) || (theme.bg < 0 && !theme.noBox);
+        if (userText) {
+            theme.value = 0;
+            theme.label = 0;
+            theme.sub = 0;
+        }
+        if (userBg) {
+            int rgb = BG_COLORS[Math.max(0, Math.min(BG_COLORS.length - 1, prefs.getInt(K_BG_COLOR, 0)))];
+            theme.bg = rgb;
+            theme.bg2 = -1;
+            theme.cellBg = rgb;
+        }
         int alpha = Math.max(0, Math.min(100, prefs.getInt(K_ALPHA, 80)));
-        mainColor = TEXT_COLORS[Math.max(0, Math.min(TEXT_COLORS.length - 1, prefs.getInt(K_TEXT_COLOR, 0)))];
-        subColor = (mainColor & 0x00FFFFFF) | 0xCC000000;   // 작은 글씨는 조금 옅게
-        labelColor = (mainColor & 0x00FFFFFF) | 0x99000000;
-        textShadow = alpha < 50;
-        int bgRgb = BG_COLORS[Math.max(0, Math.min(BG_COLORS.length - 1, prefs.getInt(K_BG_COLOR, 0)))];
+        mainColor = theme.value != 0 ? theme.value : TEXT_COLORS[Math.max(0, Math.min(TEXT_COLORS.length - 1, prefs.getInt(K_TEXT_COLOR, 0)))];
+        subColor = theme.sub != 0 ? theme.sub : (mainColor & 0x00FFFFFF) | 0xCC000000;   // 작은 글씨는 조금 옅게
+        labelColor = theme.label != 0 ? theme.label : (mainColor & 0x00FFFFFF) | 0x99000000;
+        textShadow = alpha < 50 || theme.noBox;
+        int bgRgb = theme.bg >= 0 ? theme.bg : BG_COLORS[Math.max(0, Math.min(BG_COLORS.length - 1, prefs.getInt(K_BG_COLOR, 0)))];
         LinearLayout box = new FitBox(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(px(20), px(12), px(20), px(12));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(((alpha * 255 / 100) << 24) | bgRgb);
-        bg.setCornerRadius(px(20));
-        // 완전 투명이면 테두리도 없앱니다.
-        if (alpha > 0) bg.setStroke(Math.max(1, px(2)), 0x6638BDF8);
-        box.setBackgroundDrawable(bg);
+        int a8 = (alpha * 255 / 100) << 24;
+        if (theme.noBox) {
+            box.setPadding(px(4), px(4), px(4), px(4));
+        } else {
+            box.setPadding(px(theme.oneRow ? 30 : 20), px(12), px(theme.oneRow ? 30 : 20), px(12));
+            GradientDrawable bg = theme.bg2 >= 0
+                    ? new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{a8 | bgRgb, a8 | theme.bg2})
+                    : new GradientDrawable();
+            if (theme.bg2 < 0) bg.setColor(a8 | bgRgb);
+            bg.setCornerRadius(px(Math.min(theme.radius, 200)));
+            // 완전 투명이면 테두리도 없앱니다.
+            if (alpha > 0 && theme.stroke != 0) bg.setStroke(Math.max(1, px(theme.strokeW)), theme.stroke);
+            box.setBackgroundDrawable(bg);
+        }
+        // 칸 폭: 위젯 폭을 정했으면 (폭 - 좌우 여백) / 3, 아니면 고정 칸 폭. 모든 줄이 같은 칸 폭을 씁니다.
+        int ww = widgetWidth();
+        int padH = box.getPaddingLeft() + box.getPaddingRight();
+        int tileGap = theme.cells == Theme.CELL_TILE ? px(8) : theme.cells == Theme.CELL_RING ? px(12) : 0;
+        cellW = ww > 0 ? (ww - padH) / VehicleState.PER_LINE - tileGap : px(170 * fs(1));
+        if (ww > 0) box.setMinimumWidth(ww);
+        if (theme.header) { // 순정: 위쪽 제목 탭과 파란 밑줄
+            LinearLayout hd = new LinearLayout(this);
+            hd.setOrientation(LinearLayout.VERTICAL);
+            TextView ht = text(15 * fs(1), 0xFFFFFFFF, false);
+            ht.setText("주행정보");
+            hd.addView(ht);
+            View ul = new FuelBar(this);
+            ((FuelBar) ul).setStyle(FuelBar.FLAT, theme.accent);
+            hd.addView(ul, new LinearLayout.LayoutParams(px(64 * fs(1)), Math.max(2, px(3))));
+            box.addView(hd);
+            View sep = new FuelBar(this);
+            ((FuelBar) sep).setStyle(FuelBar.FLAT, theme.stroke);
+            LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1);
+            sp.bottomMargin = px(8);
+            box.addView(sep, sp);
+        }
 
         compactLine = text(22 * fs(1), mainColor, true);
         // 화면보다 길면 자르지 않고 두 줄로 접습니다.
@@ -347,31 +531,77 @@ public class OverlayService extends Service {
         bigCells.clear();
         bigFlow = null;
         for (String[] it : VehicleState.VALUES) {
-            TextView v = text(30 * fs(1), mainColor, true);
+            TextView v = text((theme.cells == Theme.CELL_RING ? 26 : 30) * fs(1), mainColor, true);
+            if (twoLine(it[0])) twoLines(v);
             bigValues.put(it[0], v);
-            bigCells.put(it[0], cell(v, it[2]));
+            bigCells.put(it[0], cell(it[0], v, it[2]));
         }
         bigBox = new LinearLayout(this);
         bigBox.setOrientation(LinearLayout.VERTICAL);
         fullBox.addView(bigBox);
         // 연료 게이지 막대
         fuelBar = new FuelBar(this);
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(10));
+        fuelBar.setStyle(theme.bar, theme.track);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(theme.bar == FuelBar.FLAT ? 5 : 10));
         bp.topMargin = px(8);
         fullBox.addView(fuelBar, bp);
+        // 둘째·셋째 줄 글자(작게 보기와 미리보기 판단용, 화면에는 칸으로 놓음)
         detail = text(18 * fs(2), subColor, true);
-        wrap(detail);
-        detail.setGravity(Gravity.CENTER_HORIZONTAL);
-        detail.setPadding(0, px(6), 0, 0);
-        fullBox.addView(detail);
         extra = text(18 * fs(3), subColor, true);
-        extra.setGravity(Gravity.CENTER_HORIZONTAL);
-        wrap(extra);
-        fullBox.addView(extra);
-        warn = text(18 * fs(4), 0xFFF59E0B, true);
+        smallValues.clear();
+        smallValues3.clear();
+        smallCells2.clear();
+        smallCells3.clear();
+        flow2 = null;
+        flow3 = null;
+        for (String[] it : VehicleState.VALUES) {
+            TextView v2 = text(21 * fs(2), mainColor, true);
+            if (twoLine(it[0])) twoLines(v2);
+            smallValues.put(it[0], v2);
+            smallCells2.put(it[0], smallCell(v2, it[2], 2));
+            TextView v3 = text(21 * fs(3), mainColor, true);
+            if (twoLine(it[0])) twoLines(v3);
+            smallValues3.put(it[0], v3);
+            smallCells3.put(it[0], smallCell(v3, it[2], 3));
+        }
+        line2Box = new LinearLayout(this);
+        line2Box.setOrientation(LinearLayout.VERTICAL);
+        line2Box.setPadding(0, px(4), 0, 0);
+        fullBox.addView(line2Box);
+        line3Box = new LinearLayout(this);
+        line3Box.setOrientation(LinearLayout.VERTICAL);
+        line3Box.setPadding(0, px(4), 0, 0);
+        fullBox.addView(line3Box);
+        warn = text(18 * fs(4), theme.warnPill ? 0xFFFEF3C7 : 0xFFF59E0B, true);
         wrap(warn);
+        if (ww > 0) warn.setMaxWidth(ww - padH);
         warn.setGravity(Gravity.CENTER_HORIZONTAL);
-        fullBox.addView(warn);
+        if (theme.warnPill) { // 타일: 경고는 주황 바탕
+            GradientDrawable wb = new GradientDrawable();
+            wb.setColor(0xE678350F);
+            wb.setStroke(Math.max(1, px(2)), 0xFFF59E0B);
+            wb.setCornerRadius(px(theme.radius));
+            warn.setBackgroundDrawable(wb);
+            warn.setPadding(px(14), px(6), px(14), px(6));
+            LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            wp.topMargin = px(6);
+            fullBox.addView(warn, wp);
+        } else {
+            fullBox.addView(warn);
+        }
+        // 페이지 넘김 줄: ◀ 1 / 3 ▶ (설정에서 페이지를 2장 이상 만들었을 때만 보입니다)
+        pager = new LinearLayout(this);
+        pager.setOrientation(LinearLayout.HORIZONTAL);
+        pager.setGravity(Gravity.CENTER);
+        pager.setPadding(0, px(6), 0, 0);
+        TextView prev = pageButton("◀", -1);
+        pageLabel = text(16 * fs(3), labelColor, true);
+        pageLabel.setPadding(px(14), 0, px(14), 0);
+        TextView next = pageButton("▶", 1);
+        pager.addView(prev);
+        pager.addView(pageLabel);
+        pager.addView(next);
+        fullBox.addView(pager);
         box.addView(fullBox);
 
 
@@ -471,7 +701,7 @@ public class OverlayService extends Service {
             icon.setLayoutParams(ilp);
             v.addView(icon);
             for (String x : warnings) {
-                TextView t = new TextView(this);
+                TextView t = new I18n.Text(this);
                 t.setText(x);
                 t.setTextColor(Color.WHITE);
                 t.setTypeface(Typeface.DEFAULT_BOLD);
@@ -498,19 +728,28 @@ public class OverlayService extends Service {
     }
     private int mainColor = 0xFFFFFFFF, subColor = 0xCCFFFFFF, labelColor = 0x99FFFFFF;
     private boolean textShadow;
+    private Theme theme = Theme.get(0);
+    private final java.util.Map<String, RingView> rings = new java.util.HashMap<String, RingView>();
 
     /**
      * 끌어서 옮기기. 손가락이 조금(12px) 이상 움직이면 끌기로 보고 누르기·길게 누르기를 취소합니다.
      * 놓으면 위치를 저장합니다. 조금만 움직였으면 평소처럼 누르기/길게 누르기로 동작합니다.
      */
     private void attachDrag(final View v) {
+        attachDrag(v, null);
+    }
+
+    /** mini 가 null 이면 큰 창, 아니면 작은 창을 옮깁니다. */
+    private void attachDrag(final View v, final Mini mini) {
         v.setOnTouchListener(new View.OnTouchListener() {
             float downX, downY;
             int startX, startY;
             boolean dragging;
 
             public boolean onTouch(View view, android.view.MotionEvent e) {
-                if (winParams == null) return false;
+                WindowManager.LayoutParams wp = mini == null ? winParams : mini.lp;
+                View win = mini == null ? root : mini.view;
+                if (wp == null || win == null) return false;
                 switch (e.getActionMasked()) {
                     case android.view.MotionEvent.ACTION_DOWN: {
                         downX = e.getRawX();
@@ -532,11 +771,11 @@ public class OverlayService extends Service {
                         }
                         if (!dragging) return false;
                         DisplayMetrics dm = getResources().getDisplayMetrics();
-                        winParams.gravity = Gravity.TOP | Gravity.LEFT;
-                        winParams.x = Math.max(0, Math.min(dm.widthPixels - view.getWidth(), Math.round(startX + dx)));
-                        winParams.y = Math.max(0, Math.min(dm.heightPixels - view.getHeight(), Math.round(startY + dy)));
+                        wp.gravity = Gravity.TOP | Gravity.LEFT;
+                        wp.x = Math.max(0, Math.min(dm.widthPixels - view.getWidth(), Math.round(startX + dx)));
+                        wp.y = Math.max(0, Math.min(dm.heightPixels - view.getHeight(), Math.round(startY + dy)));
                         try {
-                            wm.updateViewLayout(root, winParams);
+                            wm.updateViewLayout(win, wp);
                         } catch (Throwable ignored) {
                         }
                         return true;
@@ -545,7 +784,8 @@ public class OverlayService extends Service {
                     case android.view.MotionEvent.ACTION_CANCEL:
                         if (dragging) {
                             dragging = false;
-                            prefs.edit().putInt(K_POS_X, winParams.x).putInt(K_POS_Y, winParams.y).commit();
+                            if (mini == null) prefs.edit().putInt(K_POS_X, wp.x).putInt(K_POS_Y, wp.y).commit();
+                            else prefs.edit().putInt(mini.pre + "x", wp.x).putInt(mini.pre + "y", wp.y).commit();
                             return true;
                         }
                         return false;
@@ -590,11 +830,313 @@ public class OverlayService extends Service {
         }
     }
 
+    // ------------------------------------------------------------ 음성 안내 (0.3.8)
+    private android.speech.tts.TextToSpeech tts;
+    private boolean ttsReady;
+    private String pendingSay;
+    private String ttsEngine; // 지금 만든 tts 의 엔진
+    /** DPF 재생 안내: 재생 한 번에 한 번만 읽습니다. 재생 표시가 5분 넘게 없어야 다음 재생에서 다시 읽습니다. */
+    private boolean dpfSpoken;
+    private long dpfGoneSince;
+
+    private void ttsStatus(String s) {
+        prefs.edit().putString(K_TTS_STATUS, new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
+                .format(new java.util.Date()) + " " + s).apply();
+    }
+
+    private android.media.MediaPlayer player;
+
+    /** 녹음 파일(voice/name.*)이 있으면 그것을 틀고, 없으면 음성 엔진으로 읽습니다. */
+    private void announce(String name, String text) {
+        File f = voiceFile(name);
+        if (f != null) {
+            try {
+                if (player != null) player.release();
+                player = new android.media.MediaPlayer();
+                final int stream = voiceStream(prefs);
+                player.setAudioStreamType(stream);
+                // 미디어 서버는 /data/local/tmp 를 열 권한이 없어서, 앱이 연 파일을 넘깁니다 (경로로 넘기면 prepare 실패).
+                FileInputStream in = new FileInputStream(f);
+                try {
+                    player.setDataSource(in.getFD());
+                    player.prepare();
+                } finally {
+                    in.close();
+                }
+                final android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                int focus = am.requestAudioFocus(null, stream, android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
+                player.setOnCompletionListener(new android.media.MediaPlayer.OnCompletionListener() {
+                    public void onCompletion(android.media.MediaPlayer mp) {
+                        mp.release();
+                        if (player == mp) player = null;
+                        am.abandonAudioFocus(null);
+                    }
+                });
+                player.start();
+                ttsStatus("녹음 파일 재생 " + f.getName() + " · " + streamName(stream) + " 채널 · 볼륨 "
+                        + am.getStreamVolume(stream) + "/" + am.getStreamMaxVolume(stream) + (focus == 1 ? "" : " · 오디오 포커스 거절"));
+                return;
+            } catch (Throwable t) {
+                ttsStatus("녹음 파일 재생 실패 " + f.getName() + " " + t.getClass().getSimpleName() + " · 음성 엔진으로 읽음");
+                if (player != null) {
+                    try {
+                        player.release();
+                    } catch (Throwable ignored) {
+                    }
+                    player = null;
+                }
+            }
+        }
+        say(text);
+    }
+
+    /** 음성 출력 채널 (설정 > 음성 출력 채널). 헤드유닛마다 들리는 채널이 달라 고를 수 있게 했습니다. */
+    public static final String K_VOICE_STREAM = "voiceStream";
+    public static final int[] VOICE_STREAMS = {android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.STREAM_NOTIFICATION,
+            android.media.AudioManager.STREAM_ALARM, android.media.AudioManager.STREAM_SYSTEM, android.media.AudioManager.STREAM_RING};
+    public static final String[] VOICE_STREAM_NAMES = {"음악", "알림", "알람", "시스템", "벨소리"};
+
+    static int voiceStream(SharedPreferences p) {
+        int i = p.getInt(K_VOICE_STREAM, 0);
+        return VOICE_STREAMS[Math.max(0, Math.min(VOICE_STREAMS.length - 1, i))];
+    }
+
+    static String streamName(int stream) {
+        for (int i = 0; i < VOICE_STREAMS.length; i++) if (VOICE_STREAMS[i] == stream) return VOICE_STREAM_NAMES[i];
+        return String.valueOf(stream);
+    }
+
+    private void say(final String msg) {
+        String eng = prefs.getString(K_TTS_ENGINE, "");
+        if (tts != null && !eng.equals(ttsEngine)) { // 설정에서 엔진을 바꿨으면 다시 만듭니다
+            try {
+                tts.shutdown();
+            } catch (Throwable ignored) {
+            }
+            tts = null;
+            ttsReady = false;
+        }
+        if (tts != null && ttsReady) {
+            speakNow(msg);
+            return;
+        }
+        pendingSay = msg;
+        if (tts != null) return; // 준비 중
+        try {
+            ttsEngine = eng;
+            android.speech.tts.TextToSpeech.OnInitListener l = new android.speech.tts.TextToSpeech.OnInitListener() {
+                public void onInit(int st) {
+                    if (st != android.speech.tts.TextToSpeech.SUCCESS) {
+                        ttsStatus("음성 엔진 없음 (" + st + ")");
+                        try {
+                            tts.shutdown();
+                        } catch (Throwable ignored) {
+                        }
+                        tts = null;
+                        return;
+                    }
+                    ttsReady = true;
+                    if (pendingSay != null) speakNow(pendingSay);
+                    pendingSay = null;
+                }
+            };
+            tts = eng.length() == 0 ? new android.speech.tts.TextToSpeech(this, l)
+                    : new android.speech.tts.TextToSpeech(this, l, eng);
+        } catch (Throwable t) {
+            ttsStatus("음성 엔진 오류 " + t.getClass().getSimpleName());
+            tts = null;
+        }
+    }
+
+    private void speakNow(String msg) {
+        try {
+            int lang = tts.setLanguage(java.util.Locale.KOREAN);
+            int pitch = Math.max(50, Math.min(200, prefs.getInt(K_TTS_PITCH, 100)));
+            tts.setPitch(pitch / 100f);
+            java.util.HashMap<String, String> p = new java.util.HashMap<String, String>();
+            p.put(android.speech.tts.TextToSpeech.Engine.KEY_PARAM_STREAM, String.valueOf(voiceStream(prefs)));
+            int r = tts.speak(msg, android.speech.tts.TextToSpeech.QUEUE_FLUSH, p);
+            String eng = tts.getDefaultEngine();
+            ttsStatus("읽음 " + (r == 0 ? "성공" : "실패 " + r) + " · 엔진 " + eng
+                    + (lang < 0 ? " · 한국어 미지원(" + lang + ")" : " · 한국어") + " · 음높이 " + pitch + "%");
+        } catch (Throwable t) {
+            ttsStatus("읽기 오류 " + t.getClass().getSimpleName());
+        }
+    }
+
+    private void dpfVoice(VehicleState s, boolean fresh, java.util.Set<String> hidden) {
+        if (!fresh) return;
+        long now = SystemClock.uptimeMillis();
+        if (s.dpfRegen()) {
+            dpfGoneSince = 0;
+            if (!dpfSpoken && !hidden.contains("dpfWarn") && !hidden.contains("dpfVoice")) {
+                dpfSpoken = true;
+                announce("dpf", DPF_SPEECH);
+            }
+        } else if (dpfSpoken) {
+            if (dpfGoneSince == 0) dpfGoneSince = now;
+            else if (now - dpfGoneSince > 5 * 60 * 1000L) dpfSpoken = false;
+        }
+    }
+
+    // ------------------------------------------------------------ 작은 창 2개 (0.3.8)
+    /** 작은 창 n (1, 2) 설정: mini1_a, mini1_b = 값 키 ("" 없음), mini1_x, mini1_y = 끌어 놓은 위치 */
+    public static final String K_MINI_PREFIX = "mini";
+    public static final int MINI_COUNT = 2;
+
+    static final class Mini {
+        final int n;
+        final String pre;
+        View view;
+        WindowManager.LayoutParams lp;
+        final TextView[] values = new TextView[2];
+        final TextView[] labels = new TextView[2];
+        final View[] cells = new View[2];
+        String keys; // 창을 만들 때 고른 값 (바뀌면 다시 만듭니다)
+        int color;   // 이 창의 글자색
+
+        Mini(int n) {
+            this.n = n;
+            this.pre = K_MINI_PREFIX + n + "_";
+        }
+    }
+
+    private final Mini[] minis = {new Mini(1), new Mini(2)};
+
+    /** 작은 창마다 따로 정하는 모양: mini1_size(글자 크기 %), mini1_tc(글자색 번호), mini1_bg(배경색 번호), mini1_alpha(불투명도).
+     *  -1 이면 큰 창 설정을 따릅니다. */
+    public static final String MS_SIZE = "size", MS_TEXT = "tc", MS_BG = "bg", MS_ALPHA = "alpha";
+
+    static int miniStyle(SharedPreferences p, int n, String what) {
+        return p.getInt(K_MINI_PREFIX + n + "_" + what, MS_SIZE.equals(what) ? 100 : -1);
+    }
+
+    static String miniKey(SharedPreferences p, int n, int slot) {
+        return p.getString(K_MINI_PREFIX + n + "_" + (slot == 0 ? "a" : "b"), "");
+    }
+
+    private void syncMinis() {
+        for (Mini m : minis) {
+            String a = miniKey(prefs, m.n, 0), b = miniKey(prefs, m.n, 1);
+            String keys = a + "|" + b;
+            boolean want = a.length() > 0 || b.length() > 0;
+            if (m.view != null && (!want || !keys.equals(m.keys))) removeMini(m);
+            if (want && m.view == null) addMini(m, a, b);
+        }
+    }
+
+    private void addMini(final Mini m, String a, String b) {
+        try {
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.HORIZONTAL);
+            box.setGravity(Gravity.CENTER_VERTICAL);
+            box.setPadding(px(14), px(8), px(14), px(8));
+            int a0 = miniStyle(prefs, m.n, MS_ALPHA), b0 = miniStyle(prefs, m.n, MS_BG), t0 = miniStyle(prefs, m.n, MS_TEXT);
+            int alpha = Math.max(0, Math.min(100, a0 >= 0 ? a0 : prefs.getInt(K_ALPHA, 80)));
+            int bgRgb = b0 < 0 && theme.bg >= 0 ? theme.bg : b0 < 0 && theme.noBox ? theme.cellBg
+                    : BG_COLORS[Math.max(0, Math.min(BG_COLORS.length - 1, b0 >= 0 ? b0 : prefs.getInt(K_BG_COLOR, 0)))];
+            m.color = t0 >= 0 ? TEXT_COLORS[Math.min(TEXT_COLORS.length - 1, t0)] : mainColor;
+            int lblColor = t0 < 0 && theme.label != 0 ? theme.label : (m.color & 0x00FFFFFF) | 0x99000000;
+            float sz = Math.max(50, Math.min(250, miniStyle(prefs, m.n, MS_SIZE))) / 100f;
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(((alpha * 255 / 100) << 24) | bgRgb);
+            bg.setCornerRadius(px(Math.min(theme.radius, 60)));
+            if (alpha > 0 && theme.stroke != 0) bg.setStroke(Math.max(1, px(theme.strokeW)), theme.stroke);
+            box.setBackgroundDrawable(bg);
+            String[] ks = {a, b};
+            for (int k = 0; k < 2; k++) {
+                if (ks[k].length() == 0) continue;
+                TextView v = text(30 * sz, m.color, true);
+                miniShadow(v, alpha, m.color);
+                LinearLayout c = new LinearLayout(this);
+                c.setOrientation(LinearLayout.VERTICAL);
+                c.setGravity(Gravity.CENTER_HORIZONTAL);
+                c.addView(v);
+                TextView l = text(14 * sz, lblColor, true);
+                miniShadow(l, alpha, m.color);
+                l.setText(VehicleState.bigLabel(ks[k]));
+                c.addView(l);
+                m.values[k] = v;
+                m.labels[k] = l;
+                m.cells[k] = c;
+                LinearLayout.LayoutParams cp = cellParams();
+                cp.leftMargin = px(8);
+                cp.rightMargin = px(8);
+                box.addView(c, cp);
+            }
+            box.setOnLongClickListener(new View.OnLongClickListener() {
+                public boolean onLongClick(View v) {
+                    Intent i = new Intent(OverlayService.this, SettingsActivity.class);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                    return true;
+                }
+            });
+            WindowManager.LayoutParams lp = params();
+            lp.gravity = Gravity.TOP | Gravity.LEFT;
+            int x = prefs.getInt(m.pre + "x", -1), y = prefs.getInt(m.pre + "y", -1);
+            if (x >= 0 && y >= 0) {
+                lp.x = x;
+                lp.y = y;
+            } else { // 처음엔 왼쪽 위에 아래로 차례로
+                lp.x = px(24);
+                lp.y = px(24 + (m.n - 1) * 130);
+            }
+            lp.setTitle("PalisadeAaWidgetMini" + m.n);
+            wm.addView(box, lp);
+            m.view = box;
+            m.lp = lp;
+            m.keys = a + "|" + b;
+            attachDrag(box, m);
+        } catch (Throwable t) {
+            m.view = null;
+        }
+    }
+
+    /** 작은 창은 자기 불투명도·글자색으로 그림자를 정합니다 (배경이 옅으면 그림자). */
+    private void miniShadow(TextView t, int alpha, int color) {
+        if (alpha < 50) t.setShadowLayer(Math.max(2, px(3)), 0, Math.max(1, px(1)), color == 0xFF111111 ? 0xCCFFFFFF : 0xE6000000);
+        else t.setShadowLayer(0, 0, 0, 0);
+    }
+
+    private void removeMini(Mini m) {
+        if (m.view != null) {
+            try {
+                wm.removeView(m.view);
+            } catch (Throwable ignored) {
+            }
+        }
+        m.view = null;
+        m.lp = null;
+        m.keys = null;
+        for (int k = 0; k < 2; k++) {
+            m.values[k] = null;
+            m.labels[k] = null;
+            m.cells[k] = null;
+        }
+    }
+
+    private void renderMinis(VehicleState s, int full, boolean lowFuel, java.util.Set<String> hidden) {
+        for (Mini m : minis) {
+            if (m.view == null) continue;
+            String[] ks = {miniKey(prefs, m.n, 0), miniKey(prefs, m.n, 1)};
+            for (int k = 0; k < 2; k++) {
+                if (m.values[k] == null) continue;
+                String v = s.big(ks[k], full);
+                m.values[k].setText(v == null ? "--" : v);
+                boolean orange = ("battery".equals(ks[k]) && s.batteryLow()) || ("fuel".equals(ks[k]) && lowFuel);
+                m.values[k].setTextColor(orange ? 0xFFF59E0B : m.color);
+                m.labels[k].setVisibility(hidden.contains("labels") ? View.GONE : View.VISIBLE);
+            }
+        }
+    }
+
     private void removeWindow() {
         h.removeCallbacks(hideAlert);
         hideAlert.run();
         if (!shown || root == null) {
             shown = false;
+            for (Mini m : minis) removeMini(m);
             return;
         }
         try {
@@ -603,6 +1145,7 @@ public class OverlayService extends Service {
         }
         shown = false;
         root = null;
+        for (Mini m : minis) removeMini(m);
     }
 
     private void render() {
@@ -613,10 +1156,12 @@ public class OverlayService extends Service {
         java.util.Set<String> hidden = hiddenItems(prefs);
         List<String> w = hidden.contains("warn") ? new java.util.ArrayList<String>() : s.warnings();
         if (hidden.contains("urea")) w.remove(VehicleState.UREA_WARN);
+        if (hidden.contains("dpfWarn")) w.remove(VehicleState.DPF_WARN);
         // 새로 생긴 경고는 화면 가운데에 5초 동안 크게 띄웁니다 (경고 줄을 꺼도 팝업은 따로 켜고 끕니다).
         if (fresh) {
             List<String> all = s.warnings();
             if (hidden.contains("urea")) all.remove(VehicleState.UREA_WARN);
+            if (hidden.contains("dpfWarn")) all.remove(VehicleState.DPF_WARN);
             List<String> fresh1 = new java.util.ArrayList<String>();
             for (String x : all) if (!lastWarnings.contains(x)) fresh1.add(x);
             lastWarnings.clear();
@@ -634,7 +1179,10 @@ public class OverlayService extends Service {
         boolean lowFuel = s.warnings().contains("연료 부족") || (fr >= 0 && fr < 0.15f);
         // 설정에서 고른 줄대로 나눕니다 (1 = 큰 글씨, 2·3 = 작은 글씨, 0 = 끔).
         List<String> l1 = new java.util.ArrayList<String>(), l2 = new java.util.ArrayList<String>(), l3 = new java.util.ArrayList<String>();
+        // 페이지: 2장 이상이면 지금 페이지에 넣은 항목만 보여 줍니다 (경고는 모든 페이지에).
+        int pages = pageCount(prefs), page = curPage(prefs);
         for (String[] it : VehicleState.VALUES) {
+            if (pages > 1 && pageOf(prefs, it[0]) != page) continue;
             int ln = lineOf(prefs, it[0]);
             (ln == 1 ? l1 : ln == 2 ? l2 : ln == 3 ? l3 : new java.util.ArrayList<String>()).add(it[0]);
         }
@@ -646,8 +1194,14 @@ public class OverlayService extends Service {
             bigShown.add(k);
             TextView tv = bigValues.get(k);
             tv.setText(v);
+            if (!theme.oneRow && rings.get(k) == null) fitCell(tv, v, 30 * fs(1));
             boolean orange = ("battery".equals(k) && s.batteryLow()) || ("fuel".equals(k) && lowFuel);
             tv.setTextColor(orange ? 0xFFF59E0B : mainColor);
+            RingView rv = rings.get(k);
+            if (rv != null) {
+                rv.set(Theme.ringFraction(k, v, fr), orange ? 0xFFF59E0B : ringColor(k));
+                fitRing(tv, v, 26 * fs(1));
+            }
         }
         String flow = bigShown.toString();
         if (!flow.equals(bigFlow)) { // 바뀔 때만 다시 놓습니다
@@ -657,27 +1211,51 @@ public class OverlayService extends Service {
             }
             bigBox.removeAllViews();
             LinearLayout r = null;
+            int per = theme.oneRow ? 99 : VehicleState.PER_LINE;
             for (int k = 0; k < bigShown.size(); k++) {
-                if (k % VehicleState.PER_LINE == 0) {
+                if (theme.oneRow && k > 0) { // 캡슐: 칸 사이 세로 줄
+                    View dv = new View(this);
+                    dv.setBackgroundColor(0x33FFFFFF);
+                    LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(Math.max(1, px(1)), px(40 * fs(1)));
+                    dp.gravity = Gravity.CENTER_VERTICAL;
+                    r.addView(dv, dp);
+                }
+                if (k % per == 0) {
                     r = new LinearLayout(this);
                     r.setOrientation(LinearLayout.HORIZONTAL);
                     r.setGravity(Gravity.CENTER_HORIZONTAL);
                     if (k > 0) r.setPadding(0, px(6), 0, 0);
                     bigBox.addView(r);
                 }
-                r.addView(bigCells.get(bigShown.get(k)), cellParams());
+                LinearLayout.LayoutParams lp = theme.oneRow ? cellParams()
+                        : new LinearLayout.LayoutParams(cellW, LinearLayout.LayoutParams.WRAP_CONTENT);
+                if (theme.cells == Theme.CELL_TILE) {
+                    lp.leftMargin = px(4);
+                    lp.rightMargin = px(4);
+                } else if (theme.cells == Theme.CELL_RING) {
+                    lp.leftMargin = px(6);
+                    lp.rightMargin = px(6);
+                }
+                r.addView(bigCells.get(bigShown.get(k)), lp);
             }
         }
         bigBox.setVisibility(bigShown.isEmpty() ? View.GONE : View.VISIBLE);
 
-        fuelBar.setVisibility(fr < 0 || hidden.contains("fuelBar") ? View.GONE : View.VISIBLE);
-        fuelBar.set(fr < 0 ? 0f : fr, lowFuel ? 0xFFF59E0B : 0xFF38BDF8);
+        fuelBar.setVisibility(fr < 0 || hidden.contains("fuelBar") || page != 1 ? View.GONE : View.VISIBLE);
+        pager.setVisibility(pages > 1 ? View.VISIBLE : View.GONE);
+        if (pages > 1) {
+            StringBuilder dots = new StringBuilder(page + " / " + pages + "  ");
+            for (int k = 1; k <= pages; k++) dots.append(k == page ? "●" : "○");
+            pageLabel.setText(dots.toString());
+        }
+        fuelBar.set(fr < 0 ? 0f : fr, lowFuel ? 0xFFF59E0B : theme.accent);
         String d = s.lineText(l2, full);
         detail.setText(d);
-        detail.setVisibility(d.length() > 0 ? View.VISIBLE : View.GONE);
         String ex = s.lineText(l3, full);
         extra.setText(ex);
-        extra.setVisibility(ex.length() > 0 ? View.VISIBLE : View.GONE);
+        // 둘째·셋째 줄: 값이 있는 항목만 칸으로 (수치 위, 이름 아래)
+        flow2 = fillLine(s, full, l2, smallValues, smallCells2, line2Box, flow2, 2);
+        flow3 = fillLine(s, full, l3, smallValues3, smallCells3, line3Box, flow3, 3);
         warn.setText(join(w));
         warn.setVisibility(w.isEmpty() ? View.GONE : View.VISIBLE);
 
@@ -692,6 +1270,8 @@ public class OverlayService extends Service {
         compactLine.setText(c);
 
         for (TextView l : cellLabels) l.setVisibility(hidden.contains("labels") ? View.GONE : View.VISIBLE);
+        renderMinis(s, full, lowFuel, hidden);
+        dpfVoice(s, fresh, hidden);
         // 미디어 줄(곡 정보·재생 버튼)은 뺐습니다: 이 헤드유닛에서 안드로이드 오토 음악은 곡 정보를 넘기지 않고
         // 미디어 키도 받지 않았습니다 (실차, 2026-12-03).
 
@@ -705,8 +1285,85 @@ public class OverlayService extends Service {
         }
     }
 
+    /** ◀ / ▶ 단추. 누르면 앞·뒤 페이지로 (끝에서는 처음/마지막으로 돌아갑니다). */
+    private TextView pageButton(String t, final int step) {
+        TextView b = text(20 * fs(3), mainColor, true);
+        b.setText(t);
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(px(18), px(4), px(18), px(4));
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(0x33FFFFFF);
+        g.setCornerRadius(px(14));
+        b.setBackgroundDrawable(g);
+        b.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                int n = pageCount(prefs);
+                int cur = curPage(prefs);
+                int nx = ((cur - 1 + step) % n + n) % n + 1;
+                prefs.edit().putInt(K_CUR_PAGE, nx).commit();
+                render();
+            }
+        });
+        return b;
+    }
+
+    private String fillLine(VehicleState s, int full, List<String> keys, java.util.Map<String, TextView> values,
+                            java.util.Map<String, View> cells, LinearLayout box, String old, int line) {
+        List<String> shown = new java.util.ArrayList<String>();
+        for (String k : keys) {
+            String v = s.big(k, full);
+            if (v == null) continue;
+            shown.add(k);
+            TextView tv = values.get(k);
+            tv.setText(v);
+            fitCell(tv, v, 21 * fs(line));
+        }
+        String f = layoutCells(box, shown, cells, old);
+        box.setVisibility(shown.isEmpty() ? View.GONE : View.VISIBLE);
+        return f;
+    }
+
+    /** 링 안에 값이 들어가게 글자를 줄입니다 (고리 안쪽 폭의 약 70%). */
+    private void fitRing(TextView tv, String v, float designSize) {
+        float base = px(designSize), inner = px(120 * fs(1)) * 0.70f;
+        android.graphics.Paint p = new android.graphics.Paint(tv.getPaint());
+        p.setTextSize(base);
+        float w = p.measureText(v);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, w > inner ? base * inner / w : base);
+    }
+
+    /** 링 게이지 색: 연료 파랑, 배터리 초록, 요소수 보라, 냉각수·rpm 주황 */
+    private int ringColor(String k) {
+        if ("battery".equals(k)) return 0xFF34D399;
+        if ("ureaLvl".equals(k)) return 0xFFA78BFA;
+        if ("coolant".equals(k) || "rpm".equals(k)) return 0xFFF59E0B;
+        return theme.accent;
+    }
+
     /** 설정에서 끈 항목 키 목록 */
     public static final String K_LINE_PREFIX = "line_"; // line_range 등: 0 끔, 1 큰 글씨 줄, 2 둘째 줄, 3 셋째 줄
+
+    public static final String K_WIDTH_PCT = "widthPct";   // 위젯 폭: 화면 폭의 % (0 = 내용만큼)
+    public static final int WIDTH_DEFAULT = 33;            // 처음 값: 안드로이드 오토 넓은 화면의 미디어 칸 폭쯤
+    public static final String K_PAGES = "pages";          // 위젯 페이지 수 1~3
+    public static final String K_PAGE_PREFIX = "page_";    // page_range 등: 그 항목이 나올 페이지 (1~3)
+    public static final String K_CUR_PAGE = "curPage";     // 지금 보고 있는 페이지
+    public static final int MAX_PAGES = 3;
+
+    static int pageCount(SharedPreferences p) {
+        return Math.max(1, Math.min(MAX_PAGES, p.getInt(K_PAGES, 1)));
+    }
+
+    /** 항목이 나올 페이지. 페이지 수를 줄여 없어진 페이지에 있던 항목은 1페이지에 나옵니다. */
+    static int pageOf(SharedPreferences p, String key) {
+        int v = p.getInt(K_PAGE_PREFIX + key, 1);
+        return v >= 1 && v <= pageCount(p) ? v : 1;
+    }
+
+    static int curPage(SharedPreferences p) {
+        int v = p.getInt(K_CUR_PAGE, 1);
+        return v >= 1 && v <= pageCount(p) ? v : 1;
+    }
 
     /** 값이 나올 줄. 예전 켜기/끄기 설정(show_키)이 있으면 그것을 따릅니다. */
     static int lineOf(SharedPreferences p, String key) {
