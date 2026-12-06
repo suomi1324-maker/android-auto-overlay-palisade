@@ -1,4 +1,10 @@
-## Android Auto Overlay for Palisade 0.3.12
+## Android Auto Overlay for Palisade 0.3.13
+
+- Stock-style theme: the header underline and separator no longer stretch the window to the full screen width.
+- Ring gauges: the value is shrunk to fit inside the ring, and the label is smaller.
+- Themes and colours: choosing a theme starts with the theme's colours; choosing a text or background colour afterwards now applies on top of any theme (previously only in Default).
+
+### 0.3.12
 
 - Seven widget themes, picked in the Text & colour tab ("테마"): Default (the previous look, follows the text and background colour settings), Glass, Ring gauges, Single-line capsule, Instrument (amber monospace digits, 10-segment fuel bar), Tiles (one card per value, orange warning band) and Stock-style (navy gradient panel, "주행정보" header tab with a blue underline). Transparency and size settings apply to every theme. Small widgets whose style is "same as main" follow the theme.
 

@@ -96,7 +96,7 @@ public class SettingsActivity extends Activity {
         // 글씨·색
         p = pages[2];
         p.addView(label("테마"));
-        p.addView(small("기본 외 테마는 테마 색을 씁니다 (글자색·배경색 설정은 기본 테마에서만 적용). 투명도·크기는 모든 테마에 적용됩니다."));
+        p.addView(small("테마를 고르면 테마 색으로 시작하고, 아래에서 글자색·배경색을 고르면 그 색이 테마 위에 적용됩니다. 투명도·크기는 모든 테마에 적용됩니다."));
         themeRow = row();
         p.addView(themeRow);
         themeRow2 = row();
@@ -572,7 +572,8 @@ public class SettingsActivity extends Activity {
             Button bt = choice(Theme.NAMES[i], i == th);
             bt.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
-                    prefs.edit().putInt(OverlayService.K_THEME, c).commit();
+                    // 테마를 고르면 직접 고른 글자색·배경색을 지워 테마 색으로 시작합니다.
+                    prefs.edit().putInt(OverlayService.K_THEME, c).remove(OverlayService.K_TEXT_COLOR).remove(OverlayService.K_BG_COLOR).commit();
                     changed();
                 }
             });
@@ -585,7 +586,8 @@ public class SettingsActivity extends Activity {
 
     private void colorRow(LinearLayout r, final String key, String[] names) {
         r.removeAllViews();
-        int cur = prefs.getInt(key, 0);
+        // 테마 색을 쓰는 중이면(값을 고르지 않음) 아무것도 표시하지 않습니다.
+        int cur = prefs.contains(key) || prefs.getInt(OverlayService.K_THEME, 0) == 0 ? prefs.getInt(key, 0) : -1;
         for (int i = 0; i < names.length; i++) {
             final int c = i;
             Button bt = choice(names[i], i == cur);

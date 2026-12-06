@@ -357,7 +357,7 @@ public class OverlayService extends Service {
         if (theme.cells == Theme.CELL_TILE) { // 타일: 칸마다 둥근 배경
             int alpha = Math.max(0, Math.min(100, prefs.getInt(K_ALPHA, 80)));
             GradientDrawable bg = new GradientDrawable();
-            bg.setColor(((Math.max(alpha, 30) * 255 / 100) << 24) | theme.cellBg);
+            bg.setColor(((alpha * 255 / 100) << 24) | theme.cellBg);
             bg.setCornerRadius(px(theme.radius));
             bg.setStroke(Math.max(1, px(theme.strokeW)), theme.stroke);
             c.setBackgroundDrawable(bg);
@@ -372,6 +372,10 @@ public class OverlayService extends Service {
             f.addView(rv, new android.widget.FrameLayout.LayoutParams(d, d));
             f.addView(c, new android.widget.FrameLayout.LayoutParams(d, d, Gravity.CENTER));
             c.setGravity(Gravity.CENTER);
+            value.setGravity(Gravity.CENTER);
+            l.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(12 * fs(1)));
+            l.setMaxWidth(Math.round(d * 0.7f));
+            l.setEllipsize(android.text.TextUtils.TruncateAt.END);
             rings.put(key, rv);
             return f;
         }
@@ -382,6 +386,20 @@ public class OverlayService extends Service {
         cellLabels.clear();
         rings.clear();
         theme = Theme.get(prefs.getInt(K_THEME, 0));
+        // 글자색·배경색을 직접 고르면 테마 색보다 먼저 씁니다 (테마를 고르면 설정에서 두 값을 지워 테마 색으로 돌아갑니다).
+        boolean userText = prefs.contains(K_TEXT_COLOR) || theme.value == 0;
+        boolean userBg = prefs.contains(K_BG_COLOR) || (theme.bg < 0 && !theme.noBox);
+        if (userText) {
+            theme.value = 0;
+            theme.label = 0;
+            theme.sub = 0;
+        }
+        if (userBg) {
+            int rgb = BG_COLORS[Math.max(0, Math.min(BG_COLORS.length - 1, prefs.getInt(K_BG_COLOR, 0)))];
+            theme.bg = rgb;
+            theme.bg2 = -1;
+            theme.cellBg = rgb;
+        }
         int alpha = Math.max(0, Math.min(100, prefs.getInt(K_ALPHA, 80)));
         mainColor = theme.value != 0 ? theme.value : TEXT_COLORS[Math.max(0, Math.min(TEXT_COLORS.length - 1, prefs.getInt(K_TEXT_COLOR, 0)))];
         subColor = theme.sub != 0 ? theme.sub : (mainColor & 0x00FFFFFF) | 0xCC000000;   // 작은 글씨는 조금 옅게
@@ -410,12 +428,12 @@ public class OverlayService extends Service {
             TextView ht = text(15 * fs(1), 0xFFFFFFFF, false);
             ht.setText("주행정보");
             hd.addView(ht);
-            View ul = new View(this);
-            ul.setBackgroundColor(theme.accent);
+            View ul = new FuelBar(this);
+            ((FuelBar) ul).setStyle(FuelBar.FLAT, theme.accent);
             hd.addView(ul, new LinearLayout.LayoutParams(px(64 * fs(1)), Math.max(2, px(3))));
             box.addView(hd);
-            View sep = new View(this);
-            sep.setBackgroundColor(theme.stroke);
+            View sep = new FuelBar(this);
+            ((FuelBar) sep).setStyle(FuelBar.FLAT, theme.stroke);
             LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1);
             sp.bottomMargin = px(8);
             box.addView(sep, sp);
@@ -1036,7 +1054,10 @@ public class OverlayService extends Service {
             boolean orange = ("battery".equals(k) && s.batteryLow()) || ("fuel".equals(k) && lowFuel);
             tv.setTextColor(orange ? 0xFFF59E0B : mainColor);
             RingView rv = rings.get(k);
-            if (rv != null) rv.set(Theme.ringFraction(k, v, fr), orange ? 0xFFF59E0B : ringColor(k));
+            if (rv != null) {
+                rv.set(Theme.ringFraction(k, v, fr), orange ? 0xFFF59E0B : ringColor(k));
+                fitRing(tv, v, 26 * fs(1));
+            }
         }
         String flow = bigShown.toString();
         if (!flow.equals(bigFlow)) { // 바뀔 때만 다시 놓습니다
@@ -1110,6 +1131,15 @@ public class OverlayService extends Service {
             status.setVisibility(View.VISIBLE);
             status.setText("차량 정보 연결 중… (수집기 확인)");
         }
+    }
+
+    /** 링 안에 값이 들어가게 글자를 줄입니다 (고리 안쪽 폭의 약 70%). */
+    private void fitRing(TextView tv, String v, float designSize) {
+        float base = px(designSize), inner = px(120 * fs(1)) * 0.70f;
+        android.graphics.Paint p = new android.graphics.Paint(tv.getPaint());
+        p.setTextSize(base);
+        float w = p.measureText(v);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, w > inner ? base * inner / w : base);
     }
 
     /** 링 게이지 색: 연료 파랑, 배터리 초록, 요소수 보라, 냉각수·rpm 주황 */
