@@ -227,6 +227,8 @@ public final class Live {
             state = "on";
             if (cycle % 3 == 1) tcu(elm); // 변속기 단수는 세 번에 한 번
             if (cycle % 20 == 2) dpfLog(elm); // DPF 기록은 자주 바뀌지 않아 스무 번에 한 번
+            if (cycle % 10 == 5) tpms(elm); // 타이어 공기압은 열 번에 한 번
+            if (cycle % 20 == 12) battery(elm); // 배터리 센서는 스무 번에 한 번
             flush();
             drive(gearRaw);
             sleep(watching() ? 150L : 4000L);
@@ -338,6 +340,57 @@ public final class Live {
             put("obdDpfReq", req >= 0 ? String.valueOf(req) : null, now);
             put("obdDpfFuel", fuel >= 0 ? String.format(Locale.US, "%.1f", fuel * 1.2549) : null, now);
             put("obdDpfCnt", cnt >= 0 ? String.valueOf(cnt) : null, now);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** BCM(7A0) 22 C00B: 바퀴별 공기압(psi)·온도. 읽기 전용, 끝나면 7DF 로 되돌립니다. */
+    private void tpms(Elm elm) {
+        try {
+            String r;
+            try {
+                elm.cmd("ATSH7A0", 2000);
+                r = elm.cmd("22C00B", 3000).replace(" ", "");
+            } finally {
+                elm.cmd("ATSH7DF", 2000);
+            }
+            int[] p = ObdParse.uds(r, ObdParse.BCM_HDR, "C00B");
+            if (p == null) p = ObdParse.uds(r, null, "C00B");
+            int off = ObdParse.tpmsOffset(p);
+            if (off == Integer.MIN_VALUE) return;
+            long now = System.currentTimeMillis();
+            String[] k = {"Fl", "Fr", "Rl", "Rr"};
+            for (int i = 0; i < 4; i++) {
+                int pr = ObdParse.bits(p, ObdParse.TPMS_BIX[i][0], 8, off), t = ObdParse.bits(p, ObdParse.TPMS_BIX[i][1], 8, off);
+                put("obdTp" + k[i], String.format(Locale.US, "%.1f", pr / 5.0), now);
+                put("obdTt" + k[i], String.valueOf(t - 50), now);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 엔진(7E0) 22 ED27: 12V 배터리 센서 (충전량·수명·온도·전류). OBDb 정의, 읽기 전용. */
+    private void battery(Elm elm) {
+        try {
+            String r;
+            try {
+                elm.cmd("ATSH7E0", 2000);
+                r = elm.cmd("22ED27", 3000).replace(" ", "");
+            } finally {
+                elm.cmd("ATSH7DF", 2000);
+            }
+            int[] b = ObdParse.uds(r, ObdParse.ECU_HDR, "ED27");
+            if (b == null) return;
+            int off = ed03Off != Integer.MIN_VALUE ? ed03Off : 0;
+            int soc = ObdParse.bits(b, 72, 8, off), soh = ObdParse.bits(b, 80, 8, off), t = ObdParse.bits(b, 64, 8, off);
+            int cur = ObdParse.bits(b, 48, 8, off), v = ObdParse.bits(b, 56, 8, off);
+            if (soh < 0 || soh > 100 || soc < 0 || soc > 100) return; // 기준이 안 맞으면 버림
+            long now = System.currentTimeMillis();
+            put("obdBatSoh", String.valueOf(soh), now);
+            put("obdBatSoc", String.valueOf(soc), now);
+            if (t >= 0) put("obdBatT", String.format(Locale.US, "%.1f", t / 2.0 - 40), now);
+            if (cur >= 0) put("obdBatA", String.format(Locale.US, "%.1f", cur / 10.0), now);
+            if (v >= 0) put("obdBatV", String.format(Locale.US, "%.2f", v * 12.75 / 255 + 6), now);
         } catch (Throwable ignored) {
         }
     }

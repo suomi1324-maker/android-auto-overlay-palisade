@@ -115,6 +115,23 @@ public final class ObdParse {
     }
 
     public static final String ECU_HDR = "7E8";
+    public static final String BCM_HDR = "7A8";
+
+    /** 22 C00B 바퀴별 (공기압 bix, 온도 bix): 앞왼, 앞오, 뒤왼, 뒤오. OBDb (~2025년식 배치), 실차 09:28 확인. */
+    public static final int[][] TPMS_BIX = {{32, 40}, {64, 72}, {128, 136}, {96, 104}};
+
+    /** 공기압 4개가 10~60 psi, 온도가 -40~120°C 인 기준(0 또는 -24). 없으면 Integer.MIN_VALUE */
+    public static int tpmsOffset(int[] p) {
+        for (int off : new int[]{0, -24}) {
+            boolean ok = true;
+            for (int[] w : TPMS_BIX) {
+                int pr = bits(p, w[0], 8, off), t = bits(p, w[1], 8, off);
+                if (pr < 50 || pr > 300 || t < 10 || t > 170) ok = false;
+            }
+            if (ok) return off;
+        }
+        return Integer.MIN_VALUE;
+    }
 
     /**
      * 22 ED03 (엔진 DPF 기록) 기준 보정값. 마지막 재생 때 누적거리 + 재생 후 주행거리 = 지금 누적거리 가 맞는 기준을 찾습니다.

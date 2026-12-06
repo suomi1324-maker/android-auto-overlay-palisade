@@ -1,4 +1,9 @@
-## Android Auto Overlay for Palisade 0.3.15
+## Android Auto Overlay for Palisade 0.3.16
+
+- Tyre pressures are read all the time now (body controller 7A0, read-only `22 C00B`, every tenth cycle): "공기압 35·34 / 35·35 psi" (front left·right / rear left·right) on line 3 by default; tyre temperatures as an optional item. Layout and offset confirmed on the car (09:28 check: 34-35 psi, 17-18 °C).
+- 12 V battery sensor from the engine ECU (read-only `22 ED27`, OBDb definition): battery health (SOH, line 3 by default), charge and temperature as items. Allowlist: `22 ED27`.
+
+### 0.3.15
 
 - "차량 제어 조사 실행" now lists every function of the body control service (BCM) and reads every argument-less getter, like the climate service. Getters that can return personal data (modem/USIM/IMEI/MSISDN/EID, digital key, charging station IDs, provisioning) are skipped. Still read-only. Collector 0.1.16.
 

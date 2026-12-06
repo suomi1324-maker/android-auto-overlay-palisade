@@ -132,6 +132,13 @@ public class HostTest {
         eq(-1, ObdParse.bits(new int[]{1}, 8, 8, 0), "범위 밖");
         eq("D6", VehicleState.parse("t=1;pgsP=0;park=0;pgsR=0;pgsN=0;obdGearX=6;obdGear=3").gear(), "변속기 단수 우선");
         eq("미션오일 50°", VehicleState.parse("t=1;obdAtf=50").small("atfTemp", 0), "미션오일 온도");
+        {
+            // 실차 09:28 의 22 C00B 답 (C00B 뒤 바이트)
+            int[] p = {0xFF,0xFF,0xFF,0x80,0xAF,0x44,0x04,0x00,0xAB,0x44,0x04,0x00,0xAF,0x44,0x04,0x00,0xAD,0x43,0x04,0x00,0x44,0x92,0xA9,0x92};
+            eq("0", String.valueOf(ObdParse.tpmsOffset(p)), "공기압 기준");
+            eq("공기압 35·34 / 35·35 psi", VehicleState.parse("t=1;obdTpFl=35.0;obdTpFr=34.2;obdTpRl=34.6;obdTpRr=35.0").small("tpms", 0), "공기압 줄");
+            eq("배터리 수명 87%", VehicleState.parse("t=1;obdBatSoh=87").small("batSoh", 0), "배터리 수명");
+        }
         eq("DPF 재생 후 123 km", VehicleState.parse("t=1;obdDpfDist=123.4").small("dpfDist", 0), "DPF 재생 후 거리");
         {
             // 22 ED03: 마지막 재생 누적 10000.000 km + 재생 후 123.456 km = 누적 10123.456 km (did 뒤 바이트, 기준 0)

@@ -313,6 +313,9 @@ public final class VehicleState {
             {"egr", "EGR (OBD)", "EGR", "0"}, {"ecuVolt", "ECU 전압 (OBD)", "전압", "0"},
             {"torque", "엔진 토크 (OBD)", "토크", "0"}, {"dpf", "DPF 온도 (OBD)", "DPF", "0"},
             {"egt", "배기 온도 (OBD)", "배기", "0"}, {"atfTemp", "미션오일 온도 (OBD)", "미션오일", "0"},
+            {"tpms", "타이어 공기압 (OBD, 앞·앞 / 뒤·뒤)", "공기압", "3"}, {"tireTemp", "타이어 온도 (OBD)", "타이어", "0"},
+            {"batSoh", "12V 배터리 수명 (OBD)", "배터리 수명", "3"}, {"batSoc", "12V 배터리 충전량 (OBD)", "배터리 충전", "0"},
+            {"batTemp", "12V 배터리 온도 (OBD)", "배터리", "0"},
             {"dpfDist", "DPF 재생 후 주행거리 (OBD)", "재생 후", "3"}, {"dpfDp", "DPF 차압 (OBD)", "DPF 차압", "0"},
             {"dpfReq", "매연 재생요청 횟수 (OBD)", "재생요청", "0"}, {"dpfCnt", "DPF 재생 횟수 (OBD)", "DPF 재생", "0"},
             {"dpfFuel", "재생 후 연료 사용 (OBD)", "재생 후 연료", "0"}, {"ureaLvl", "요소수 잔량 (OBD)", "요소수", "3"},
@@ -451,6 +454,19 @@ public final class VehicleState {
         if ("dpf".equals(key)) return within(d("obdDpf"), -40, 1000, "DPF ", "°", true);
         if ("egt".equals(key)) return within(d("obdEgt"), -40, 1200, "배기 ", "°", true);
         if ("atfTemp".equals(key)) return within(d("obdAtf"), -40, 200, "미션오일 ", "°", true);
+        if ("tpms".equals(key)) {
+            Double a = d("obdTpFl"), b = d("obdTpFr"), c = d("obdTpRl"), e = d("obdTpRr");
+            if (a == null || b == null || c == null || e == null) return null;
+            return "공기압 " + Math.round(a) + "·" + Math.round(b) + " / " + Math.round(c) + "·" + Math.round(e) + " psi";
+        }
+        if ("tireTemp".equals(key)) {
+            Double a = d("obdTtFl"), b = d("obdTtFr"), c = d("obdTtRl"), e = d("obdTtRr");
+            if (a == null || b == null || c == null || e == null) return null;
+            return "타이어 " + Math.round(a) + "·" + Math.round(b) + " / " + Math.round(c) + "·" + Math.round(e) + "°";
+        }
+        if ("batSoh".equals(key)) return within(d("obdBatSoh"), 0, 100, "배터리 수명 ", "%", true);
+        if ("batSoc".equals(key)) return within(d("obdBatSoc"), 0, 100, "배터리 충전 ", "%", true);
+        if ("batTemp".equals(key)) return within(d("obdBatT"), -40, 90, "배터리 ", "°", true);
         if ("dpfDist".equals(key)) return within(d("obdDpfDist"), 0, 50000, "DPF 재생 후 ", " km", true);
         if ("dpfDp".equals(key)) return within(d("obdDpfDp"), 0, 1100, "DPF 차압 ", "", false);
         if ("dpfReq".equals(key)) return within(d("obdDpfReq"), 0, 255, "매연 재생요청 ", "", true);
