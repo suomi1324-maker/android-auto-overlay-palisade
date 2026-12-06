@@ -31,7 +31,7 @@ A NEMESIS package for the Gen5W head unit (Android 4.4, Hyundai Palisade LX2 wit
 
 Tap the widget to shrink/enlarge it, drag it to move it, and long-press it to open the settings.
 
-The app only **reads** values from the stock vehicle services and the OBD adapter and never changes any vehicle setting. OBD commands are limited to an allowlist of adapter setup, Mode 01 current values and a few read-only manufacturer data requests (`22` reads). Vehicle values are exchanged only inside the head unit (127.0.0.1) and are never sent anywhere else. **No data is sent to the internet or to any server**: OBD check results, drive logs and diagnostic logs are stored only on the head unit and your USB stick, and the developer collects no user data. The one exception to read-only is the fault-code clear, which runs only when you put an order file on the USB stick and start it yourself.
+The app only **reads** values from the stock vehicle services and the OBD adapter and never changes any vehicle setting. OBD commands are limited to an allowlist of adapter setup, Mode 01 current values and a few read-only manufacturer data requests (`22` reads). Vehicle values are exchanged only inside the head unit (127.0.0.1) and are never sent anywhere else. **No data is sent to the internet or to any server**: OBD check results, drive logs and diagnostic logs are stored only on the head unit and your USB stick, and the developer collects no user data. The one exception to read-only is the trouble-code clear, which runs only when you press it yourself in Settings → Advanced.
 
 ## Layout
 

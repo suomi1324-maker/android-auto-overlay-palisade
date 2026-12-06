@@ -45,7 +45,7 @@ Settings has four tabs. Switch the language to English in the first tab under "�
 - **Default**: language (한국어/English), display mode, theme, widget width (fit to media panel), number of pages, fuel settings.
 - **Items**: only the items that are on, page by page. Pick a line (large, second, third) for each, or ✕ to turn it off. "+ Add item" adds items; "Turn all items off" clears everything so you can turn on just the ones you want.
 - **Look**: text colour, background colour, transparency, window size, text size per line.
-- **Advanced**: OBD check, event recording, voice alerts.
+- **Advanced**: OBD check, clear trouble codes, event recording, voice alerts.
 
 To fit the widget over Android Auto's media panel, set "Widget width" in the Default tab to the panel's width and drag the widget over the top of the media card. The playback controls below stay visible.
 
@@ -102,13 +102,16 @@ This file contains your adapter's address: do not share the USB stick's contents
 | OBD: off in settings | Remove `widget=no` from `palisade-obd.conf` |
 | OBD: adapter unknown | Put `mac=` in `palisade-obd.conf` on the USB stick and run the OBD check once |
 
-### 4-5. Clearing fault codes (optional, manual only)
+### 4-5. Clearing trouble codes (optional, manual only)
 
-Clearing fault codes is the only clear command this app ever sends to the car, and only when you do it yourself.
+Clearing trouble codes is the only clear command this app ever sends to the car, and only when you press it yourself.
 
-1. Create `palisade-obd-clear.txt` in the USB root with a single line: `CLEAR`.
-2. With the **engine off and the ignition on (IGN ON), parked**, open settings → Advanced → Run OBD check.
-3. The fault codes are recorded first, then cleared once. Nothing is cleared while the engine is running. The order file is renamed after use so it is not used again.
+1. Park, **switch the engine off and turn the ignition on (IGN ON)**. Leave the adapter plugged in. With the USB stick plugged in, the codes are saved to it before clearing.
+2. Long-press the widget to open settings → **Advanced → Clear trouble codes**, then press "Clear" in the confirmation.
+3. The trouble codes are recorded first, then cleared once. Nothing is cleared while the engine runs or the car moves. A "OBD 고장코드 지우기: …" notice appears after 1 to 5 minutes.
+4. If the fault has not been fixed, the warning light comes back.
+
+Putting `palisade-obd-clear.txt` with a single `CLEAR` line in the USB root and pressing "Run OBD check" does the same clear (the older way; the file is renamed after use).
 
 ### 4-6. Cautions
 
@@ -118,7 +121,7 @@ Clearing fault codes is the only clear command this app ever sends to the car, a
 
 ## 5. Read-only and privacy
 
-- The overlay only **reads** values from the car's own services and the OBD adapter. OBD commands are limited to an allowlist (adapter setup, Mode 01 current values, a few read-only manufacturer requests `22`). The only exception is the manual fault-code clear in 4-5.
+- The overlay only **reads** values from the car's own services and the OBD adapter. OBD commands are limited to an allowlist (adapter setup, Mode 01 current values, a few read-only manufacturer requests `22`). The only exception is the manual trouble-code clear in 4-5.
 - **No data is sent to the internet or to any server.** OBD check results, drive logs and diagnostic logs are stored only on the head unit and on your USB stick. The developer does not collect any user data.
 - Logs saved to USB have Bluetooth addresses partly masked.
 

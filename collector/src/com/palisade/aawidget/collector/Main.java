@@ -38,6 +38,7 @@ public class Main {
     static final int EVENT_PORT = 47822; // 설정 화면의 "이벤트 기록": 순정 서비스 알림을 3분 동안 기록
     static final int PORT = 47820;
     static final int CLIMATE_PORT = 47824; // 설정 화면의 "열선·통풍 조사": 함수 목록과 관련 시스템 파일을 USB 로 (읽기 전용)
+    static final int OBD_CLEAR_PORT = 47825; // 설정 화면의 "고장코드 지우기": run.sh clear (사용자가 확인창에서 직접 누를 때만)
     static final int OBD_PORT = 47823; // 설정 화면의 "OBD 점검": 같은 패키지의 OBD 점검기(obd/bin/run.sh)를 root 로 실행
     static final String STATE_DIR = "/data/local/tmp/palisade-aawidget";
 
@@ -172,6 +173,13 @@ public class Main {
             }, "aawidget-obdcheck");
             ob.setDaemon(true);
             ob.start();
+            Thread oc = new Thread(new Runnable() {
+                public void run() {
+                    serveObd(OBD_CLEAR_PORT, "clear");
+                }
+            }, "aawidget-obdclear");
+            oc.setDaemon(true);
+            oc.start();
             Thread cl = new Thread(new Runnable() {
                 public void run() {
                     serveClimateScan();
@@ -439,12 +447,17 @@ public class Main {
     }
 
     static void serveObdCheck() {
+        serveObd(OBD_PORT, "check");
+    }
+
+    /** OBD 점검기 실행: mode "check" 는 점검(읽기 전용), "clear" 는 고장코드 기록 뒤 한 번 지우기 (엔진 정지 때만). */
+    static void serveObd(int port, String mode) {
         try {
-            ServerSocket ss = new ServerSocket(OBD_PORT, 2, InetAddress.getByName("127.0.0.1"));
+            ServerSocket ss = new ServerSocket(port, 2, InetAddress.getByName("127.0.0.1"));
             while (true) {
                 Socket s = ss.accept();
                 try {
-                    String r = run("/system/bin/sh", "/data/nemesis/apps/palisade.aawidget/obd/bin/run.sh");
+                    String r = run("/system/bin/sh", "/data/nemesis/apps/palisade.aawidget/obd/bin/run.sh", mode);
                     OutputStream out = s.getOutputStream();
                     out.write((r == null || r.length() == 0 ? "OBD 점검기를 실행하지 못했습니다" : r).getBytes("UTF-8"));
                     out.flush();
@@ -457,7 +470,7 @@ public class Main {
                 }
             }
         } catch (Throwable t) {
-            System.err.println("aawidget: obd check server failed: " + t);
+            System.err.println("aawidget: obd " + mode + " server failed: " + t);
         }
     }
 

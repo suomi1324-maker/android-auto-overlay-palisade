@@ -1,6 +1,7 @@
 ## Android Auto Overlay for Palisade 1.0.0
 
 - Public build: nothing is uploaded anywhere. The OBD check, the survey and the drive/DTC logs are saved only on the head unit and copied to the USB stick (`palisade-obd/` folder). The hand-off to a separate cloud-upload app has been removed.
+- Settings → Advanced: a "Clear trouble codes" button with a confirmation. It records the stored codes first and clears them once, only with the engine off (ignition on) and the car stopped. The USB order file still works.
 - Install and usage guides in Korean and English: `docs/INSTALL.ko.md`, `docs/INSTALL.md` (including how to pair and set up a Bluetooth OBD2 adapter).
 
 ### 0.3.24

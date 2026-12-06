@@ -12,7 +12,15 @@ if probe_running; then
   echo "점검이 이미 진행 중입니다. 끝나면 알림이 뜹니다."
   exit 0
 fi
-# 고장코드 지우기는 USB 에 지시 파일이 있을 때, 이 실행 버튼으로만 합니다 (설치·시동 때 자동으로 하지 않음).
+# 고장코드 지우기는 사용자가 직접 할 때만 합니다 (설치·시동 때 자동으로 하지 않음):
+# 설정 → 고급 → 고장코드 지우기 (확인창 뒤 인자 clear), 또는 USB 에 지시 파일을 두고 점검 실행.
+if [ "$1" = clear ]; then
+  (probe_now manual clear; rm "$PIDFILE" 2>/dev/null) </dev/null >/dev/null 2>&1 &
+  echo $! > "$PIDFILE"
+  echo "고장코드 지우기를 시작했습니다. 고장코드를 먼저 기록한 뒤, 시동이 꺼져 있고(회전수 0) 멈춰 있을 때만 지웁니다."
+  echo "엔진이 돌고 있으면 지우지 않습니다. 1~5분 뒤 알림이 뜹니다. 기록: USB palisade-obd/ 폴더"
+  exit 0
+fi
 if take_clear_order; then
   (probe_now manual clear; rm "$PIDFILE" 2>/dev/null) </dev/null >/dev/null 2>&1 &
   echo $! > "$PIDFILE"

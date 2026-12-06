@@ -271,6 +271,37 @@ public class SettingsActivity extends Activity {
         });
         p.addView(ob);
 
+        p.addView(label("고장코드 지우기"));
+        p.addView(small("저장된 고장코드를 USB 에 기록한 뒤 한 번 지웁니다. 시동을 끄고 전원(IGN ON)만 켠 정차 상태에서만 지우고, 엔진이 돌고 있으면 지우지 않습니다 (1~5분)."));
+        final TextView clrInfo = small("");
+        p.addView(clrInfo);
+        Button cl = button("고장코드 지우기");
+        cl.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                new android.app.AlertDialog.Builder(SettingsActivity.this)
+                        .setTitle(I18n.t("고장코드 지우기"))
+                        .setMessage(I18n.t("차량의 고장코드와 경고등 기록이 지워집니다. 지우기 전 코드는 USB 에 남깁니다. 고장 원인이 고쳐지지 않았으면 경고등이 다시 켜집니다. 계속할까요?"))
+                        .setPositiveButton(I18n.t("지우기"), new android.content.DialogInterface.OnClickListener() {
+                            public void onClick(android.content.DialogInterface d, int w) {
+                                clrInfo.setText(I18n.t("시작하는 중…"));
+                                new Thread(new Runnable() {
+                                    public void run() {
+                                        final String r = request(47825, 30000);
+                                        runOnUiThread(new Runnable() {
+                                            public void run() {
+                                                clrInfo.setText(r);
+                                            }
+                                        });
+                                    }
+                                }).start();
+                            }
+                        })
+                        .setNegativeButton(I18n.t("닫기"), null)
+                        .show();
+            }
+        });
+        p.addView(cl);
+
         p.addView(label("열선·통풍·창문·공조 조사 (읽기 전용)"));
         p.addView(small("열선·통풍 자동 켜기를 만들기 전 조사입니다. 순정 공조·차체 서비스의 열선·통풍·창문·에어컨·히터 함수 목록과 관련 시스템 파일을 USB palisade-climate 폴더에 복사합니다 (수십 MB, 1~3분). 차에는 아무것도 보내지 않습니다."));
         final TextView climInfo = small("");

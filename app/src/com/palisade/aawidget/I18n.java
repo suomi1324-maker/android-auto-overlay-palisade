@@ -59,6 +59,9 @@ public final class I18n {
             {"모든 값의 표시줄을 끔으로 바꿉니다. 필요한 항목만 다시 켜세요.", "Sets every value's line to Off. Turn back on only the ones you need."},
             {"표시 항목 전체 끄기", "Turn all items off"},
             {"모두 끄기", "Turn all off"},
+            {"차량의 고장코드와 경고등 기록이 지워집니다. 지우기 전 코드는 USB 에 남깁니다. 고장 원인이 고쳐지지 않았으면 경고등이 다시 켜집니다. 계속할까요?", "The car's trouble codes and warning-light records will be cleared. The codes are saved to the USB drive first. If the fault is not fixed, the warning light will come back. Continue?"},
+            {"저장된 고장코드를 USB 에 기록한 뒤 한 번 지웁니다. 시동을 끄고 전원(IGN ON)만 켠 정차 상태에서만 지우고, 엔진이 돌고 있으면 지우지 않습니다 (1~5분).", "Saves the stored trouble codes to the USB drive, then clears them once. Only clears when parked with the engine off and the ignition on (IGN ON); nothing is cleared while the engine runs (1-5 min)."},
+            {"고장코드 지우기", "Clear trouble codes"},
             {"언어 / Language", "Language"},
             {"열선·통풍 자동 켜기를 만들기 전 조사입니다. 순정 공조·차체 서비스의 열선·통풍·창문·에어컨·히터 함수 목록과 관련 시스템 파일을 USB palisade-climate 폴더에 복사합니다 (수십 MB, 1~3분). 차에는 아무것도 보내지 않습니다.", "Survey before building automatic seat heating/ventilation. Copies the function lists of the stock climate and body services (seat heat, ventilation, windows, A/C, heater) and related system files to the palisade-climate folder on the USB drive (tens of MB, 1-3 min). Nothing is sent to the car."},
             {"녹음 파일 없음: USB 의 palisade-voice/dpf.mp3 를 넣고 다시 켜면 그 목소리로 나옵니다. 지금은 음성 엔진으로 읽습니다.", "No recording: put palisade-voice/dpf.mp3 on the USB drive and restart to use that voice. The speech engine is used for now."},
@@ -347,6 +350,7 @@ public final class I18n {
             {"파랑", "Blue"},
             {"약 ", "~"},
             {"끔", "Off"},
+            {"지우기", "Clear"},
     };
 
     public static String t(String s) {
