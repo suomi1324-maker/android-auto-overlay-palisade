@@ -1143,7 +1143,11 @@ public class OverlayService extends Service {
 
         fuelBar.setVisibility(fr < 0 || hidden.contains("fuelBar") || page != 1 ? View.GONE : View.VISIBLE);
         pager.setVisibility(pages > 1 ? View.VISIBLE : View.GONE);
-        if (pages > 1) pageLabel.setText(page + " / " + pages);
+        if (pages > 1) {
+            StringBuilder dots = new StringBuilder(page + " / " + pages + "  ");
+            for (int k = 1; k <= pages; k++) dots.append(k == page ? "●" : "○");
+            pageLabel.setText(dots.toString());
+        }
         fuelBar.set(fr < 0 ? 0f : fr, lowFuel ? 0xFFF59E0B : theme.accent);
         String d = s.lineText(l2, full);
         detail.setText(d);
