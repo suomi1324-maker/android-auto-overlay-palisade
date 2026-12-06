@@ -1,4 +1,9 @@
-## Android Auto Overlay for Palisade 0.3.20
+## Android Auto Overlay for Palisade 0.3.21
+
+- Simpler settings: four tabs (Basic, Items, Look, Advanced). Fuel moved into Basic; check, survey, event recording and voice moved into Advanced.
+- The Items tab lists only the items that are on, page by page, each with a line picker and an ✕ to turn it off. "+ Add item" opens a list grouped by category (basic vehicle, driving, OBD engine, tyres · battery, DPF · DEF); tap to add to that page, tap a blue one again to remove it.
+
+### 0.3.20
 
 - The gear number from the engine ECU (`22 ED05`, added in 0.3.17) is confirmed on the car: the widget shows "D1"…"D8" while driving.
 - Settings → items: a "Turn all items off" button (with a confirmation) sets every value's line to Off, so you can switch on only the ones you want.

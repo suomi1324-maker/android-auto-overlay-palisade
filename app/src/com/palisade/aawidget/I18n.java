@@ -28,6 +28,19 @@ public final class I18n {
 
     /** 긴 말부터 바꿉니다 (예: "주행가능거리" 를 "주행" 보다 먼저). */
     static final String[][] D = {
+            {"켜진 항목이 없어요. 아래 + 항목 추가 로 넣으세요.", "No items are on. Add some with + Add item below."},
+            {"+ 항목 추가", "+ Add item"},
+            {" 항목 추가", " · Add item"},
+            {"항목 추가", "Add item"},
+            {"표시 설정", "Display options"},
+            {"기본 차량", "Basic vehicle"},
+            {"OBD 엔진", "OBD engine"},
+            {"타이어 · 배터리", "Tyres · battery"},
+            {"DPF · 요소수", "DPF · DEF"},
+            {"모양", "Look"},
+            {"고급", "Advanced"},
+            {"완료", "Done"},
+            {"기타", "Other"},
             {"모든 값의 표시줄을 끔으로 바꿉니다. 필요한 항목만 다시 켜세요.", "Sets every value's line to Off. Turn back on only the ones you need."},
             {"표시 항목 전체 끄기", "Turn all items off"},
             {"모두 끄기", "Turn all off"},

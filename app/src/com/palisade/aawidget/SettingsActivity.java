@@ -23,7 +23,7 @@ public class SettingsActivity extends Activity {
     private TextView info;
     private final Handler h = new Handler();
     private LinearLayout modeRow, cornerRow, alphaRow, itemBox, sizeRow, textColorRow, bgColorRow, themeRow, themeRow2, tabRow, fontBox;
-    static final String[] TABS = {"기본", "항목", "글씨·색", "연료", "점검"};
+    static final String[] TABS = {"기본", "항목", "모양", "고급"}; // 연료는 기본 탭, 점검·조사·음성은 고급 탭
     static final String[] FONT_LINES = {"큰 줄", "2줄", "3줄", "경고 줄"};
     private final LinearLayout[] pages = new LinearLayout[TABS.length];
     private static int tab = 0;
@@ -103,16 +103,11 @@ public class SettingsActivity extends Activity {
 
         // 항목
         p = pages[1];
-        p.addView(label("표시 항목"));
-        TextView notice = small("※ 각 줄에는 3개씩만 표시됩니다. 같은 줄에 3개보다 많이 고르면 다음 줄로 넘어갑니다.");
-        notice.setTextColor(0xFFF59E0B);
-        notice.setPadding(0, 0, 0, 10);
-        p.addView(notice);
         itemBox = new LinearLayout(this);
         itemBox.setOrientation(LinearLayout.VERTICAL);
         p.addView(itemBox);
 
-        // 글씨·색
+        // 모양 (테마·글씨·색)
         p = pages[2];
         p.addView(label("테마"));
         p.addView(small("테마를 고르면 테마 색으로 시작하고, 아래에서 글자색·배경색을 고르면 그 색이 테마 위에 적용됩니다. 투명도·크기는 모든 테마에 적용됩니다."));
@@ -134,8 +129,8 @@ public class SettingsActivity extends Activity {
         alphaRow = row();
         p.addView(alphaRow);
 
-        // 연료
-        p = pages[3];
+        // 연료 (기본 탭 아래쪽)
+        p = pages[0];
         p.addView(label("연료 (주행가능거리로 추정)"));
         p.addView(small("지금까지 본 가장 큰 주행가능거리를 100%로 봅니다. 주유해서 더 커지면 자동으로 새 최대치가 됩니다."));
         fuelInfo = small("");
@@ -166,8 +161,8 @@ public class SettingsActivity extends Activity {
         fuelRow.addView(clearFull);
         p.addView(fuelRow);
 
-        // 점검
-        p = pages[4];
+        // 고급: 점검 · 조사 · 음성
+        p = pages[3];
         p.addView(label("최근 화면에 나온 앱 (카플레이에서 안 뜨면 이 목록을 보내 주세요)"));
         recentApps = small("");
         p.addView(recentApps);
@@ -476,6 +471,68 @@ public class SettingsActivity extends Activity {
         }
         itemBox.addView(pr, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
+        // 켜진 항목만 페이지별로 보여 줍니다. 줄 바꾸기 [첫줄 ▾], 끄기 [✕]. 새 항목은 "+ 항목 추가" 에서 분류별로 고릅니다.
+        itemBox.addView(label("표시 항목"));
+        TextView notice = small("※ 각 줄에는 3개씩만 표시됩니다. 같은 줄에 3개보다 많이 고르면 다음 줄로 넘어갑니다.");
+        notice.setTextColor(0xFFF59E0B);
+        itemBox.addView(notice);
+        for (int pg = 1; pg <= pages; pg++) {
+            final int page = pg;
+            if (pages > 1) {
+                TextView ph = small("PAGE " + pg);
+                ph.setTextColor(0xFF94A3B8);
+                ph.setPadding(0, 14, 0, 4);
+                itemBox.addView(ph);
+            }
+            int shown = 0;
+            for (int line = 1; line <= 3; line++) {
+                for (final String[] it : VehicleState.VALUES) {
+                    final int ln = OverlayService.lineOf(prefs, it[0]);
+                    if (ln != line || (pages > 1 && OverlayService.pageOf(prefs, it[0]) != pg)) continue;
+                    shown++;
+                    LinearLayout r = row();
+                    r.setGravity(Gravity.CENTER_VERTICAL);
+                    r.setBackgroundColor(0xFF111827);
+                    r.setPadding(16, 0, 0, 0);
+                    TextView name = new I18n.Text(this);
+                    name.setText(it[1]);
+                    name.setTextColor(Color.WHITE);
+                    name.setTextSize(TypedValue.COMPLEX_UNIT_PX, 26);
+                    r.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 2.2f));
+                    Button lb = button(LINE_NAMES[ln] + " ▾");
+                    lb.setTextColor(0xFF38BDF8);
+                    lb.setOnClickListener(new View.OnClickListener() {
+                        public void onClick(View v) {
+                            pickLine(it, ln, page, pages);
+                        }
+                    });
+                    r.addView(lb, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                    Button off = button("✕");
+                    off.setTextColor(0xFF94A3B8);
+                    off.setOnClickListener(new View.OnClickListener() {
+                        public void onClick(View v) {
+                            prefs.edit().putInt(OverlayService.K_LINE_PREFIX + it[0], 0).commit();
+                            changed();
+                        }
+                    });
+                    r.addView(off, new LinearLayout.LayoutParams(90, LinearLayout.LayoutParams.WRAP_CONTENT));
+                    LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT);
+                    rp.bottomMargin = 6;
+                    itemBox.addView(r, rp);
+                }
+            }
+            if (shown == 0) itemBox.addView(small("켜진 항목이 없어요. 아래 + 항목 추가 로 넣으세요."));
+            Button add = button(pages > 1 ? "+ Page " + pg + " 항목 추가" : "+ 항목 추가");
+            add.setTextColor(0xFF38BDF8);
+            add.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    addItems(page);
+                }
+            });
+            itemBox.addView(add, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
         // 표시 항목 전체를 "끔" 으로 (확인 창을 거칩니다). 경고 줄·팝업 같은 켜고 끄기 항목은 그대로 둡니다.
         Button allOff = button("표시 항목 전체 끄기");
         allOff.setTextColor(0xFFF59E0B);
@@ -498,35 +555,7 @@ public class SettingsActivity extends Activity {
         });
         itemBox.addView(allOff, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
-        // 항목마다 이름 + [표시줄 ○○ ▾] 버튼 하나. 누르면 첫줄·둘째줄·셋째줄·끔 중에서 고릅니다. 두 칸씩 놓습니다.
-        LinearLayout pair = null;
-        int idx = 0;
-        for (final String[] it : VehicleState.VALUES) {
-            final int ln = OverlayService.lineOf(prefs, it[0]);
-            if (idx % 2 == 0) {
-                pair = row();
-                itemBox.addView(pair, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT));
-            }
-            TextView name = new I18n.Text(this);
-            name.setText(it[1]);
-            name.setTextColor(ln != 0 ? Color.WHITE : 0xFF94A3B8);
-            name.setTextSize(TypedValue.COMPLEX_UNIT_PX, 26);
-            name.setGravity(Gravity.CENTER_VERTICAL);
-            name.setPadding(idx % 2 == 1 ? 40 : 0, 0, 0, 0);
-            pair.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.3f));
-            final int pg = OverlayService.pageOf(prefs, it[0]);
-            Button bt = button(pages > 1 && ln != 0 ? "Page " + pg + " · " + LINE_NAMES[ln] + " ▾" : "표시줄  " + LINE_NAMES[ln] + " ▾");
-            bt.setTextColor(0xFF38BDF8);
-            bt.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) {
-                    pickLine(it, ln, pg, pages);
-                }
-            });
-            pair.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            idx++;
-        }
-        if (idx % 2 == 1) pair.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 2.3f));
+        itemBox.addView(label("표시 설정"));
         // 켜고 끄기만 하는 항목은 3개씩
         LinearLayout r = null;
         int n = 0;
@@ -862,6 +891,103 @@ public class SettingsActivity extends Activity {
                 })
                 .setNegativeButton(I18n.t("닫기"), null)
                 .show();
+    }
+
+    /** "+ 항목 추가" 창의 분류. 여기에 없는 값은 "기타" 에 나옵니다. */
+    static final String[] CATS = {"기본 차량", "주행", "OBD 엔진", "타이어 · 배터리", "DPF · 요소수"};
+    static final String[][] CAT_KEYS = {
+            {"range", "fuel", "outside", "battery", "ambient", "coolant", "odo", "seats", "epb", "belts"},
+            {"gear", "drive", "rpm", "driveMode", "trip", "runTime", "driveTime", "idleTime", "eco", "accel", "steer", "longAcc"},
+            {"boost", "fuelRate", "intake", "instEco", "load", "throttle", "maf", "rail", "egr", "ecuVolt", "torque", "crankTq", "fuelTemp", "atfTemp", "egt"},
+            {"tpms", "tireTemp", "batSoh", "batSoc", "batTemp"},
+            {"dpf", "dpfDist", "dpfDp", "dpfReq", "dpfCnt", "dpfFuel", "ureaLvl"},
+    };
+
+    /** 분류별 값 목록 (마지막은 "기타"). */
+    static java.util.List<String[]> catItems(int c) {
+        java.util.List<String[]> out = new java.util.ArrayList<String[]>();
+        if (c < CAT_KEYS.length) {
+            for (String k : CAT_KEYS[c])
+                for (String[] it : VehicleState.VALUES) if (it[0].equals(k)) out.add(it);
+            return out;
+        }
+        java.util.Set<String> known = new java.util.HashSet<String>();
+        for (String[] ks : CAT_KEYS) known.addAll(java.util.Arrays.asList(ks));
+        for (String[] it : VehicleState.VALUES) if (!known.contains(it[0])) out.add(it);
+        return out;
+    }
+
+    /**
+     * 항목 추가 창: 분류별 단추. 누르면 그 페이지에 켜고(처음 줄은 설치 때 기본 줄, 없으면 둘째 줄),
+     * 이미 그 페이지에 켜진 항목(파란색)은 다시 누르면 끕니다. 닫을 때 한 번에 반영합니다.
+     */
+    private void addItems(final int page) {
+        final int pages = OverlayService.pageCount(prefs);
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(24, 8, 24, 8);
+        sv.addView(col);
+        for (int c = 0; c <= CATS.length; c++) {
+            java.util.List<String[]> list = catItems(c);
+            if (list.isEmpty()) continue;
+            TextView h = small(c < CATS.length ? CATS[c] : "기타");
+            h.setTextColor(0xFFF59E0B);
+            h.setPadding(0, 14, 0, 2);
+            col.addView(h);
+            LinearLayout r = null;
+            for (int i = 0; i < list.size(); i++) {
+                final String[] it = list.get(i);
+                if (i % 3 == 0) {
+                    r = row();
+                    col.addView(r, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT));
+                }
+                final Button bt = button(it[2]);
+                paintAdd(bt, it[0], page, pages);
+                bt.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        boolean on = OverlayService.lineOf(prefs, it[0]) != 0
+                                && (pages == 1 || OverlayService.pageOf(prefs, it[0]) == page);
+                        int def = VehicleState.defaultLine(it[0]);
+                        prefs.edit().putInt(OverlayService.K_LINE_PREFIX + it[0], on ? 0 : (def > 0 ? def : 2))
+                                .putInt(OverlayService.K_PAGE_PREFIX + it[0], page).commit();
+                        paintAdd(bt, it[0], page, pages);
+                    }
+                });
+                r.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            }
+            int rest = list.size() % 3;
+            if (rest != 0) r.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 3 - rest));
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(I18n.t(pages > 1 ? "항목 추가 · Page " + page : "항목 추가"))
+                .setView(sv)
+                .setPositiveButton(I18n.t("완료"), null)
+                .setOnDismissListener(new android.content.DialogInterface.OnDismissListener() {
+                    public void onDismiss(android.content.DialogInterface d) {
+                        prefs.edit().putInt(OverlayService.K_CUR_PAGE, page).commit(); // 미리보기는 그 페이지로
+                        changed();
+                    }
+                })
+                .show();
+    }
+
+    /** 추가 창 단추 색: 이 페이지에 켜짐 = 파랑, 다른 페이지에 켜짐 = 회색 글자 + 페이지 번호, 꺼짐 = 흰색. */
+    private void paintAdd(Button bt, String key, int page, int pages) {
+        int ln = OverlayService.lineOf(prefs, key);
+        int pg = OverlayService.pageOf(prefs, key);
+        String base = VehicleState.bigLabel(key);
+        if (ln != 0 && (pages == 1 || pg == page)) {
+            bt.setText("● " + base);
+            bt.setTextColor(0xFF38BDF8);
+        } else if (ln != 0) {
+            bt.setText(base + " (P" + pg + ")");
+            bt.setTextColor(0xFF94A3B8);
+        } else {
+            bt.setText(base);
+            bt.setTextColor(Color.WHITE);
+        }
     }
 
     static String valueName(String key) {
