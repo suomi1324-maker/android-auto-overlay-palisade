@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit;
  */
 public class Main {
 
-    static final String VERSION = "0.1.22";
+    static final String VERSION = "0.1.23";
     static final int DIAG_PORT = 47821;
     static final int EVENT_PORT = 47822; // 설정 화면의 "이벤트 기록": 순정 서비스 알림을 3분 동안 기록
     static final int PORT = 47820;

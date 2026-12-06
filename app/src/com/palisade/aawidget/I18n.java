@@ -28,6 +28,10 @@ public final class I18n {
 
     /** 긴 말부터 바꿉니다 (예: "주행가능거리" 를 "주행" 보다 먼저). */
     static final String[][] D = {
+            {"컴포트", "Comfort"},
+            {"스포츠", "Sport"},
+            {"스마트", "Smart"},
+            {"에코", "Eco"},
             {"안드로이드 오토 또는 카플레이 화면에서 표시", "Show on Android Auto or CarPlay"},
             {"위젯 설정", "Widget settings"},
             {"표시 모드", "Display mode"},

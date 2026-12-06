@@ -172,24 +172,39 @@ public final class VehicleState {
      * 셋 다 아니면 D 로 봅니다. 값이 하나도 없으면 null.
      */
     /**
-     * 드라이브 모드 번호 → 이름. 실차에서 모드를 바꿔 가며 번호를 확인하기 전이라 비어 있습니다.
-     * 이름이 없으면 "모드 3" 처럼 번호를 보여 줍니다.
+     * 드라이브 모드 번호 → 이름 (실차 확인 2026-12-06: 0 컴포트, 1 스포츠, 2 에코, 5 스마트).
+     * 이름이 없는 번호는 "모드 3" 처럼 번호를 보여 줍니다.
      */
     static final java.util.Map<Integer, String> DRIVE_MODE_NAMES = new java.util.HashMap<Integer, String>();
+    /** 험로 모드 번호 → 이름 (실차 확인 2026-12-06: 1 SNOW, 2 SAND, 3 MUD). */
+    static final java.util.Map<Integer, String> TERRAIN_NAMES = new java.util.HashMap<Integer, String>();
+
+    static {
+        DRIVE_MODE_NAMES.put(0, "컴포트");
+        DRIVE_MODE_NAMES.put(1, "스포츠");
+        DRIVE_MODE_NAMES.put(2, "에코");
+        DRIVE_MODE_NAMES.put(5, "스마트");
+        TERRAIN_NAMES.put(1, "SNOW");
+        TERRAIN_NAMES.put(2, "SAND");
+        TERRAIN_NAMES.put(3, "MUD");
+    }
 
     static boolean validMode(Integer m) {
         return m != null && m >= 0 && m < 15;
     }
 
-    /** "모드 컴포트", "모드 2", 험로 모드가 켜져 있으면 "험로 1". 값이 없으면 null. */
+    /** "스포츠", 모르는 번호는 "모드 3", 험로 모드가 켜져 있으면 "험로 MUD". 값이 없으면 null. */
     public String driveMode() {
         Integer t = i("terrain");
-        if (validMode(t) && t > 0) return "험로 " + t;
+        if (validMode(t) && t > 0) {
+            String tn = TERRAIN_NAMES.get(t);
+            return "험로 " + (tn != null ? tn : String.valueOf(t));
+        }
         Integer m = i("dmBcm");
         if (!validMode(m)) m = i("dmCur");
         if (!validMode(m)) return null;
         String n = DRIVE_MODE_NAMES.get(m);
-        return "모드 " + (n != null ? n : String.valueOf(m));
+        return n != null ? n : "모드 " + m;
     }
 
     public String gear() {

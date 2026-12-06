@@ -1,4 +1,8 @@
-## Android Auto Overlay for Palisade 0.3.22
+## Android Auto Overlay for Palisade 0.3.23
+
+- Drive mode names, confirmed on the car: 0 Comfort, 1 Sport, 2 Eco, 5 Smart (shown as "컴포트/스포츠/에코/스마트", or in English). Terrain modes: 1 SNOW, 2 SAND, 3 MUD ("험로 MUD"). Unknown numbers still show as "모드 n".
+
+### 0.3.22
 
 - Includes the OEM-style settings beta (charcoal/blue look, vertical menu on the left, live preview card on the Basic tab).
 - Display mode: "Android Auto" and "AA + CarPlay" are merged into one AA/CARPLAY option; an old Android-Auto-only setting is read as AA/CARPLAY.

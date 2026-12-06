@@ -153,10 +153,14 @@ public class HostTest {
             eq("123456", String.valueOf(ObdParse.bitsL(b, 360, 0)), "ED03 재생 후 거리");
         }
         eq("null", String.valueOf(VehicleState.parse("t=1;terrain=0;dmCur=15;dmBcm=-1").driveMode()), "드라이브 모드 값 없음 (15, -1)");
-        eq("모드 2", VehicleState.parse("t=1;terrain=0;dmCur=15;dmBcm=2").driveMode(), "드라이브 모드 알림 값");
-        eq("모드 1", VehicleState.parse("t=1;terrain=0;dmCur=1").driveMode(), "드라이브 모드 조회 값");
-        eq("험로 2", VehicleState.parse("t=1;terrain=2;dmCur=1").driveMode(), "험로 모드");
-        eq("1", VehicleState.parse("t=1;dmCur=1").big("driveMode", 0), "큰 칸 드라이브 모드");
+        eq("에코", VehicleState.parse("t=1;terrain=0;dmCur=15;dmBcm=2").driveMode(), "드라이브 모드 알림 값");
+        eq("스포츠", VehicleState.parse("t=1;terrain=0;dmCur=1").driveMode(), "드라이브 모드 조회 값");
+        eq("험로 SAND", VehicleState.parse("t=1;terrain=2;dmCur=1").driveMode(), "험로 모드");
+        eq("험로 MUD", VehicleState.parse("t=1;terrain=3").driveMode(), "험로 MUD");
+        eq("스마트", VehicleState.parse("t=1;terrain=0;dmCur=5").driveMode(), "스마트 모드");
+        eq("컴포트", VehicleState.parse("t=1;dmCur=0").driveMode(), "컴포트 모드");
+        eq("모드 4", VehicleState.parse("t=1;dmCur=4").driveMode(), "모르는 모드 번호");
+        eq("스포츠", VehicleState.parse("t=1;dmCur=1").big("driveMode", 0), "큰 칸 드라이브 모드");
         eq(3, VehicleState.defaultLine("boost"), "부스트 기본 셋째 줄");
         String r85 = "7E803418500\n7EF100C418507000700\n7EF2107C10000000006AA";
         eq("75.7", ObdParse.value(r85, "85"), "요소수 잔량 (7EF 여러 프레임, 7E8 은 지원 없음)");
