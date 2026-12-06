@@ -2,7 +2,7 @@
 
 **English** · [한국어](INSTALL.ko.md)
 
-This guide is for Android Auto Overlay for Palisade 1.0.0.
+This guide is for Android Auto Overlay for Palisade 1.0.0 (the 1.0.1 beta option is in 4-6).
 
 ## 1. What you need
 
@@ -61,6 +61,8 @@ You need the adapter's Bluetooth address (MAC, in the form `00:11:22:33:44:55`).
 
 If the adapter's name contains OBD, ELM, Vgate, vLinker or iCar, it can be found without the address, but writing the address is more reliable.
 
+> **From 1.0.1 beta**: instead of the USB file you can use Settings → Advanced → **OBD adapter (Bluetooth)**. "Search for adapter (~20 s)" lists nearby devices (★ = looks like an OBD adapter); tap one to choose it, or use "Enter address" to type the MAC. The chosen address is used before the USB config file. Then press "Run OBD check" once (4-3) to pair. With this, 4-2 is only needed when the PIN is not 1234 or 0000.
+
 ### 4-2. Create the config file
 
 Create a text file named `palisade-obd.conf` in the root of the USB stick:
@@ -115,7 +117,8 @@ Putting `palisade-obd-clear.txt` with a single `CLEAR` line in the USB root and 
 
 ### 4-6. Cautions
 
-- An adapter left plugged in draws a little 12 V battery power with the engine off. Unplug it if the car will stand for a long time (adapters with automatic sleep are fine).
+- An adapter left plugged in draws a little 12 V battery power with the engine off (the OBD port is always powered). Unplug it or use an extension cable with a switch if the car will stand for a long time. Adapters with automatic sleep are fine.
+- **Adapter sleep when engine off (beta, 1.0.1)**: turn it on in Settings → Advanced. Once the car stops answering after the engine is switched off, the adapter gets the sleep command (`AT LP`) and is not reconnected until the engine starts again. The command goes to the adapter only; nothing is sent to the car. Cheap clones may ignore it, so check that the adapter's light goes out after switching off.
 - Make sure it cannot catch your leg or the pedals.
 - Do not use the settings while driving.
 
