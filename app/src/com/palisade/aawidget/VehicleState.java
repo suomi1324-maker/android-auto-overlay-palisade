@@ -330,7 +330,7 @@ public final class VehicleState {
             {"torque", "엔진 토크 (OBD)", "토크", "0"}, {"dpf", "DPF 온도 (OBD)", "DPF", "0"},
             {"egt", "배기 온도 (OBD)", "배기", "0"}, {"atfTemp", "미션오일 온도 (OBD)", "미션오일", "0"},
             {"fuelTemp", "연료 온도 (OBD)", "연료 온도", "0"},
-            {"tpms", "타이어 공기압 (OBD, 앞·앞 / 뒤·뒤)", "공기압", "3"}, {"tireTemp", "타이어 온도 (OBD)", "타이어", "0"},
+            {"tpms", "타이어 공기압 (OBD, 앞·앞 / 뒤·뒤)", "공기압 psi", "3"}, {"tireTemp", "타이어 온도 (OBD)", "타이어", "0"},
             {"batSoh", "12V 배터리 수명 (OBD)", "배터리 수명", "3"}, {"batSoc", "12V 배터리 충전량 (OBD)", "배터리 충전", "0"},
             {"crankTq", "크랭크 토크 (OBD)", "크랭크 토크", "0"},
             {"batTemp", "12V 배터리 온도 (OBD)", "배터리", "0"},
@@ -379,7 +379,20 @@ public final class VehicleState {
     }
 
     /** 큰 글씨 칸에 쓰는 값 ("14°"). 아래 작은 이름은 bigLabel(). 주요 4개는 값이 없어도 "--" 로 자리를 지킵니다. */
+    /** 칸 안에 두 줄로: "앞타이어 36 36\n뒷타이어 36 36" (공기압 psi, 타이어 온도 °). 값이 없으면 null. */
+    public String tyreLines(String key) {
+        boolean p = "tpms".equals(key);
+        if (!p && !"tireTemp".equals(key)) return null;
+        String pre = p ? "obdTp" : "obdTt";
+        Double a = d(pre + "Fl"), b = d(pre + "Fr"), c = d(pre + "Rl"), e = d(pre + "Rr");
+        if (a == null || b == null || c == null || e == null) return null;
+        String u = p ? "" : "°";
+        return "앞타이어 " + Math.round(a) + u + " " + Math.round(b) + u + "\n뒷타이어 " + Math.round(c) + u + " " + Math.round(e) + u;
+    }
+
     public String big(String key, int fullRangeKm) {
+        String ty = tyreLines(key);
+        if (ty != null) return ty;
         if ("range".equals(key)) return range();
         if ("fuel".equals(key)) return fuelFraction(fullRangeKm) < 0 ? null : fuel(fullRangeKm);
         if ("outside".equals(key)) return acTemp();

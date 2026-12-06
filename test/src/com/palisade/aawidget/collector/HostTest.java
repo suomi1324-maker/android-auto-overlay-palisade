@@ -134,6 +134,7 @@ public class HostTest {
         eq("D4", VehicleState.parse("t=1;pgsP=0;park=0;pgsR=0;pgsN=0;obdEcuGear=4").gear(), "엔진 쪽 기어 단수");
         eq("P", VehicleState.parse("t=1;pgsP=1;park=1;obdEcuGear=1").gear(), "P 는 단수 안 붙임");
         eq("연료 31°", VehicleState.parse("t=1;obdFuelT=31.2").small("fuelTemp", 0), "연료 온도");
+        eq("앞타이어 36 35\n뒷타이어 36 36", VehicleState.parse("t=1;obdTpFl=36.2;obdTpFr=35.1;obdTpRl=36;obdTpRr=36").big("tpms", 0), "공기압 두 줄");
         eq("크랭크 토크 412 Nm", VehicleState.parse("t=1;obdCrankTq=412").small("crankTq", 0), "크랭크 토크");
         eq("미션오일 50°", VehicleState.parse("t=1;obdAtf=50").small("atfTemp", 0), "미션오일 온도");
         {

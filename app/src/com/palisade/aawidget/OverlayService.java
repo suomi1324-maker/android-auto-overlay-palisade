@@ -387,6 +387,17 @@ public class OverlayService extends Service {
         return c;
     }
 
+    /** 타이어 공기압·온도는 앞/뒤 두 줄로 보여 줍니다. */
+    static boolean twoLine(String key) {
+        return "tpms".equals(key) || "tireTemp".equals(key);
+    }
+
+    private void twoLines(TextView t) {
+        t.setSingleLine(false);
+        t.setMaxLines(2);
+        t.setLineSpacing(0, 0.95f);
+    }
+
     /** 둘째·셋째 줄 칸: 값(조금 작게) 위, 이름 아래, 둘 다 칸 가운데. */
     private View smallCell(TextView value, String label, int line) {
         LinearLayout c = new LinearLayout(this);
@@ -418,7 +429,8 @@ public class OverlayService extends Service {
         float base = px(designSize), inner = cellW - px(10);
         android.graphics.Paint p = new android.graphics.Paint(tv.getPaint());
         p.setTextSize(base);
-        float w = p.measureText(I18n.t(v));
+        float w = 0;
+        for (String line : I18n.t(v).split("\n")) w = Math.max(w, p.measureText(line)); // 두 줄 값은 긴 줄 기준
         tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, w > inner && inner > 0 ? base * inner / w : base);
     }
 
@@ -520,6 +532,7 @@ public class OverlayService extends Service {
         bigFlow = null;
         for (String[] it : VehicleState.VALUES) {
             TextView v = text((theme.cells == Theme.CELL_RING ? 26 : 30) * fs(1), mainColor, true);
+            if (twoLine(it[0])) twoLines(v);
             bigValues.put(it[0], v);
             bigCells.put(it[0], cell(it[0], v, it[2]));
         }
@@ -543,9 +556,11 @@ public class OverlayService extends Service {
         flow3 = null;
         for (String[] it : VehicleState.VALUES) {
             TextView v2 = text(21 * fs(2), mainColor, true);
+            if (twoLine(it[0])) twoLines(v2);
             smallValues.put(it[0], v2);
             smallCells2.put(it[0], smallCell(v2, it[2], 2));
             TextView v3 = text(21 * fs(3), mainColor, true);
+            if (twoLine(it[0])) twoLines(v3);
             smallValues3.put(it[0], v3);
             smallCells3.put(it[0], smallCell(v3, it[2], 3));
         }
