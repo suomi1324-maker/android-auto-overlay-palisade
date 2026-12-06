@@ -533,8 +533,19 @@ public final class Live {
         }
     }
 
-    /** 어댑터 설정: 점검 기록 폴더의 사본, USB 루트, 마지막으로 이 상태 창이 저장한 사본. */
+    /** 설정 화면에서 고른 어댑터 주소 (mac=...). USB 설정 파일보다 먼저 씁니다. */
+    static final File PICKED = new File(OBD_STATE, "settings.conf");
+
+    /** 어댑터 설정: 설정 화면에서 고른 주소가 있으면 그것을 앞에 붙입니다 (같은 키는 앞의 값이 이김). */
     private String readConf() {
+        String picked = read(PICKED);
+        String base = readBaseConf();
+        if (picked != null && ObdParse.conf(picked, "mac") != null) return picked + "\n" + base;
+        return base;
+    }
+
+    /** 점검 기록 폴더의 사본, USB 루트, 마지막으로 이 상태 창이 저장한 사본. */
+    private String readBaseConf() {
         File copy = new File(dir, "obd.conf");
         String[] paths = {OBD_STATE + "/obd.conf", "/storage/usb0/palisade-obd.conf", "/storage/usb1/palisade-obd.conf",
                 "/mnt/usb0/palisade-obd.conf", "/storage/sdcard0/palisade-obd.conf", copy.getPath()};

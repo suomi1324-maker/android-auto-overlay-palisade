@@ -61,6 +61,8 @@ You need the adapter's Bluetooth address (MAC, in the form `00:11:22:33:44:55`).
 
 If the adapter's name contains OBD, ELM, Vgate, vLinker or iCar, it can be found without the address, but writing the address is more reliable.
 
+> **From 1.0.1 beta**: instead of the USB file you can use Settings → Advanced → **OBD adapter (Bluetooth)**. "Search for adapter (~20 s)" lists nearby devices (★ = looks like an OBD adapter); tap one to choose it, or use "Enter address" to type the MAC. The chosen address is used before the USB config file. Then press "Run OBD check" once (4-3) to pair. With this, 4-2 is only needed when the PIN is not 1234 or 0000.
+
 ### 4-2. Create the config file
 
 Create a text file named `palisade-obd.conf` in the root of the USB stick:

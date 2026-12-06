@@ -38,6 +38,7 @@ public class Main {
     static final int EVENT_PORT = 47822; // 설정 화면의 "이벤트 기록": 순정 서비스 알림을 3분 동안 기록
     static final int PORT = 47820;
     static final int CLIMATE_PORT = 47824; // 설정 화면의 "열선·통풍 조사": 함수 목록과 관련 시스템 파일을 USB 로 (읽기 전용)
+    static final int OBD_ADAPTER_PORT = 47827; // 설정 화면의 "어댑터 검색·주소": scan / mac=주소 / ? 한 줄
     static final int OBD_SLEEP_PORT = 47826; // 설정 화면의 "시동 끄면 어댑터 절전 (시험)": 한 줄 1/0/? 를 받아 표시 파일을 만들거나 지움
     static final int OBD_CLEAR_PORT = 47825; // 설정 화면의 "고장코드 지우기": run.sh clear (사용자가 확인창에서 직접 누를 때만)
     static final int OBD_PORT = 47823; // 설정 화면의 "OBD 점검": 같은 패키지의 OBD 점검기(obd/bin/run.sh)를 root 로 실행
@@ -188,6 +189,13 @@ public class Main {
             }, "aawidget-obdsleep");
             os.setDaemon(true);
             os.start();
+            Thread oa = new Thread(new Runnable() {
+                public void run() {
+                    serveObdAdapter();
+                }
+            }, "aawidget-obdadapter");
+            oa.setDaemon(true);
+            oa.start();
             Thread cl = new Thread(new Runnable() {
                 public void run() {
                     serveClimateScan();
@@ -496,6 +504,83 @@ public class Main {
         }
     }
 
+    /**
+     * 어댑터 고르기: "scan" = 주변 블루투스 기기 목록 (OBD 점검기의 scan, 약 15초, 그동안 실시간 읽기는 쉼),
+     * "mac=00:11:22:33:44:55" = 그 주소를 저장, "mac=" = 지움, 그 밖 = 지금 주소. 연결이나 명령은 보내지 않습니다.
+     */
+    static void serveObdAdapter() {
+        File dir = new File("/data/local/tmp/palisade-obd");
+        File picked = new File(dir, "settings.conf");
+        File hold = new File(dir, "hold");
+        try {
+            ServerSocket ss = new ServerSocket(OBD_ADAPTER_PORT, 2, InetAddress.getByName("127.0.0.1"));
+            while (true) {
+                Socket s = ss.accept();
+                try {
+                    s.setSoTimeout(2000);
+                    StringBuilder line = new StringBuilder();
+                    try {
+                        java.io.InputStream in = s.getInputStream();
+                        int c;
+                        while ((c = in.read()) >= 0 && c != '\n' && line.length() < 64) line.append((char) c);
+                    } catch (Throwable ignored) {
+                    }
+                    String req = line.toString().trim();
+                    String r;
+                    if (req.equals("scan")) {
+                        dir.mkdirs();
+                        new FileOutputStream(hold).close();
+                        try {
+                            Thread.sleep(3000); // 실시간 읽기가 어댑터를 놓을 시간
+                            r = runFor(45000, "/system/bin/sh", "-c", "CLASSPATH=/data/nemesis/apps/palisade.aawidget/obd/lib/obd.jar"
+                                    + " exec /system/bin/app_process /system/bin com.palisade.obd.Main scan 15 2>/dev/null");
+                        } finally {
+                            hold.delete();
+                        }
+                        if (r == null || r.length() == 0) r = "ERR 검색기를 실행하지 못했습니다";
+                    } else if (req.startsWith("mac=")) {
+                        String mac = req.substring(4).trim().toUpperCase(Locale.US);
+                        if (mac.length() == 0) {
+                            picked.delete();
+                            r = "mac=";
+                        } else if (mac.matches("([0-9A-F]{2}:){5}[0-9A-F]{2}")) {
+                            dir.mkdirs();
+                            FileOutputStream o = new FileOutputStream(picked);
+                            o.write(("mac=" + mac + "\n").getBytes("UTF-8"));
+                            o.close();
+                            r = "mac=" + mac;
+                        } else {
+                            r = "ERR 주소 형식이 아닙니다 (예: 00:11:22:33:44:55)";
+                        }
+                    } else {
+                        String t = null;
+                        try {
+                            java.io.FileInputStream fi = new java.io.FileInputStream(picked);
+                            byte[] b = new byte[256];
+                            int n = fi.read(b);
+                            fi.close();
+                            if (n > 0) t = new String(b, 0, n, "UTF-8");
+                        } catch (Throwable ignored) {
+                        }
+                        String m = t == null ? null : ObdParse.conf(t, "mac");
+                        r = "mac=" + (m == null ? "" : m);
+                    }
+                    OutputStream out = s.getOutputStream();
+                    out.write(r.getBytes("UTF-8"));
+                    out.flush();
+                } catch (Throwable ignored) {
+                } finally {
+                    try {
+                        s.close();
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            System.err.println("aawidget: obd adapter server failed: " + t);
+        }
+    }
+
     static void serveObdCheck() {
         serveObd(OBD_PORT, "check");
     }
@@ -594,6 +679,10 @@ public class Main {
     }
 
     static String run(String... cmd) {
+        return runFor(8000, cmd);
+    }
+
+    static String runFor(long ms, String... cmd) {
         try {
             final Process p = Runtime.getRuntime().exec(cmd);
             p.getOutputStream().close();
@@ -612,7 +701,7 @@ public class Main {
                 }
             });
             rd.start();
-            rd.join(8000);
+            rd.join(ms);
             p.destroy();
             return bo.toString("UTF-8");
         } catch (Throwable t) {
