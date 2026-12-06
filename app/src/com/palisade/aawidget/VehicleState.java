@@ -200,6 +200,7 @@ public final class VehicleState {
         if (p != null || sp != null || r != null || n != null) {
             // OBD PID A4 가 단수를 주면 "D6" 처럼 붙입니다 (주던 차에서만).
             Integer g = i("obdGearX"); // 변속기 22 01A4 (OBDb 정의)
+            if (g == null) g = i("obdEcuGear"); // 엔진 쪽 기어 22 ED05 (OBDb 정의, 검증 전)
             if (g == null) g = i("obdGear");
             return g != null && g >= 1 && g <= 10 ? "D" + g : "D";
         }
@@ -315,6 +316,7 @@ public final class VehicleState {
             {"egt", "배기 온도 (OBD)", "배기", "0"}, {"atfTemp", "미션오일 온도 (OBD)", "미션오일", "0"},
             {"tpms", "타이어 공기압 (OBD, 앞·앞 / 뒤·뒤)", "공기압", "3"}, {"tireTemp", "타이어 온도 (OBD)", "타이어", "0"},
             {"batSoh", "12V 배터리 수명 (OBD)", "배터리 수명", "3"}, {"batSoc", "12V 배터리 충전량 (OBD)", "배터리 충전", "0"},
+            {"crankTq", "크랭크 토크 (OBD)", "크랭크 토크", "0"},
             {"batTemp", "12V 배터리 온도 (OBD)", "배터리", "0"},
             {"dpfDist", "DPF 재생 후 주행거리 (OBD)", "재생 후", "3"}, {"dpfDp", "DPF 차압 (OBD)", "DPF 차압", "0"},
             {"dpfReq", "매연 재생요청 횟수 (OBD)", "재생요청", "0"}, {"dpfCnt", "DPF 재생 횟수 (OBD)", "DPF 재생", "0"},
@@ -464,6 +466,7 @@ public final class VehicleState {
             if (a == null || b == null || c == null || e == null) return null;
             return "타이어 " + Math.round(a) + "·" + Math.round(b) + " / " + Math.round(c) + "·" + Math.round(e) + "°";
         }
+        if ("crankTq".equals(key)) return within(d("obdCrankTq"), 0, 600, "크랭크 토크 ", " Nm", true);
         if ("batSoh".equals(key)) return within(d("obdBatSoh"), 0, 100, "배터리 수명 ", "%", true);
         if ("batSoc".equals(key)) return within(d("obdBatSoc"), 0, 100, "배터리 충전 ", "%", true);
         if ("batTemp".equals(key)) return within(d("obdBatT"), -40, 90, "배터리 ", "°", true);

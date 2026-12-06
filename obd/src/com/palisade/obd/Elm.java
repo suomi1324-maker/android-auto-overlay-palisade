@@ -51,6 +51,7 @@ public final class Elm {
         public final Map<String, List<String>> afterPending = new TreeMap<String, List<String>>();
         public String tpmsRaw = "";            // BCM 7A0 22C00B 원본 (풀이 확인 전)
         public String tcuA0Raw = "", tcuA4Raw = ""; // 변속기 7E1 22 01A0 / 22 01A4 원본
+        public String ed05Raw = "";             // 엔진 7E0 22 ED05 원본 (엔진 쪽 기어·크랭크 토크)
         public long millis;
         public int commands;
     }
@@ -270,6 +271,13 @@ public final class Elm {
         } finally {
             cmd("ATSH7DF", 2000);
         }
+        // 엔진 쪽 기어 단수·크랭크 토크 (읽기만).
+        try {
+            cmd("ATSH7E0", 2000);
+            r.ed05Raw = cmd("22ED05", 3000);
+        } finally {
+            cmd("ATSH7DF", 2000);
+        }
         r.millis = System.currentTimeMillis() - t0;
         r.commands = sent;
         return r;
@@ -350,6 +358,7 @@ public final class Elm {
         o.append(r.tpmsRaw.isEmpty() ? "(묻지 않음)" : pretty(r.tpmsRaw)).append('\n');
         tpmsReport(r.tpmsRaw, o);
         tcuReport(r, o);
+        ed05Report(r, o);
         o.append(String.format(Locale.US, "\n걸린 시간 %.1f초, 보낸 명령 %d개 (모두 읽기 전용 허용 목록 통과)\n", r.millis / 1000.0, r.commands));
     }
 
@@ -393,6 +402,19 @@ public final class Elm {
              .append(" · 미션오일 ").append(tp < 0 ? "-" : (tp - 40) + "°C")
              .append(" · 단수(01A0) ").append(g0).append(" · 단수(01A4) ").append(g4).append(" · 다음 ").append(nx)
              .append(com.palisade.aawidget.collector.ObdParse.tcuPlausible(a0, off) ? "  ← 그럴듯함" : "").append('\n');
+        }
+    }
+
+    /** 엔진 22 ED05 풀이 (OBDb, 검증 전): 기어 bix 176, 크랭크 토크 bix 240 (×600/255 Nm). */
+    static void ed05Report(Result r, StringBuilder o) {
+        o.append("\n== 엔진 쪽 기어 (7E0, 22 ED05 읽기, OBDb 정의, 차에서 확인 전)\n");
+        o.append("ED05: ").append(r.ed05Raw.isEmpty() ? "(묻지 않음)" : pretty(r.ed05Raw)).append('\n');
+        int[] b = com.palisade.aawidget.collector.ObdParse.uds(r.ed05Raw.replace(" ", ""), null, "ED05");
+        for (int off : new int[]{0, -24}) {
+            int g = com.palisade.aawidget.collector.ObdParse.bits(b, 176, 8, off);
+            int tq = com.palisade.aawidget.collector.ObdParse.bits(b, 240, 8, off);
+            o.append("풀이 (기준 ").append(off == 0 ? "DID 뒤부터" : "62 부터").append("): 기어 ").append(g)
+             .append(" · 크랭크 토크 ").append(tq < 0 ? "-" : Math.round(tq * 600 / 255.0) + "Nm").append('\n');
         }
     }
 

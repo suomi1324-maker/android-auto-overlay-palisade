@@ -226,6 +226,7 @@ public final class Live {
             }
             state = "on";
             if (cycle % 3 == 1) tcu(elm); // 변속기 단수는 세 번에 한 번
+            if (cycle % 3 == 2) engineGear(elm); // 엔진 쪽 기어 단수도 세 번에 한 번
             if (cycle % 20 == 2) dpfLog(elm); // DPF 기록은 자주 바뀌지 않아 스무 번에 한 번
             if (cycle % 10 == 5) tpms(elm); // 타이어 공기압은 열 번에 한 번
             if (cycle % 20 == 12) battery(elm); // 배터리 센서는 스무 번에 한 번
@@ -252,18 +253,19 @@ public final class Live {
         for (String u : new String[]{"/storage/usb0", "/storage/usb1", "/mnt/usb0"}) {
             File d = new File(u);
             if (!d.isDirectory() || !d.canWrite()) continue;
-            File f = new File(new File(d, "palisade-obd"), "drive-" + day + ".csv");
+            File f = new File(new File(d, "palisade-obd"), "drive2-" + day + ".csv"); // 0.3.17 부터 열이 늘어 이름을 바꿈
             try {
                 f.getParentFile().mkdirs();
                 if (f.length() > 4 * 1024 * 1024) return;
                 boolean head = !f.exists();
                 FileOutputStream o = new FileOutputStream(f, true);
-                if (head) o.write("time,speed_kmh,rpm,load_pct,throttle_pct,gear_a4,a4_raw,tcu_gear,lever,atf_c,tcu_01a0_raw,tcu_01a4_raw\n".getBytes("UTF-8"));
+                if (head) o.write("time,speed_kmh,rpm,load_pct,throttle_pct,gear_a4,a4_raw,tcu_gear,lever,atf_c,tcu_01a0_raw,tcu_01a4_raw,ecu_gear,crank_nm,ed05_raw\n".getBytes("UTF-8"));
                 String t = new java.text.SimpleDateFormat("HH:mm:ss", Locale.US).format(new java.util.Date(now));
                 String g = vals.get("obdGear");
                 String line = t + "," + sp + "," + rpm + "," + nz(vals.get("obdLoad")) + "," + nz(vals.get("obdThr")) + ","
                         + nz(g) + "," + gearRaw.replace(',', ' ') + "," + nz(vals.get("obdGearX")) + "," + nz(vals.get("obdLever"))
-                        + "," + nz(vals.get("obdAtf")) + "," + tcuA0.replace(',', ' ') + "," + tcuA4.replace(',', ' ') + "\n";
+                        + "," + nz(vals.get("obdAtf")) + "," + tcuA0.replace(',', ' ') + "," + tcuA4.replace(',', ' ')
+                        + "," + nz(vals.get("obdEcuGear")) + "," + nz(vals.get("obdCrankTq")) + "," + ed05.replace(',', ' ') + "\n";
                 o.write(line.getBytes("UTF-8"));
                 o.close();
             } catch (Throwable ignored) {
@@ -391,6 +393,33 @@ public final class Live {
             if (t >= 0) put("obdBatT", String.format(Locale.US, "%.1f", t / 2.0 - 40), now);
             if (cur >= 0) put("obdBatA", String.format(Locale.US, "%.1f", cur / 10.0), now);
             if (v >= 0) put("obdBatV", String.format(Locale.US, "%.2f", v * 12.75 / 255 + 6), now);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private String ed05 = "";
+
+    /** 엔진(7E0) 22 ED05: 엔진 쪽 기어 단수(bix 176)·크랭크 토크(bix 240). OBDb 정의(검증 전), 읽기 전용. */
+    private void engineGear(Elm elm) {
+        try {
+            String r;
+            try {
+                elm.cmd("ATSH7E0", 2000);
+                r = elm.cmd("22ED05", 3000).replace(" ", "");
+            } finally {
+                elm.cmd("ATSH7DF", 2000);
+            }
+            ed05 = r.replace('\n', '|');
+            int[] b = ObdParse.uds(r, ObdParse.ECU_HDR, "ED05");
+            long now = System.currentTimeMillis();
+            if (b == null) {
+                vals.remove("obdEcuGear");
+                return;
+            }
+            int g = ObdParse.bits(b, 176, 8, 0), tq = ObdParse.bits(b, 240, 8, 0);
+            if (g >= 1 && g <= 10) put("obdEcuGear", String.valueOf(g), now);
+            else vals.remove("obdEcuGear");
+            if (tq >= 0) put("obdCrankTq", String.valueOf(Math.round(tq * 600 / 255.0)), now);
         } catch (Throwable ignored) {
         }
     }

@@ -1,4 +1,9 @@
-## Android Auto Overlay for Palisade 0.3.16
+## Android Auto Overlay for Palisade 0.3.17
+
+- Gear number from the engine ECU: the transmission (7E1) answers "not supported" to `22 01A4`, so the engine's own copy of the current gear is read instead (header 7E0, read-only `22 ED05`, every third cycle, OBDb definition not yet verified on this car). When it gives 1-10 in D, the gear shows as "D4". Crankshaft torque from the same record is an optional item.
+- The OBD check report shows the raw `22 ED05` reply with both bit offsets, and the drive log (now `drive2-<date>.csv`) adds `ecu_gear`, `crank_nm` and the raw reply. Allowlist: `22 ED05`.
+
+### 0.3.16
 
 - Tyre pressures are read all the time now (body controller 7A0, read-only `22 C00B`, every tenth cycle): "공기압 35·34 / 35·35 psi" (front left·right / rear left·right) on line 3 by default; tyre temperatures as an optional item. Layout and offset confirmed on the car (09:28 check: 34-35 psi, 17-18 °C).
 - 12 V battery sensor from the engine ECU (read-only `22 ED27`, OBDb definition): battery health (SOH, line 3 by default), charge and temperature as items. Allowlist: `22 ED27`.

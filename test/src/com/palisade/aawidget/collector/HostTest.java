@@ -131,6 +131,9 @@ public class HostTest {
         eq(-1, ObdParse.tcuGear(p4, Integer.MIN_VALUE), "기준 모르면 단수 없음");
         eq(-1, ObdParse.bits(new int[]{1}, 8, 8, 0), "범위 밖");
         eq("D6", VehicleState.parse("t=1;pgsP=0;park=0;pgsR=0;pgsN=0;obdGearX=6;obdGear=3").gear(), "변속기 단수 우선");
+        eq("D4", VehicleState.parse("t=1;pgsP=0;park=0;pgsR=0;pgsN=0;obdEcuGear=4").gear(), "엔진 쪽 기어 단수");
+        eq("P", VehicleState.parse("t=1;pgsP=1;park=1;obdEcuGear=1").gear(), "P 는 단수 안 붙임");
+        eq("크랭크 토크 412 Nm", VehicleState.parse("t=1;obdCrankTq=412").small("crankTq", 0), "크랭크 토크");
         eq("미션오일 50°", VehicleState.parse("t=1;obdAtf=50").small("atfTemp", 0), "미션오일 온도");
         {
             // 실차 09:28 의 22 C00B 답 (C00B 뒤 바이트)
