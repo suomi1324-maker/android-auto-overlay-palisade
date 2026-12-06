@@ -40,7 +40,7 @@ import java.util.List;
 public class OverlayService extends Service {
 
     public static final String PREFS = "aawidget";
-    public static final String K_MODE = "mode";       // "aa" | "aacp"(AA·카플레이) | "always" | "off"
+    public static final String K_MODE = "mode";       // DisplayMode: aacp, always, off (legacy aa accepted)
     public static final String K_RECENT_APPS = "recentApps"; // 최근 맨 앞에 온 앱 (카플레이 앱 이름 확인용)
     public static final String K_CORNER = "corner";   // 0 왼쪽 위, 1 오른쪽 위, 2 왼쪽 아래, 3 오른쪽 아래
     public static final String K_COMPACT = "compact";
@@ -68,6 +68,7 @@ public class OverlayService extends Service {
     public static final String K_POS_Y = "posY";
     public static final String K_SHOW_PREFIX = "show_"; // show_range 등: false 면 상태 창에서 숨김
     public static final String ACTION_PREVIEW = "com.palisade.aawidget.PREVIEW";
+    public static final String ACTION_MODE_CHANGED = "com.palisade.aawidget.MODE_CHANGED";
     public static final String ACTION_REFRESH = "com.palisade.aawidget.REFRESH";
     public static final String ACTION_SAY_TEST = "com.palisade.aawidget.SAY_TEST";
     /** 음성 안내 결과 (점검 탭에 보여 줌) */
@@ -88,7 +89,6 @@ public class OverlayService extends Service {
 
     public static final String DPF_SPEECH = "DPF가 재생중입니다. 시속 60킬로미터 이상, 알피엠 1500 이상을 유지해주세요.";
 
-    static final String[] AA_PREFIXES = {"com.google.android.projection", "com.google.android.gms.car"};
     static final int PORT = 47820;
     static final String STATE_FILE = "/data/local/tmp/palisade-aawidget/state.txt";
 
@@ -135,6 +135,7 @@ public class OverlayService extends Service {
         if (intent != null && ACTION_PREVIEW.equals(intent.getAction())) {
             previewUntil = SystemClock.uptimeMillis() + 15000L;
         }
+        if (intent != null && ACTION_MODE_CHANGED.equals(intent.getAction())) previewUntil = 0L;
         if (intent != null && (ACTION_REFRESH.equals(intent.getAction()) || ACTION_PREVIEW.equals(intent.getAction()))) {
             removeWindow(); // 위치·크기 설정을 다시 적용
         }
@@ -189,12 +190,11 @@ public class OverlayService extends Service {
     };
 
     private void step() {
-        String mode = prefs.getString(K_MODE, "aa");
+        String mode = prefs.getString(K_MODE, DisplayMode.PROJECTION);
         topPackage = topPackage();
         boolean preview = SystemClock.uptimeMillis() < previewUntil;
         noteTop(topPackage);
-        boolean want = preview || "always".equals(mode) || ("aa".equals(mode) && isAndroidAuto(topPackage))
-                || ("aacp".equals(mode) && (isAndroidAuto(topPackage) || isCarPlay(topPackage)));
+        boolean want = DisplayMode.shouldShow(mode, topPackage, preview);
         if (!want) {
             removeWindow();
             return;
@@ -203,13 +203,6 @@ public class OverlayService extends Service {
         if (!shown) addWindow();
         if (shown) syncMinis();
         render();
-    }
-
-    /** 카플레이 화면 앱: 이름에 carplay 가 들어간 패키지 (헤드유닛마다 이름이 달라 넓게 봅니다). */
-    static boolean isCarPlay(String pkg) {
-        if (pkg == null) return false;
-        String l = pkg.toLowerCase(java.util.Locale.US);
-        return l.contains("carplay") || l.contains("car_play") || l.contains("cplay");
     }
 
     private String lastNoted = "";
@@ -227,12 +220,6 @@ public class OverlayService extends Service {
             n++;
         }
         prefs.edit().putString(K_RECENT_APPS, sb.toString()).commit();
-    }
-
-    static boolean isAndroidAuto(String pkg) {
-        if (pkg == null) return false;
-        for (String p : AA_PREFIXES) if (pkg.startsWith(p)) return true;
-        return false;
     }
 
     @SuppressWarnings("deprecation")

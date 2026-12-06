@@ -28,6 +28,12 @@ public final class I18n {
 
     /** 긴 말부터 바꿉니다 (예: "주행가능거리" 를 "주행" 보다 먼저). */
     static final String[][] D = {
+            {"안드로이드 오토 또는 카플레이 화면에서 표시", "Show on Android Auto or CarPlay"},
+            {"위젯 설정", "Widget settings"},
+            {"표시 모드", "Display mode"},
+            {"주행 가능 거리", "Range"},
+            {"외기 온도", "Outside temperature"},
+            {"선택됨", "Selected"},
             {"켜진 항목이 없어요. 아래 + 항목 추가 로 넣으세요.", "No items are on. Add some with + Add item below."},
             {"+ 항목 추가", "+ Add item"},
             {" 항목 추가", " · Add item"},
@@ -135,7 +141,6 @@ public final class I18n {
             {"음성 엔진 오류 ", "Speech engine error "},
             {"DPF 재생 후 ", "Since DPF regen "},
             {"OBD 점검 실행", "Run OBD check"},
-            {"AA + 카플레이", "AA + CarPlay"},
             {"가속도 %.2fg", "Accel %.2fg"},
             {"스로틀 (OBD)", "Throttle (OBD)"},
             {"줄마다 글씨 크기", "Text size per line"},

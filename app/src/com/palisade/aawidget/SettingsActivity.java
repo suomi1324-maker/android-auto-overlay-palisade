@@ -4,6 +4,13 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.TextUtils;
+import android.text.style.RelativeSizeSpan;
 import android.os.Bundle;
 import android.os.Handler;
 import android.util.TypedValue;
@@ -20,7 +27,11 @@ public class SettingsActivity extends Activity {
     private SharedPreferences prefs;
     private TextView fuelInfo, eventInfo, obdInfo, recentApps;
     private volatile Integer lastFuelLevel;
-    private TextView info;
+    private TextView info, previewRange, previewAmbient, previewBattery;
+    private ScrollView settingsScroll, previewScroll;
+    private static final int BG = 0xFF0B111D, RAIL = 0xFF111A29, SURFACE = 0xFF141F30;
+    private static final int STROKE = 0xFF3C5068, TEXT = 0xFFF1F6FC, MUTED = 0xFFBDCBDB;
+    private static final int ACCENT = 0xFF9AD3F6, INK = 0xFF0A2538;
     private final Handler h = new Handler();
     private LinearLayout modeRow, cornerRow, alphaRow, itemBox, sizeRow, textColorRow, bgColorRow, themeRow, themeRow2, tabRow, fontBox;
     static final String[] TABS = {"기본", "항목", "모양", "고급"}; // 연료는 기본 탭, 점검·조사·음성은 고급 탭
@@ -28,7 +39,7 @@ public class SettingsActivity extends Activity {
     private final LinearLayout[] pages = new LinearLayout[TABS.length];
     private static int tab = 0;
 
-    static final String[][] MODES = {{"aa", "안드로이드 오토"}, {"aacp", "AA + 카플레이"}, {"always", "항상"}, {"off", "끄기"}};
+    static final String[][] MODES = {{DisplayMode.PROJECTION, "AA/CARPLAY"}, {DisplayMode.ALWAYS, "항상"}, {DisplayMode.OFF, "끄기"}};
     static final String[] CORNERS = {"왼쪽 위", "오른쪽 위", "왼쪽 아래", "오른쪽 아래"};
     static final int[] TRANSPARENCY = {0, 20, 40, 60, 80, 100}; // 배경 투명도 % (100 = 완전 투명)
     static final int[] SIZES = {60, 75, 90, 100, 120, 140};
@@ -40,58 +51,98 @@ public class SettingsActivity extends Activity {
         I18n.load(prefs);
         startService(new Intent(this, OverlayService.class));
 
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(48, 32, 48, 32);
-        col.setBackgroundColor(0xFF060B12);
+        LinearLayout root = row();
+        root.setBackgroundColor(BG);
+        tabRow = column();
+        tabRow.setGravity(Gravity.CENTER_VERTICAL);
+        tabRow.setPadding(0, dp(12), 0, dp(12));
+        tabRow.setBackgroundColor(RAIL);
+        root.addView(tabRow, new LinearLayout.LayoutParams(dp(94), -1));
+
+        LinearLayout main = column();
+        main.setPadding(dp(24), dp(15), dp(24), dp(12));
+        root.addView(main, new LinearLayout.LayoutParams(0, -1, 1f));
 
         String ver = "";
         try {
-            ver = " " + getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            ver = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
         } catch (Throwable ignored) {
         }
-        col.addView(title("안드로이드 오토 상태 창" + ver));
-        col.addView(small("창을 누르면 작게/크게, 끌면 위치 이동, 길게 누르면 이 설정 화면이 열립니다."));
+        LinearLayout header = row();
+        header.setGravity(Gravity.BOTTOM);
+        header.addView(title("위젯 설정"), new LinearLayout.LayoutParams(0, -2, 1f));
+        header.addView(small(ver));
+        main.addView(header, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout body = row();
+        body.setPadding(0, dp(7), 0, 0);
+        main.addView(body, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        // 메뉴는 탭으로 나눠 한 번에 한 묶음만 보입니다.
-        tabRow = row();
-        col.addView(tabRow);
+        settingsScroll = new ScrollView(this);
+        settingsScroll.setFillViewport(true);
+        settingsScroll.setVerticalScrollBarEnabled(false);
+        body.addView(settingsScroll, new LinearLayout.LayoutParams(0, -1, 1.15f));
+        LinearLayout col = column();
+        settingsScroll.addView(col);
         for (int i = 0; i < TABS.length; i++) {
-            pages[i] = new LinearLayout(this);
-            pages[i].setOrientation(LinearLayout.VERTICAL);
+            pages[i] = column();
             col.addView(pages[i]);
         }
+        previewScroll = new ScrollView(this);
+        previewScroll.setVerticalScrollBarEnabled(false);
+        body.addView(previewScroll, new LinearLayout.LayoutParams(0, -1, 1f));
+        LinearLayout previewPane = column();
+        previewPane.setPadding(dp(16), dp(14), 0, 0);
+        previewScroll.addView(previewPane);
 
         // 기본
         LinearLayout p = pages[0];
-        // 언어: 한국어(기본) / English. 바꾸면 설정 화면을 다시 그립니다.
-        p.addView(label("언어 / Language"));
+        p.addView(label("표시 모드"));
+        modeRow = column();
+        p.addView(modeRow, new LinearLayout.LayoutParams(-1, -2));
+        // 언어 선택은 기본 탭이 차지하는 높이를 줄이도록 한 줄에 둡니다.
         LinearLayout langRow = row();
-        String curLang = prefs.getString(I18n.K_LANG, "ko");
-        for (int i = 0; i < I18n.LANGS.length; i++) {
-            final String code = I18n.LANGS[i];
-            Button bt = choice(I18n.LANG_NAMES[i], code.equals(curLang));
-            bt.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) {
-                    prefs.edit().putString(I18n.K_LANG, code).commit();
-                    I18n.load(prefs);
-                    startService(new Intent(OverlayService.ACTION_PREVIEW, null, SettingsActivity.this, OverlayService.class));
-                    recreate();
-                }
-            });
-            langRow.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        }
-        p.addView(langRow);
-        p.addView(label("언제 띄울까요"));
-        modeRow = row();
-        p.addView(modeRow);
+        langRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView langLabel = label("언어 / Language");
+        langLabel.setPadding(0, 0, dp(8), 0);
+        langRow.addView(langLabel, new LinearLayout.LayoutParams(0, -2, 1f));
+        final int curLang = "en".equals(prefs.getString(I18n.K_LANG, "ko")) ? 1 : 0;
+        Button language = button(I18n.LANG_NAMES[curLang] + "  ▾");
+        language.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                new android.app.AlertDialog.Builder(SettingsActivity.this)
+                        .setTitle(I18n.t("언어 / Language"))
+                        .setSingleChoiceItems(I18n.LANG_NAMES, curLang, new android.content.DialogInterface.OnClickListener() {
+                            public void onClick(android.content.DialogInterface dialog, int which) {
+                                dialog.dismiss();
+                                if (which == curLang) return;
+                                prefs.edit().putString(I18n.K_LANG, I18n.LANGS[which]).apply();
+                                I18n.load(prefs);
+                                startService(new Intent(OverlayService.ACTION_REFRESH, null, SettingsActivity.this, OverlayService.class));
+                                recreate();
+                            }
+                        }).setNegativeButton(I18n.t("닫기"), null).show();
+            }
+        });
+        langRow.addView(language, new LinearLayout.LayoutParams(0, -2, 1.3f));
+        LinearLayout.LayoutParams langParams = new LinearLayout.LayoutParams(-1, -2);
+        langParams.topMargin = dp(10);
+        p.addView(langRow, langParams);
         p.addView(label("위치 (창을 끌어서 옮겨도 됩니다)"));
-        cornerRow = row();
-        p.addView(cornerRow);
+        cornerRow = column();
+        p.addView(cornerRow, new LinearLayout.LayoutParams(-1, -2));
         p.addView(label("창 크기 (전체)"));
-        sizeRow = row();
-        p.addView(sizeRow);
-        Button preview = button("15초 미리보기");
+        sizeRow = column();
+        p.addView(sizeRow, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout metrics = row();
+        metrics.setPadding(dp(8), dp(16), dp(8), dp(16));
+        metrics.setBackground(panel(SURFACE, STROKE, 9));
+        previewRange = addMetric(metrics, "주행 가능 거리");
+        previewAmbient = addMetric(metrics, "외기 온도");
+        previewBattery = addMetric(metrics, "배터리");
+        previewPane.addView(metrics, new LinearLayout.LayoutParams(-1, -2));
+
+        Button preview = choice("15초 미리보기", true);
         preview.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 startService(new Intent(OverlayService.ACTION_PREVIEW, null,
@@ -99,7 +150,9 @@ public class SettingsActivity extends Activity {
                 moveTaskToBack(true);
             }
         });
-        p.addView(preview);
+        LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(-1, -2);
+        previewParams.topMargin = dp(12);
+        previewPane.addView(preview, previewParams);
 
         // 항목
         p = pages[1];
@@ -314,9 +367,7 @@ public class SettingsActivity extends Activity {
         };
         fillStreams.run();
 
-        ScrollView sv = new ScrollView(this);
-        sv.addView(col);
-        setContentView(sv);
+        setContentView(root);
         rebuildChoices();
     }
 
@@ -339,13 +390,16 @@ public class SettingsActivity extends Activity {
                     String line = OverlayService.readSocket();
                     if (line == null || line.length() == 0) line = OverlayService.readFile();
                     final String txt = describe(line);
-                    if (line != null && line.length() > 0) {
-                        VehicleState st = VehicleState.parse(line);
-                        if (st.isFresh(System.currentTimeMillis())) lastFuelLevel = st.rangeKm();
-                    }
+                    VehicleState state = line == null || line.length() == 0 ? null : VehicleState.parse(line);
+                    final VehicleState fresh = state != null && state.isFresh(System.currentTimeMillis()) ? state : null;
+                    if (fresh != null) lastFuelLevel = fresh.rangeKm();
                     runOnUiThread(new Runnable() {
                         public void run() {
                             info.setText(txt);
+                            previewRange.setText(fresh == null ? "—" : fresh.range());
+                            String ambient = fresh == null ? null : fresh.ambient();
+                            previewAmbient.setText(ambient == null ? "—" : ambient + "C");
+                            previewBattery.setText(fresh == null ? "—" : fresh.battery());
                             String ra = prefs.getString(OverlayService.K_RECENT_APPS, "");
                             recentApps.setText(ra.length() == 0 ? "아직 없음" : ra);
                             showFuelInfo();
@@ -405,6 +459,7 @@ public class SettingsActivity extends Activity {
     }
 
     private void rebuildChoices() {
+        previewScroll.setVisibility(tab == 0 ? View.VISIBLE : View.GONE);
         tabRow.removeAllViews();
         for (int i = 0; i < TABS.length; i++) {
             final int t = i;
@@ -412,10 +467,14 @@ public class SettingsActivity extends Activity {
             bt.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
                     tab = t;
+                    settingsScroll.scrollTo(0, 0);
                     rebuildChoices();
                 }
             });
-            tabRow.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            bt.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            bt.setBackground(buttonBg(i == tab, 0));
+            bt.setTextColor(i == tab ? INK : TEXT);
+            tabRow.addView(bt, new LinearLayout.LayoutParams(-1, dp(58)));
             pages[i].setVisibility(i == tab ? View.VISIBLE : View.GONE);
         }
         fontBox.removeAllViews();
@@ -626,16 +685,35 @@ public class SettingsActivity extends Activity {
                     LinearLayout.LayoutParams.WRAP_CONTENT));
         }
         modeRow.removeAllViews();
-        String mode = prefs.getString(OverlayService.K_MODE, "aa");
+        String mode = DisplayMode.normalize(prefs.getString(OverlayService.K_MODE, DisplayMode.PROJECTION));
         for (final String[] m : MODES) {
-            Button bt = choice(m[1], m[0].equals(mode));
+            boolean selected = m[0].equals(mode);
+            String mark = selected ? "◉  " : "○  ";
+            Button bt = choice(m[1], selected);
+            String heading = mark + I18n.t(m[1]);
+            String explanation = DisplayMode.PROJECTION.equals(m[0])
+                    ? I18n.t("안드로이드 오토 또는 카플레이 화면에서 표시") : null;
+            if (explanation == null) {
+                bt.setText(heading);
+            } else {
+                SpannableString copy = new SpannableString(heading + "\n" + explanation);
+                copy.setSpan(new RelativeSizeSpan(0.76f), heading.length() + 1, copy.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                bt.setText(copy);
+            }
+            bt.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+            bt.setMinHeight(dp(48));
+            bt.setContentDescription(I18n.t(m[1]) + (selected ? ", " + I18n.t("선택됨") : "")
+                    + (explanation == null ? "" : ". " + explanation));
             bt.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
-                    prefs.edit().putString(OverlayService.K_MODE, m[0]).commit();
-                    changed();
+                    prefs.edit().putString(OverlayService.K_MODE, m[0]).apply();
+                    rebuildChoices();
+                    startService(new Intent(OverlayService.ACTION_MODE_CHANGED, null, SettingsActivity.this, OverlayService.class));
                 }
             });
-            modeRow.addView(bt);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.bottomMargin = dp(7);
+            modeRow.addView(bt, lp);
         }
         cornerRow.removeAllViews();
         int corner = prefs.getInt(OverlayService.K_CORNER, 1);
@@ -650,11 +728,12 @@ public class SettingsActivity extends Activity {
                     changed();
                 }
             });
-            cornerRow.addView(bt);
+            gridAdd(cornerRow, bt, i, 2);
         }
         sizeRow.removeAllViews();
         int size = prefs.getInt(OverlayService.K_SIZE, 100);
-        for (final int z : SIZES) {
+        for (int i = 0; i < SIZES.length; i++) {
+            final int z = SIZES[i];
             Button bt = choice(z + "%", z == size);
             bt.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
@@ -662,7 +741,7 @@ public class SettingsActivity extends Activity {
                     changed();
                 }
             });
-            sizeRow.addView(bt);
+            gridAdd(sizeRow, bt, i, 3);
         }
         alphaRow.removeAllViews();
         int transparency = 100 - Math.max(0, Math.min(100, prefs.getInt(OverlayService.K_ALPHA, 80)));
@@ -719,28 +798,91 @@ public class SettingsActivity extends Activity {
         startService(new Intent(OverlayService.ACTION_PREVIEW, null, this, OverlayService.class));
     }
 
+    private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+
+    private LinearLayout column() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        return l;
+    }
+
+    private GradientDrawable panel(int fill, int stroke, int radius) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(fill);
+        if (stroke != 0) d.setStroke(dp(1), stroke);
+        d.setCornerRadius(dp(radius));
+        return d;
+    }
+
+    private StateListDrawable buttonBg(boolean selected, int radius) {
+        StateListDrawable d = new StateListDrawable();
+        d.addState(new int[] {android.R.attr.state_pressed}, panel(selected ? 0xFFC3E6FC : 0xFF263A51, ACCENT, radius));
+        d.addState(new int[] {android.R.attr.state_focused}, panel(selected ? ACCENT : SURFACE, ACCENT, radius));
+        d.addState(new int[0], panel(selected ? ACCENT : SURFACE, selected ? 0 : STROKE, radius));
+        return d;
+    }
+
+    private void gridAdd(LinearLayout grid, Button bt, int i, int columns) {
+        bt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        LinearLayout line;
+        if (i % columns == 0) {
+            line = row();
+            grid.addView(line, new LinearLayout.LayoutParams(-1, -2));
+        } else {
+            line = (LinearLayout) grid.getChildAt(grid.getChildCount() - 1);
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+        if (i % columns != 0) lp.leftMargin = dp(6);
+        lp.bottomMargin = dp(6);
+        line.addView(bt, lp);
+    }
+
+    private TextView addMetric(LinearLayout metrics, String key) {
+        if (metrics.getChildCount() > 0) {
+            View divider = new View(this);
+            divider.setBackgroundColor(STROKE);
+            metrics.addView(divider, new LinearLayout.LayoutParams(dp(1), -1));
+        }
+        LinearLayout box = column();
+        box.setPadding(dp(3), 0, dp(3), 0);
+        metrics.addView(box, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView label = small(key);
+        label.setGravity(Gravity.CENTER);
+        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        box.addView(label, new LinearLayout.LayoutParams(-1, -2));
+        TextView value = title("—");
+        value.setGravity(Gravity.CENTER);
+        value.setSingleLine(true);
+        value.setEllipsize(TextUtils.TruncateAt.END);
+        value.setTextSize(TypedValue.COMPLEX_UNIT_SP, 21);
+        box.addView(value, new LinearLayout.LayoutParams(-1, -2));
+        return value;
+    }
+
     private TextView title(String s) {
         TextView t = new I18n.Text(this);
         t.setText(s);
-        t.setTextColor(Color.WHITE);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_PX, 40);
+        t.setTextColor(TEXT);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
+        t.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         return t;
     }
 
     private TextView label(String s) {
         TextView t = new I18n.Text(this);
         t.setText(s);
-        t.setTextColor(0xFF38BDF8);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_PX, 26);
-        t.setPadding(0, 28, 0, 8);
+        t.setTextColor(TEXT);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        t.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        t.setPadding(0, dp(12), 0, dp(7));
         return t;
     }
 
     private TextView small(String s) {
         TextView t = new I18n.Text(this);
         t.setText(s);
-        t.setTextColor(0xFFCBD5E1);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_PX, 22);
+        t.setTextColor(MUTED);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         return t;
     }
 
@@ -754,7 +896,13 @@ public class SettingsActivity extends Activity {
     private Button button(String s) {
         Button bt = new I18n.Btn(this);
         bt.setText(s);
-        bt.setTextSize(TypedValue.COMPLEX_UNIT_PX, 26);
+        bt.setAllCaps(false);
+        bt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        bt.setTextColor(TEXT);
+        bt.setMinHeight(dp(44));
+        bt.setMinWidth(0);
+        bt.setPadding(dp(9), dp(5), dp(9), dp(5));
+        bt.setBackground(buttonBg(false, 7));
         return bt;
     }
 
@@ -1022,8 +1170,10 @@ public class SettingsActivity extends Activity {
     }
 
     private Button choice(String s, boolean on) {
-        Button bt = button(on ? "● " + s : s);
-        bt.setTextColor(on ? 0xFF38BDF8 : Color.WHITE);
+        Button bt = button(s);
+        bt.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        bt.setTextColor(on ? INK : TEXT);
+        bt.setBackground(buttonBg(on, 7));
         return bt;
     }
 }
