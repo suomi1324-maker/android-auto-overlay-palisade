@@ -6,7 +6,7 @@ import java.util.regex.Pattern;
  * 어댑터로 보내는 모든 명령이 이 허용 목록을 지나야 합니다 (읽기 전용 보장).
  *
  * 허용:
- *  - 어댑터 자체 설정 AT 명령 일부 (초기화, 에코·줄바꿈·공백·헤더, 프로토콜 자동, 버전, 전압, 응답 대기 시간)
+ *  - 어댑터 자체 설정 AT 명령 일부 (초기화, 에코·줄바꿈·공백·헤더, 프로토콜 자동, 버전, 전압, 응답 대기 시간, 어댑터 절전 ATLP)
  *  - OBD Mode 01 (현재 값 보기) "01xx"
  *  - Mode 09 의 지원 목록 "0900" 하나 (차대번호 0902 등 식별 정보는 요청하지 않음)
  *  - 고장코드 읽기: 저장 03, 대기 07, 영구 0A
@@ -22,7 +22,7 @@ public final class Guard {
     private Guard() {}
 
     private static final Pattern ALLOW = Pattern.compile(
-        "AT(Z|WS|E0|L0|S0|S1|H0|H1|SP0|I|@1|DP|DPN|RV|AT1|AT2|ST[0-9A-F]{2})"
+        "AT(Z|WS|E0|L0|S0|S1|H0|H1|SP0|I|@1|DP|DPN|RV|AT1|AT2|LP|ST[0-9A-F]{2})"
         + "|01[0-9A-F]{2}"
         + "|0900"
         + "|03|07|0A"

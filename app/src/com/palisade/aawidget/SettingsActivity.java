@@ -271,6 +271,38 @@ public class SettingsActivity extends Activity {
         });
         p.addView(ob);
 
+        p.addView(label("시동 끄면 어댑터 절전 (시험)"));
+        p.addView(small("OBD 단자는 시동을 꺼도 전원이 살아 있어 어댑터가 배터리를 씁니다. 켜 두면 차가 답하지 않을 때(시동 꺼짐) 어댑터에 절전 명령(ATLP)을 보내고, 시동을 다시 걸 때까지 연결하지 않습니다. 차에는 아무것도 보내지 않습니다. 값싼 복제 어댑터는 이 명령을 무시할 수 있습니다."));
+        final Button slp = button("");
+        final Runnable showSleep = new Runnable() {
+            public void run() {
+                slp.setText(prefs.getBoolean("obdSleep", false) ? "어댑터 절전: 켜짐" : "어댑터 절전: 꺼짐");
+            }
+        };
+        showSleep.run();
+        slp.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                final boolean on = !prefs.getBoolean("obdSleep", false);
+                prefs.edit().putBoolean("obdSleep", on).apply();
+                showSleep.run();
+                new Thread(new Runnable() {
+                    public void run() {
+                        final String r = send(47826, on ? "1" : "0");
+                        runOnUiThread(new Runnable() {
+                            public void run() {
+                                if (!"on".equals(r) && !"off".equals(r)) {
+                                    prefs.edit().putBoolean("obdSleep", !on).apply();
+                                    showSleep.run();
+                                    android.widget.Toast.makeText(SettingsActivity.this, I18n.t(r), android.widget.Toast.LENGTH_LONG).show();
+                                }
+                            }
+                        });
+                    }
+                }).start();
+            }
+        });
+        p.addView(slp);
+
         p.addView(label("고장코드 지우기"));
         p.addView(small("저장된 고장코드를 USB 에 기록한 뒤 한 번 지웁니다. 시동을 끄고 전원(IGN ON)만 켠 정차 상태에서만 지우고, 엔진이 돌고 있으면 지우지 않습니다 (1~5분)."));
         final TextView clrInfo = small("");
@@ -449,6 +481,26 @@ public class SettingsActivity extends Activity {
 
     static String requestDiag() {
         return request(47821, 90000);
+    }
+
+    /** 한 줄을 보내고 답을 받습니다 (어댑터 절전 옵션). */
+    static String send(int port, String line) {
+        java.net.Socket s = new java.net.Socket();
+        try {
+            s.connect(new java.net.InetSocketAddress("127.0.0.1", port), 1000);
+            s.setSoTimeout(3000);
+            s.getOutputStream().write(line.getBytes("UTF-8"));
+            s.getOutputStream().flush();
+            String r = OverlayService.readAll(s.getInputStream());
+            return r == null || r.length() == 0 ? "수집기가 답하지 않았습니다." : r.trim();
+        } catch (Throwable t) {
+            return "수집기에 연결하지 못했습니다 (새 패키지로 업데이트 후 다시 시도): " + t.getClass().getSimpleName();
+        } finally {
+            try {
+                s.close();
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
     static String request(int port, int timeoutMs) {

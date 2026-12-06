@@ -33,11 +33,12 @@ import java.util.concurrent.TimeUnit;
  */
 public class Main {
 
-    static final String VERSION = "1.0.0";
+    static final String VERSION = "1.0.1";
     static final int DIAG_PORT = 47821;
     static final int EVENT_PORT = 47822; // 설정 화면의 "이벤트 기록": 순정 서비스 알림을 3분 동안 기록
     static final int PORT = 47820;
     static final int CLIMATE_PORT = 47824; // 설정 화면의 "열선·통풍 조사": 함수 목록과 관련 시스템 파일을 USB 로 (읽기 전용)
+    static final int OBD_SLEEP_PORT = 47826; // 설정 화면의 "시동 끄면 어댑터 절전 (시험)": 한 줄 1/0/? 를 받아 표시 파일을 만들거나 지움
     static final int OBD_CLEAR_PORT = 47825; // 설정 화면의 "고장코드 지우기": run.sh clear (사용자가 확인창에서 직접 누를 때만)
     static final int OBD_PORT = 47823; // 설정 화면의 "OBD 점검": 같은 패키지의 OBD 점검기(obd/bin/run.sh)를 root 로 실행
     static final String STATE_DIR = "/data/local/tmp/palisade-aawidget";
@@ -180,6 +181,13 @@ public class Main {
             }, "aawidget-obdclear");
             oc.setDaemon(true);
             oc.start();
+            Thread os = new Thread(new Runnable() {
+                public void run() {
+                    serveObdSleep();
+                }
+            }, "aawidget-obdsleep");
+            os.setDaemon(true);
+            os.start();
             Thread cl = new Thread(new Runnable() {
                 public void run() {
                     serveClimateScan();
@@ -300,6 +308,12 @@ public class Main {
                 r.value = null;
             }
         }
+    }
+
+    /** 마지막으로 읽은 값 (없으면 null). */
+    static String value(String key) {
+        for (Read r : reads) if (r.key.equals(key)) return r.value;
+        return null;
     }
 
     /** "v=0.1.0;t=...;bat12v=68;range=198;..." 값이 없는 키는 빠집니다. */
@@ -443,6 +457,42 @@ public class Main {
             }
         } catch (Throwable t) {
             System.err.println("aawidget: climate scan server failed: " + t);
+        }
+    }
+
+    /** 어댑터 절전 옵션: 받은 첫 글자 1 = 켜기, 0 = 끄기, 그 밖 = 묻기. "on" 또는 "off" 를 돌려줍니다. */
+    static void serveObdSleep() {
+        File flag = new File("/data/local/tmp/palisade-obd/adapter-sleep");
+        try {
+            ServerSocket ss = new ServerSocket(OBD_SLEEP_PORT, 2, InetAddress.getByName("127.0.0.1"));
+            while (true) {
+                Socket s = ss.accept();
+                try {
+                    s.setSoTimeout(2000);
+                    int c = -1;
+                    try {
+                        c = s.getInputStream().read();
+                    } catch (Throwable ignored) {
+                    }
+                    if (c == '1') {
+                        flag.getParentFile().mkdirs();
+                        new FileOutputStream(flag).close();
+                    } else if (c == '0') {
+                        flag.delete();
+                    }
+                    OutputStream out = s.getOutputStream();
+                    out.write((flag.exists() ? "on" : "off").getBytes("UTF-8"));
+                    out.flush();
+                } catch (Throwable ignored) {
+                } finally {
+                    try {
+                        s.close();
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            System.err.println("aawidget: obd sleep server failed: " + t);
         }
     }
 

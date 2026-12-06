@@ -1,4 +1,10 @@
-## Android Auto Overlay for Palisade 1.0.0
+## Android Auto Overlay for Palisade 1.0.1 (beta)
+
+**Beta (pre-release).** The new option below has not been tested on many adapters yet. Use 1.0.0 if you want the stable build.
+
+- New option, Settings → Advanced → "Adapter sleep when engine off (beta)" (시동 끄면 어댑터 절전, OBD 전원 차단): the OBD port stays powered with the engine off, so an adapter left plugged in keeps drawing the 12 V battery. With the option on, once the car has stopped answering for a few cycles (engine off), the adapter gets the ELM327 low-power command `AT LP` and is not reconnected until the engine runs again (engine run time changes or the car moves). The command goes to the adapter only; nothing is sent to the car. Off by default. Cheap clone adapters may ignore `AT LP`; check the adapter's light after switching the engine off. The widget shows "OBD: adapter asleep (engine off)". `sleep=yes` in `palisade-obd.conf` does the same.
+
+### 1.0.0
 
 - Public build: nothing is uploaded anywhere. The OBD check, the survey and the drive/DTC logs are saved only on the head unit and copied to the USB stick (`palisade-obd/` folder). The hand-off to a separate cloud-upload app has been removed.
 - Settings → Advanced: a "Clear trouble codes" button with a confirmation. It records the stored codes first and clears them once, only with the engine off (ignition on) and the car stopped. The USB order file still works.
