@@ -943,6 +943,26 @@ public class SettingsActivity extends Activity {
             itemBox.addView(sr, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT));
         }
+        // 디지털 계기판 테마의 가운데 6칸 (칸마다 값 고르기, 없음 = 빈 칸)
+        itemBox.addView(label("디지털 계기판 항목 (가운데 6칸)"));
+        for (int half = 0; half < 2; half++) {
+            LinearLayout cr = row();
+            for (int i = half * 3; i < half * 3 + 3; i++) {
+                final int fi = i;
+                String cur = ClusterView.cell(prefs, i);
+                Button bt = button((i + 1) + "  " + (cur.length() == 0 ? "없음" : valueName(cur)) + " ▾");
+                bt.setTextColor(0xFF38BDF8);
+                bt.setTextSize(TypedValue.COMPLEX_UNIT_PX, 22);
+                bt.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        pickClusterCell(fi);
+                    }
+                });
+                cr.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            }
+            itemBox.addView(cr, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
         modeRow.removeAllViews();
         String mode = DisplayMode.normalize(prefs.getString(OverlayService.K_MODE, DisplayMode.PROJECTION));
         for (final String[] m : MODES) {
@@ -1432,6 +1452,36 @@ public class SettingsActivity extends Activity {
     static String valueName(String key) {
         for (String[] it : VehicleState.VALUES) if (it[0].equals(key)) return it[1];
         return key;
+    }
+
+    /** 디지털 계기판 칸 i 의 값 고르기: 없음 + 모든 값. */
+    private void pickClusterCell(final int i) {
+        final String[] keys = new String[VehicleState.VALUES.length + 1];
+        String[] names = new String[keys.length];
+        keys[0] = "";
+        names[0] = "없음";
+        String cur = ClusterView.cell(prefs, i);
+        int checked = 0;
+        for (int k = 0; k < VehicleState.VALUES.length; k++) {
+            keys[k + 1] = VehicleState.VALUES[k][0];
+            names[k + 1] = VehicleState.VALUES[k][1];
+            if (keys[k + 1].equals(cur)) checked = k + 1;
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(I18n.t("디지털 계기판 칸 " + (i + 1)))
+                .setSingleChoiceItems(I18n.t(names), checked, new android.content.DialogInterface.OnClickListener() {
+                    public void onClick(android.content.DialogInterface d, int which) {
+                        prefs.edit().putString(ClusterView.K_CELL + fi(i), keys[which]).commit();
+                        d.dismiss();
+                        changed();
+                    }
+                })
+                .setNegativeButton(I18n.t("닫기"), null)
+                .show();
+    }
+
+    private static int fi(int i) {
+        return i;
     }
 
     /** 작은 창 n 크기를 10%씩 (50~250%). 창은 바로 다시 그려집니다. */

@@ -2,7 +2,6 @@ package com.palisade.aawidget;
 
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.RadialGradient;
 import android.graphics.RectF;
@@ -22,8 +21,17 @@ final class ClusterView extends View {
 
     static final float W = 1920f, H = 720f;
     static final int SPEED_MAX = 240, RPM_MAX = 5000, RPM_RED = 4200;
-    static final String[][] GRID = {{"coolant", "냉각수"}, {"atfTemp", "미션오일"}, {"battery", "12V 배터리"},
-            {"instEco", "순간 연비"}, {"dpfDist", "DPF 재생 후"}, {"tpms", "공기압 psi"}};
+    /** 가운데 6칸 기본값. 설정 › 디지털 계기판 항목 에서 칸마다 바꿉니다 (pref cluster0 ~ cluster5). */
+    static final String[] GRID_DEFAULT = {"coolant", "atfTemp", "battery", "instEco", "dpfDist", "tpms"};
+    static final String K_CELL = "cluster";
+    String[] grid = GRID_DEFAULT.clone();
+
+    static String cell(android.content.SharedPreferences p, int i) {
+        return p.getString(K_CELL + i, GRID_DEFAULT[i]);
+    }
+
+    /** 위 가운데 "지도 보기" 단추 자리 (1920×720 기준). */
+    static final RectF HIDE_BTN = new RectF(W / 2 - 110, 14, W / 2 + 110, 62);
 
     VehicleState s = VehicleState.parse("");
     int fullRange;
@@ -78,12 +86,17 @@ final class ClusterView extends View {
         String time = new java.text.SimpleDateFormat("HH:mm", Locale.US).format(new java.util.Date());
         String amb = s.ambient();
         text(c, time + (amb != null ? "  ·  외기 " + amb : ""), 48, 46, 24, 0xFFE2E8F0, true, Paint.Align.LEFT);
-        text(c, "PALISADE", W / 2, 46, 22, 0xFF64748B, true, Paint.Align.CENTER);
+        p.setShader(null);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0x33FFFFFF);
+        c.drawRoundRect(HIDE_BTN, 24, 24, p);
+        text(c, "▾ 숨기기", W / 2, 46, 22, 0xFFE2E8F0, true, Paint.Align.CENTER);
         String trip = s.small("trip", fullRange);
         text(c, "주행가능 " + s.range() + (trip != null ? "  ·  " + trip : ""), W - 48, 46, 24, 0xFFE2E8F0, true, Paint.Align.RIGHT);
 
         // 왼쪽 속도
         Double sp = s.d("speed");
+        if (sp == null) sp = s.d("obdSpeed"); // 차 값이 없으면 OBD 차속
         int speed = sp == null || sp < 0 || sp > 300 ? -1 : (int) Math.round(sp);
         gauge(c, 350, 360, 265, speed < 0 ? 0 : speed / (float) SPEED_MAX, 0xFF0EA5E9, 0xFF38BDF8, -1);
         text(c, speed < 0 ? "--" : String.valueOf(speed), 350, 390, 130, 0xFFFFFFFF, true, Paint.Align.CENTER);
@@ -152,9 +165,10 @@ final class ClusterView extends View {
 
         // 값 6칸 (3×2)
         float top = Math.max(y0 + 50, 320);
-        for (int i = 0; i < GRID.length; i++) {
+        for (int i = 0; i < grid.length; i++) {
+            if (grid[i] == null || grid[i].length() == 0) continue;
             float x = W / 2 + (i % 3 - 1) * 220, y = top + (i / 3) * 105;
-            String v = s.tyreLines(GRID[i][0]);
+            String v = s.tyreLines(grid[i]);
             if (v != null) { // 공기압은 두 줄 "36 36 / 36 36"
                 String[] two = v.split("\n");
                 for (int j = 0; j < two.length; j++) {
@@ -162,10 +176,20 @@ final class ClusterView extends View {
                     text(c, t, x, y - 22 + j * 30, 26, 0xFFFFFFFF, true, Paint.Align.CENTER);
                 }
             } else {
-                v = s.big(GRID[i][0], fullRange);
-                text(c, v == null ? "--" : v, x, y, 36, 0xFFFFFFFF, true, Paint.Align.CENTER);
+                v = "camera".equals(grid[i]) ? s.cameraCell() : s.big(grid[i], fullRange);
+                if (v != null && v.indexOf('\n') > 0) {
+                    String[] two = v.split("\n");
+                    text(c, two[0], x, y - 22, 26, 0xFFFFFFFF, true, Paint.Align.CENTER);
+                    text(c, two[1], x, y + 8, 26, 0xFFFFFFFF, true, Paint.Align.CENTER);
+                } else {
+                    p.setTextSize(36);
+                    p.setTypeface(Typeface.DEFAULT_BOLD);
+                    String t = v == null ? "--" : I18n.t(v);
+                    float sz = Math.min(36, 36 * 200 / Math.max(1, p.measureText(t))); // 칸 폭(약 200)에 맞춰 줄임
+                    text(c, t, x, y, sz, 0xFFFFFFFF, true, Paint.Align.CENTER);
+                }
             }
-            text(c, GRID[i][1], x, y + 30, 17, 0xFF94A3B8, false, Paint.Align.CENTER);
+            text(c, VehicleState.bigLabel(grid[i]), x, y + 30, 17, 0xFF94A3B8, false, Paint.Align.CENTER);
         }
 
         // 아래: 연료 막대, 곡, 요소수 막대
@@ -179,6 +203,14 @@ final class ClusterView extends View {
         }
     }
 
+    /** 화면 좌표 (x, y) 가 "지도 보기" 단추 위인지. */
+    boolean onHide(float x, float y) {
+        float k = Math.min(getWidth() / W, getHeight() / H);
+        float ox = (getWidth() - W * k) / 2, oy = (getHeight() - H * k) / 2;
+        float lx = (x - ox) / k, ly = (y - oy) / k;
+        return lx > HIDE_BTN.left - 20 && lx < HIDE_BTN.right + 20 && ly < HIDE_BTN.bottom + 20;
+    }
+
     /** 270° 원호 게이지: 회색 바탕, 빨간 구간(redFrom 0~1, 없으면 -1), 값 (0~1). */
     private void gauge(Canvas c, float cx, float cy, float rad, float frac, int c1, int c2, float redFrom) {
         frac = Math.max(0, Math.min(1, frac));
@@ -187,7 +219,7 @@ final class ClusterView extends View {
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeCap(Paint.Cap.ROUND);
         p.setStrokeWidth(24);
-        p.setColor(0x14FFFFFF);
+        p.setColor(0x33FFFFFF); // 빈 게이지 바탕도 보이게
         c.drawArc(r, 135, 270, false, p);
         if (redFrom > 0) {
             p.setStrokeCap(Paint.Cap.BUTT);
@@ -195,11 +227,14 @@ final class ClusterView extends View {
             c.drawArc(r, 135 + 270 * redFrom, 270 * (1 - redFrom), false, p);
             p.setStrokeCap(Paint.Cap.ROUND);
         }
-        if (frac > 0.003f) {
-            p.setShader(new LinearGradient(cx - rad, cy, cx + rad, cy, c1, c2, Shader.TileMode.CLAMP));
-            c.drawArc(r, 135, 270 * frac, false, p);
-            p.setShader(null);
-        }
+        // 값 막대: 단색 두 겹 (헤드유닛 그래픽에서 그라데이션 원호가 안 그려질 수 있어 단색으로). 0 이어도 시작점은 보임.
+        float sweep = Math.max(1.5f, 270 * frac);
+        p.setColor((c1 & 0x00FFFFFF) | 0x55000000);
+        p.setStrokeWidth(34);
+        c.drawArc(r, 135, sweep, false, p);
+        p.setColor(c2);
+        p.setStrokeWidth(24);
+        c.drawArc(r, 135, sweep, false, p);
         // 눈금
         p.setStrokeWidth(2);
         p.setStrokeCap(Paint.Cap.BUTT);

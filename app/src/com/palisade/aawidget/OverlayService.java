@@ -207,6 +207,7 @@ public class OverlayService extends Service {
         // 디지털 계기판은 화면을 다 덮으므로, 이 앱 설정 화면이 열려 있으면 내립니다 (설정을 만질 수 있게).
         if (want && getPackageName().equals(topPackage) && Theme.get(prefs.getInt(K_THEME, 0)).fullScreen) want = false;
         if (!want) {
+            clusterHidden = false; // 다음에 화면이 뜨면 계기판부터
             removeWindow();
             return;
         }
@@ -820,7 +821,8 @@ public class OverlayService extends Service {
     private void addWindow() {
         if (shown) return;
         if (Theme.get(prefs.getInt(K_THEME, 0)).fullScreen) {
-            addCluster();
+            if (clusterHidden) addRestoreButton();
+            else addCluster();
             return;
         }
         try {
@@ -839,6 +841,49 @@ public class OverlayService extends Service {
     // ------------------------------------------------------------ 디지털 계기판 테마 (1.0.2)
     private ClusterView cluster;
     private float clusterTouchX, clusterTouchY;
+    /** "지도 보기" 로 계기판을 내린 상태. 작은 "계기판" 단추 하나만 떠 있고, 누르면 바로 돌아옵니다. */
+    private boolean clusterHidden;
+    private View restoreBtn;
+
+    /** 계기판을 내린 동안 위 가운데에 띄우는 작은 "▴ 계기판" 단추. */
+    private void addRestoreButton() {
+        try {
+            TextView b = text(22, 0xFFFFFFFF, true);
+            b.setText(I18n.t("▴ 계기판"));
+            b.setPadding(px(22), px(8), px(22), px(8));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(0xCC0F172A);
+            bg.setStroke(Math.max(1, px(2)), 0xFF38BDF8);
+            bg.setCornerRadius(px(24));
+            b.setBackgroundDrawable(bg);
+            b.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    clusterHidden = false;
+                    removeWindow();
+                    step();
+                }
+            });
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.TYPE_SYSTEM_ALERT,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT);
+            lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            lp.y = px(10);
+            lp.setTitle("PalisadeAaWidgetRestore");
+            wm.addView(b, lp);
+            winParams = lp;
+            restoreBtn = b;
+            root = b;
+            shown = true;
+        } catch (Throwable t) {
+            shown = false;
+            root = null;
+            restoreBtn = null;
+        }
+    }
 
     /** 화면 전체를 덮는 계기판 창. 길게 누르면 설정, 아래 가운데(곡 이름)를 누르면 재생/일시정지. */
     private void addCluster() {
@@ -856,6 +901,12 @@ public class OverlayService extends Service {
             v.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View view) {
                     float w = view.getWidth(), hh = view.getHeight();
+                    if (v.onHide(clusterTouchX, clusterTouchY)) { // 지도 보기: 계기판을 내리고 복귀 단추만
+                        clusterHidden = true;
+                        removeWindow();
+                        step();
+                        return;
+                    }
                     if (clusterTouchY > hh * 0.85f && Math.abs(clusterTouchX - w / 2) < w * 0.2f) {
                         MediaListener.sendKey(OverlayService.this, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
                     }
@@ -1236,14 +1287,20 @@ public class OverlayService extends Service {
         shown = false;
         root = null;
         cluster = null;
+        restoreBtn = null;
         for (Mini m : minis) removeMini(m);
     }
 
     private void render() {
         if (!shown || root == null) return;
         VehicleState s = state;
+        if (root == restoreBtn && restoreBtn != null) {
+            renderMinis(s, prefs.getInt(K_FUEL_FULL, 0), false, hiddenItems(prefs));
+            return;
+        }
         if (root == cluster && cluster != null) {
             int full = prefs.getInt(K_FUEL_FULL, 0);
+            for (int i = 0; i < cluster.grid.length; i++) cluster.grid[i] = ClusterView.cell(prefs, i);
             java.util.Set<String> hid = hiddenItems(prefs);
             List<String> w = hid.contains("warn") ? new java.util.ArrayList<String>() : s.warnings();
             cluster.set(s, full, MediaListener.nowPlaying(), w);
