@@ -34,7 +34,7 @@ public class SettingsActivity extends Activity {
     private static final int ACCENT = 0xFF9AD3F6, INK = 0xFF0A2538;
     private final Handler h = new Handler();
     private LinearLayout widthRow;
-    private LinearLayout modeRow, cornerRow, alphaRow, itemBox, sizeRow, textColorRow, bgColorRow, themeRow, themeRow2, tabRow, fontBox;
+    private LinearLayout modeRow, cornerRow, alphaRow, itemBox, sizeRow, textColorRow, bgColorRow, themeRow, themeRow2, themeRow3, tabRow, fontBox;
     static final String[] TABS = {"기본", "항목", "모양", "고급"}; // 연료는 기본 탭, 점검·조사·음성은 고급 탭
     static final String[] FONT_LINES = {"큰 줄", "2줄", "3줄", "경고 줄"};
     private final LinearLayout[] pages = new LinearLayout[TABS.length];
@@ -173,6 +173,8 @@ public class SettingsActivity extends Activity {
         p.addView(themeRow);
         themeRow2 = row();
         p.addView(themeRow2);
+        themeRow3 = row(); // 디지털 계기판 두 가지
+        p.addView(themeRow3);
         p.addView(label("줄마다 글씨 크기"));
         fontBox = new LinearLayout(this);
         fontBox.setOrientation(LinearLayout.VERTICAL);
@@ -1068,6 +1070,7 @@ public class SettingsActivity extends Activity {
         }
         themeRow.removeAllViews();
         themeRow2.removeAllViews();
+        themeRow3.removeAllViews();
         int th = prefs.getInt(OverlayService.K_THEME, 0);
         for (int i = 0; i < Theme.NAMES.length; i++) {
             final int c = i;
@@ -1079,9 +1082,9 @@ public class SettingsActivity extends Activity {
                     changed();
                 }
             });
-            (i < 4 ? themeRow : themeRow2).addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            (i < 4 ? themeRow : i < 7 ? themeRow2 : themeRow3).addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         }
-        if (Theme.NAMES.length % 2 == 1) themeRow2.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        themeRow2.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f)); // 3개 줄을 4칸 폭에 맞춤
         colorRow(textColorRow, OverlayService.K_TEXT_COLOR, OverlayService.TEXT_COLOR_NAMES);
         colorRow(bgColorRow, OverlayService.K_BG_COLOR, OverlayService.BG_COLOR_NAMES);
     }

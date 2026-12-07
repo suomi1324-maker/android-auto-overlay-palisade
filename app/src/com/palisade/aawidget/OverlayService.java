@@ -840,6 +840,7 @@ public class OverlayService extends Service {
 
     // ------------------------------------------------------------ 디지털 계기판 테마 (1.0.2)
     private ClusterView cluster;
+    private ClusterView clusterRight; // 가운데 지도 테마의 오른쪽 장
     private float clusterTouchX, clusterTouchY;
     /** "지도 보기" 로 계기판을 내린 상태. 작은 "계기판" 단추 하나만 떠 있고, 누르면 바로 돌아옵니다. */
     private boolean clusterHidden;
@@ -890,57 +891,88 @@ public class OverlayService extends Service {
         try {
             I18n.load(prefs);
             theme = Theme.get(prefs.getInt(K_THEME, 0));
-            final ClusterView v = new ClusterView(this);
-            v.setOnTouchListener(new View.OnTouchListener() {
-                public boolean onTouch(View view, android.view.MotionEvent e) {
-                    clusterTouchX = e.getX();
-                    clusterTouchY = e.getY();
-                    return false;
-                }
-            });
-            v.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View view) {
-                    float w = view.getWidth(), hh = view.getHeight();
-                    if (v.onHide(clusterTouchX, clusterTouchY)) { // 지도 보기: 계기판을 내리고 복귀 단추만
-                        clusterHidden = true;
-                        removeWindow();
-                        step();
-                        return;
-                    }
-                    if (clusterTouchY > hh * 0.85f && Math.abs(clusterTouchX - w / 2) < w * 0.2f) {
-                        MediaListener.sendKey(OverlayService.this, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
-                    }
-                }
-            });
-            v.setOnLongClickListener(new View.OnLongClickListener() {
-                public boolean onLongClick(View view) {
-                    Intent i = new Intent(OverlayService.this, SettingsActivity.class);
-                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    startActivity(i);
-                    return true;
-                }
-            });
-            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                    WindowManager.LayoutParams.MATCH_PARENT,
-                    WindowManager.LayoutParams.MATCH_PARENT,
-                    WindowManager.LayoutParams.TYPE_SYSTEM_ALERT,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                            | WindowManager.LayoutParams.FLAG_FULLSCREEN,
-                    PixelFormat.OPAQUE);
-            lp.gravity = Gravity.TOP | Gravity.LEFT;
-            lp.setTitle("PalisadeAaWidgetCluster");
-            winParams = lp;
-            wm.addView(v, lp);
-            cluster = v;
-            root = v;
-            shown = true;
+            if (theme.centerMap) {
+                // 가운데 지도: 왼쪽·오른쪽 장만 띄우고 가운데는 비워 순정 지도·AA 가 보이고 만져지게 합니다.
+                DisplayMetrics dm = new DisplayMetrics();
+                wm.getDefaultDisplay().getMetrics(dm);
+                int sw = Math.max(dm.widthPixels, 1), sh = Math.max(dm.heightPixels, 1);
+                int side = Math.round(sh * ClusterView.SIDE_W / ClusterView.H); // 600:720 비율
+                if (side * 2 > sw * 0.8f) side = Math.round(sw * 0.31f);
+                ClusterView left = makeCluster(1);
+                ClusterView right = makeCluster(2);
+                wm.addView(left, clusterParams(side, Gravity.TOP | Gravity.LEFT, "PalisadeAaWidgetClusterL"));
+                cluster = left;
+                root = left;
+                shown = true;
+                wm.addView(right, clusterParams(side, Gravity.TOP | Gravity.RIGHT, "PalisadeAaWidgetClusterR"));
+                clusterRight = right;
+            } else {
+                ClusterView v = makeCluster(0);
+                WindowManager.LayoutParams lp = clusterParams(WindowManager.LayoutParams.MATCH_PARENT, Gravity.TOP | Gravity.LEFT, "PalisadeAaWidgetCluster");
+                wm.addView(v, lp);
+                cluster = v;
+                root = v;
+                shown = true;
+            }
         } catch (Throwable t) {
-            shown = false;
-            root = null;
-            cluster = null;
+            if (cluster == null) {
+                shown = false;
+                root = null;
+            }
         }
     }
+
+    private WindowManager.LayoutParams clusterParams(int width, int gravity, String title) {
+        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                width,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_SYSTEM_ALERT,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_FULLSCREEN,
+                PixelFormat.OPAQUE);
+        lp.gravity = gravity;
+        lp.setTitle(title);
+        winParams = lp;
+        return lp;
+    }
+
+    /** 계기판 한 장: 숨기기 단추, 아래 가운데 곡(전체 화면만) 재생/일시정지, 길게 누르면 설정. */
+    private ClusterView makeCluster(int part) {
+        final ClusterView v = new ClusterView(this, part);
+        v.setOnTouchListener(new View.OnTouchListener() {
+            public boolean onTouch(View view, android.view.MotionEvent e) {
+                clusterTouchX = e.getX();
+                clusterTouchY = e.getY();
+                return false;
+            }
+        });
+        v.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View view) {
+                float w = view.getWidth(), hh = view.getHeight();
+                if (v.onHide(clusterTouchX, clusterTouchY)) { // 숨기기: 계기판을 내리고 복귀 단추만
+                    clusterHidden = true;
+                    removeWindow();
+                    step();
+                    return;
+                }
+                if (v.part == 0 && clusterTouchY > hh * 0.85f && Math.abs(clusterTouchX - w / 2) < w * 0.2f) {
+                    MediaListener.sendKey(OverlayService.this, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+                }
+            }
+        });
+        v.setOnLongClickListener(new View.OnLongClickListener() {
+            public boolean onLongClick(View view) {
+                Intent i = new Intent(OverlayService.this, SettingsActivity.class);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+                return true;
+            }
+        });
+        return v;
+    }
+
 
     // ------------------------------------------------------------ 음성 안내 (0.3.8)
     private android.speech.tts.TextToSpeech tts;
@@ -1277,6 +1309,13 @@ public class OverlayService extends Service {
         hideAlert.run();
         if (!shown || root == null) {
             shown = false;
+            if (clusterRight != null) {
+                try {
+                    wm.removeView(clusterRight);
+                } catch (Throwable ignored) {
+                }
+                clusterRight = null;
+            }
             for (Mini m : minis) removeMini(m);
             return;
         }
@@ -1284,9 +1323,16 @@ public class OverlayService extends Service {
             wm.removeView(root);
         } catch (Throwable ignored) {
         }
+        if (clusterRight != null) {
+            try {
+                wm.removeView(clusterRight);
+            } catch (Throwable ignored) {
+            }
+        }
         shown = false;
         root = null;
         cluster = null;
+        clusterRight = null;
         restoreBtn = null;
         for (Mini m : minis) removeMini(m);
     }
@@ -1301,6 +1347,10 @@ public class OverlayService extends Service {
         if (root == cluster && cluster != null) {
             int full = prefs.getInt(K_FUEL_FULL, 0);
             for (int i = 0; i < cluster.grid.length; i++) cluster.grid[i] = ClusterView.cell(prefs, i);
+            if (clusterRight != null) {
+                for (int i = 0; i < clusterRight.grid.length; i++) clusterRight.grid[i] = ClusterView.cell(prefs, i);
+                clusterRight.set(s, full, MediaListener.nowPlaying(), s.warnings());
+            }
             java.util.Set<String> hid = hiddenItems(prefs);
             List<String> w = hid.contains("warn") ? new java.util.ArrayList<String>() : s.warnings();
             cluster.set(s, full, MediaListener.nowPlaying(), w);

@@ -45,8 +45,23 @@ final class ClusterView extends View {
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
 
+    /** 0 = 화면 전체, 1 = 왼쪽 장, 2 = 오른쪽 장 (가운데 지도 테마: 가운데는 비워 지도가 보임). */
+    final int part;
+    static final float SIDE_W = 600f;
+    /** 오른쪽 장의 "숨기기" 단추 자리 (600×720 기준) */
+    static final RectF HIDE_SIDE = new RectF(SIDE_W - 160, 12, SIDE_W - 20, 58);
+
+    float dw() {
+        return part == 0 ? W : SIDE_W;
+    }
+
     ClusterView(Context c) {
+        this(c, 0);
+    }
+
+    ClusterView(Context c, int part) {
         super(c);
+        this.part = part;
         // 헤드유닛 하드웨어 그리기에서 원호 게이지 값 막대가 안 그려진 적이 있어(실차 2026-12-08, 95 km/h 에도 0) 소프트웨어로 그립니다.
         setLayerType(View.LAYER_TYPE_SOFTWARE, null);
     }
@@ -61,11 +76,13 @@ final class ClusterView extends View {
 
     @Override
     protected void onDraw(Canvas c) {
-        float k = Math.min(getWidth() / W, getHeight() / H);
+        float k = Math.min(getWidth() / dw(), getHeight() / H);
         c.save();
-        c.translate((getWidth() - W * k) / 2, (getHeight() - H * k) / 2);
+        c.translate((getWidth() - dw() * k) / 2, (getHeight() - H * k) / 2);
         c.scale(k, k);
-        drawAll(c);
+        if (part == 1) drawLeft(c);
+        else if (part == 2) drawRight(c);
+        else drawAll(c);
         c.restore();
     }
 
@@ -228,11 +245,149 @@ final class ClusterView extends View {
         }
     }
 
+    // ------------------------------------------------------------ 가운데 지도 테마: 왼쪽·오른쪽 장 (600×720)
+
+    private void sideBg(Canvas c, int glow) {
+        c.drawColor(0xFF05080E);
+        p.setStyle(Paint.Style.FILL);
+        p.setShader(new RadialGradient(SIDE_W / 2, H * 1.1f, SIDE_W * 0.8f, glow, glow & 0x00FFFFFF, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, SIDE_W, H, p);
+        p.setShader(null);
+    }
+
+    /** 왼쪽: 시각·외기·주행가능, 속도 게이지, 단속 카드, 기어·모드, 연료·요소수 */
+    private void drawLeft(Canvas c) {
+        sideBg(c, 0x2938BDF8);
+        String time = new java.text.SimpleDateFormat("HH:mm", Locale.US).format(new java.util.Date());
+        String amb = s.ambient();
+        text(c, time + (amb != null ? " · 외기 " + amb : ""), 28, 44, 21, 0xFFE2E8F0, true, Paint.Align.LEFT);
+        text(c, "주행가능 " + s.range(), SIDE_W - 28, 44, 21, 0xFFE2E8F0, true, Paint.Align.RIGHT);
+
+        Double sp = s.d("speed");
+        if (sp == null) sp = s.d("obdSpeed");
+        int speed = sp == null || sp < 0 || sp > 300 ? -1 : (int) Math.round(sp);
+        gauge(c, SIDE_W / 2, 280, 200, speed < 0 ? 0 : speed / (float) SPEED_MAX, 0xFF0EA5E9, 0xFF38BDF8, -1);
+        text(c, speed < 0 ? "--" : String.valueOf(speed), SIDE_W / 2, 310, 110, 0xFFFFFFFF, true, Paint.Align.CENTER);
+        text(c, "km/h", SIDE_W / 2, 352, 22, 0xFF94A3B8, false, Paint.Align.CENTER);
+
+        // 단속 카드 (게이지 아래 빈 곳)
+        Integer lim = s.i("navLimit"), dist = s.i("navDist"), avg = s.i("navAvg");
+        boolean in = avg != null && avg > 0;
+        if (in || (lim != null && lim > 0)) {
+            r.set(SIDE_W / 2 - 165, 448, SIDE_W / 2 + 165, 540);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0xE60F172A);
+            c.drawRoundRect(r, 16, 16, p);
+            float cx = SIDE_W / 2 - 115, cy = 494;
+            if (lim != null && lim > 0) {
+                p.setColor(0xFFE11D2E);
+                c.drawCircle(cx, cy, 33, p);
+                p.setColor(0xFFFFFFFF);
+                c.drawCircle(cx, cy, 24, p);
+                text(c, String.valueOf(lim), cx, cy + 9, lim >= 100 ? 19 : 24, 0xFF111111, true, Paint.Align.CENTER);
+            }
+            String d = dist == null || dist < 0 ? null
+                    : dist < 1000 ? dist + " m" : String.format(Locale.US, "%.1f km", dist / 1000.0);
+            if (in) {
+                boolean over = lim != null && lim > 0 && avg > lim;
+                text(c, "구간단속" + (d != null ? " · 남은 " + d : ""), cx + 50, cy - 10, 17, 0xFF93C5FD, true, Paint.Align.LEFT);
+                text(c, "평균 " + avg + " km/h", cx + 50, cy + 24, 28, over ? 0xFFF59E0B : 0xFFFFFFFF, true, Paint.Align.LEFT);
+            } else {
+                text(c, d != null ? d : "단속", cx + 50, cy + 11, 32, 0xFFFFFFFF, true, Paint.Align.LEFT);
+            }
+        } else if (warnings != null && !warnings.isEmpty()) {
+            text(c, "⚠ " + android.text.TextUtils.join(" · ", warnings), SIDE_W / 2, 500, 19, 0xFFF59E0B, true, Paint.Align.CENTER);
+        }
+
+        // 기어·모드
+        String g = s.gear();
+        String[] pr = {"P", "R", "N", "D"};
+        float gx = SIDE_W / 2 - 105;
+        for (String x : pr) {
+            boolean on = g != null && g.startsWith(x);
+            text(c, x, gx, 600, 38, on ? 0xFF38BDF8 : 0xFF334155, true, Paint.Align.CENTER);
+            if (on && "D".equals(x) && g.length() > 1) text(c, g.substring(1), gx + 24, 608, 20, 0xFF38BDF8, true, Paint.Align.LEFT);
+            gx += 70;
+        }
+        String mode = s.driveMode();
+        if (mode != null) text(c, mode, SIDE_W / 2, 634, 18, 0xFFF97316, true, Paint.Align.CENTER);
+
+        bar(c, 28, 670, SIDE_W - 56, "연료", s.fuelFraction(fullRange), 0xFF38BDF8);
+        Double urea = s.d("obdUrea");
+        bar(c, 28, 700, SIDE_W - 56, "요소수", urea == null ? -1 : (float) (urea / 100.0), 0xFFA78BFA);
+    }
+
+    /** 오른쪽: 이번 주행, 숨기기, rpm 게이지(부스트), 값 6칸, 경고등 줄 */
+    private void drawRight(Canvas c) {
+        sideBg(c, 0x1FF97316);
+        String trip = s.small("trip", fullRange);
+        if (trip != null) text(c, trip, 28, 44, 21, 0xFFE2E8F0, true, Paint.Align.LEFT);
+        p.setShader(null);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0x33FFFFFF);
+        c.drawRoundRect(HIDE_SIDE, 23, 23, p);
+        text(c, "▾ 숨기기", HIDE_SIDE.centerX(), 43, 19, 0xFFE2E8F0, true, Paint.Align.CENTER);
+
+        Integer rpm = s.i("rpm");
+        if (rpm == null || rpm < 0 || rpm > 9000) rpm = s.i("obdRpm");
+        boolean rpmOk = rpm != null && rpm >= 0 && rpm <= 9000;
+        gauge(c, SIDE_W / 2, 260, 190, rpmOk ? rpm / (float) RPM_MAX : 0, 0xFFF59E0B, 0xFFF97316, RPM_RED / (float) RPM_MAX);
+        text(c, rpmOk ? String.format(Locale.US, "%,d", rpm) : "--", SIDE_W / 2, 285, 92, 0xFFFFFFFF, true, Paint.Align.CENTER);
+        String boost = s.big("boost", fullRange);
+        text(c, "rpm" + (boost != null ? " · 부스트 " + boost : ""), SIDE_W / 2, 326, 21, 0xFF94A3B8, false, Paint.Align.CENTER);
+
+        // 값 6칸 (3×2), 칸 폭 180
+        for (int i = 0; i < grid.length; i++) {
+            if (grid[i] == null || grid[i].length() == 0) continue;
+            float x = SIDE_W / 2 + (i % 3 - 1) * 185, y = 495 + (i / 3) * 88;
+            String v = s.tyreLines(grid[i]);
+            if (v == null) v = "camera".equals(grid[i]) ? s.cameraCell() : s.big(grid[i], fullRange);
+            if (v != null && v.indexOf('\n') > 0) {
+                String[] two = v.split("\n");
+                for (int j = 0; j < 2 && j < two.length; j++) {
+                    String t = two[j].replace("앞타이어 ", "").replace("뒷타이어 ", "");
+                    text(c, t, x, y - 18 + j * 26, 22, 0xFFFFFFFF, true, Paint.Align.CENTER);
+                }
+            } else {
+                p.setTextSize(30);
+                p.setTypeface(Typeface.DEFAULT_BOLD);
+                String t = v == null ? "--" : I18n.t(v);
+                float sz = Math.min(30, 30 * 165 / Math.max(1, p.measureText(t)));
+                text(c, t, x, y, sz, 0xFFFFFFFF, true, Paint.Align.CENTER);
+            }
+            text(c, VehicleState.bigLabel(grid[i]), x, y + 26, 15, 0xFF94A3B8, false, Paint.Align.CENTER);
+        }
+
+        // 경고등 줄
+        int shownMil = 0;
+        for (String[] m : MIL) if (s.i(m[0]) != null) shownMil++;
+        if (shownMil > 0) {
+            float pw = 52, gap = 4, x = SIDE_W / 2 - (shownMil * pw + (shownMil - 1) * gap) / 2, y = H - 28;
+            for (String[] m : MIL) {
+                Integer st = s.i(m[0]);
+                if (st == null) continue;
+                boolean on = st == 2;
+                p.setShader(null);
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(on ? 0xFFF59E0B : 0x1FFFFFFF);
+                r.set(x, y - 15, x + pw, y + 11);
+                c.drawRoundRect(r, 13, 13, p);
+                p.setTextSize(13);
+                String lab = I18n.t(m[1]);
+                float fz = Math.min(13, 13 * (pw - 6) / Math.max(1, p.measureText(lab)));
+                text(c, m[1], x + pw / 2, y + 3, fz, on ? 0xFF111111 : 0xFF64748B, true, Paint.Align.CENTER);
+                x += pw + gap;
+            }
+        }
+    }
+
     /** 화면 좌표 (x, y) 가 "지도 보기" 단추 위인지. */
     boolean onHide(float x, float y) {
-        float k = Math.min(getWidth() / W, getHeight() / H);
-        float ox = (getWidth() - W * k) / 2, oy = (getHeight() - H * k) / 2;
+        float k = Math.min(getWidth() / dw(), getHeight() / H);
+        float ox = (getWidth() - dw() * k) / 2, oy = (getHeight() - H * k) / 2;
         float lx = (x - ox) / k, ly = (y - oy) / k;
+        if (part == 1) return false;
+        if (part == 2) return lx > HIDE_SIDE.left - 20 && ly < HIDE_SIDE.bottom + 20;
         return lx > HIDE_BTN.left - 20 && lx < HIDE_BTN.right + 20 && ly < HIDE_BTN.bottom + 20;
     }
 

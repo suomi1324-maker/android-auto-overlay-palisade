@@ -42,6 +42,7 @@ public final class I18n {
             {"EGR 오차", "EGR error"},
             {"지운 뒤", "Since clear"},
             {"디지털 계기판 (전체 화면)", "Digital cluster (full screen)"},
+            {"디지털 계기판 (가운데 지도)", "Digital cluster (map in the middle)"},
             {"공기압 psi", "Tyres psi"},
             {"디지털 계기판 항목 (가운데 6칸)", "Digital cluster values (6 middle cells)"},
             {"디지털 계기판 칸 ", "Digital cluster cell "},
