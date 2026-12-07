@@ -1301,6 +1301,27 @@ public class OverlayService extends Service {
                 m.values[k].setTextColor(orange ? 0xFFF59E0B : m.color);
                 m.labels[k].setVisibility(hidden.contains("labels") ? View.GONE : View.VISIBLE);
             }
+            fitMini(m);
+        }
+    }
+
+    /**
+     * 값이 길어지면("D" → "D2") 작은 창을 키웁니다. 재부팅 뒤 처음 만든 창은 짧은 값에 맞춰져 있고,
+     * 4.4 에서는 글자만 길어져서는 창이 안 커져 오른쪽이 잘렸습니다 (실차 2026-12-08). 내용 폭을 재서
+     * 창보다 크면 창 배치를 다시 요청합니다.
+     */
+    private void fitMini(Mini m) {
+        View v = m.view;
+        if (v == null || m.lp == null || v.getWidth() == 0) return;
+        int spec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+        v.measure(spec, spec);
+        int w = v.getMeasuredWidth(), hh = v.getMeasuredHeight();
+        if (w <= v.getWidth() && hh <= v.getHeight()) return;
+        m.lp.width = w;
+        m.lp.height = hh;
+        try {
+            wm.updateViewLayout(v, m.lp);
+        } catch (Throwable ignored) {
         }
     }
 
