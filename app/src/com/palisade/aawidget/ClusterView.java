@@ -43,6 +43,8 @@ final class ClusterView extends View {
 
     ClusterView(Context c) {
         super(c);
+        // 헤드유닛 하드웨어 그리기에서 원호 게이지 값 막대가 안 그려진 적이 있어(실차 2026-12-08, 95 km/h 에도 0) 소프트웨어로 그립니다.
+        setLayerType(View.LAYER_TYPE_SOFTWARE, null);
     }
 
     void set(VehicleState s, int fullRange, String media, List<String> warnings) {
