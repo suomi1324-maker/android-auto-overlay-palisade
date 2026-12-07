@@ -1194,8 +1194,10 @@ public class OverlayService extends Service {
             if (v == null) continue;
             bigShown.add(k);
             TextView tv = bigValues.get(k);
-            tv.setText(v);
-            if (!theme.oneRow && rings.get(k) == null) fitCell(tv, v, 30 * fs(1));
+            CharSequence cs = "camera".equals(k) ? CameraSign.cell(s) : null;
+            if (cs != null) tv.setText(cs);
+            else tv.setText(v);
+            if (!theme.oneRow && rings.get(k) == null) fitCell(tv, cs != null ? v + "  " : v, 30 * fs(1));
             boolean orange = ("battery".equals(k) && s.batteryLow()) || ("fuel".equals(k) && lowFuel)
                     || ("camera".equals(k) && s.cameraOver());
             tv.setTextColor(orange ? 0xFFF59E0B : mainColor);
@@ -1317,8 +1319,10 @@ public class OverlayService extends Service {
             if (v == null) continue;
             shown.add(k);
             TextView tv = values.get(k);
-            tv.setText(v);
-            fitCell(tv, v, 21 * fs(line));
+            CharSequence cs = "camera".equals(k) ? CameraSign.cell(s) : null;
+            if (cs != null) tv.setText(cs);
+            else tv.setText(v);
+            fitCell(tv, cs != null ? v + "  " : v, 21 * fs(line));
             if ("camera".equals(k)) tv.setTextColor(s.cameraOver() ? 0xFFF59E0B : mainColor);
         }
         String f = layoutCells(box, shown, cells, old);

@@ -466,7 +466,7 @@ public final class VehicleState {
         StringBuilder b = new StringBuilder(in ? "구간" : "단속");
         if (lim != null && lim > 0) b.append(' ').append(lim);
         if (in) {
-            b.append(" · 평균 ").append(avg);
+            b.append(" · 평균 ").append(avg).append("km/h");
             if (lim != null && lim > 0 && avg > lim) b.append(" 초과");
         }
         if (dist != null && dist >= 0) {
@@ -482,7 +482,7 @@ public final class VehicleState {
         Integer lim = i("navLimit"), dist = i("navDist"), avg = i("navAvg");
         boolean in = avg != null && avg > 0;
         if (!in && (lim == null || lim <= 0)) return null;
-        String top = (lim != null && lim > 0 ? String.valueOf(lim) : "--") + (in ? " · 평균 " + avg : "");
+        String top = (lim != null && lim > 0 ? String.valueOf(lim) : "--") + (in ? " · 평균 " + avg + "km/h" : "");
         if (dist == null || dist < 0) return top;
         String d = dist < 1000 ? dist + "m" : String.format(Locale.US, "%.1fkm", dist / 1000.0);
         return top + "\n" + (in ? "남은 " : "") + d;

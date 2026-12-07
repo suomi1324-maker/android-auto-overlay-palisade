@@ -323,6 +323,7 @@ public final class I18n {
             {"첫줄", "Line 1"},
             {"2줄", "Line 2"},
             {"3줄", "Line 3"},
+            {"구간단속", "Section"},
             {"구간 ", "Section "},
             {"단속 ", "Camera "},
             {"평균 ", "avg "},
