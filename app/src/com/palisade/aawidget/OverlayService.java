@@ -1124,7 +1124,8 @@ public class OverlayService extends Service {
                 if (m.values[k] == null) continue;
                 String v = s.big(ks[k], full);
                 m.values[k].setText(v == null ? "--" : v);
-                boolean orange = ("battery".equals(ks[k]) && s.batteryLow()) || ("fuel".equals(ks[k]) && lowFuel);
+                boolean orange = ("battery".equals(ks[k]) && s.batteryLow()) || ("fuel".equals(ks[k]) && lowFuel)
+                        || ("camera".equals(ks[k]) && s.cameraOver());
                 m.values[k].setTextColor(orange ? 0xFFF59E0B : m.color);
                 m.labels[k].setVisibility(hidden.contains("labels") ? View.GONE : View.VISIBLE);
             }
@@ -1195,7 +1196,8 @@ public class OverlayService extends Service {
             TextView tv = bigValues.get(k);
             tv.setText(v);
             if (!theme.oneRow && rings.get(k) == null) fitCell(tv, v, 30 * fs(1));
-            boolean orange = ("battery".equals(k) && s.batteryLow()) || ("fuel".equals(k) && lowFuel);
+            boolean orange = ("battery".equals(k) && s.batteryLow()) || ("fuel".equals(k) && lowFuel)
+                    || ("camera".equals(k) && s.cameraOver());
             tv.setTextColor(orange ? 0xFFF59E0B : mainColor);
             RingView rv = rings.get(k);
             if (rv != null) {
@@ -1317,6 +1319,7 @@ public class OverlayService extends Service {
             TextView tv = values.get(k);
             tv.setText(v);
             fitCell(tv, v, 21 * fs(line));
+            if ("camera".equals(k)) tv.setTextColor(s.cameraOver() ? 0xFFF59E0B : mainColor);
         }
         String f = layoutCells(box, shown, cells, old);
         box.setVisibility(shown.isEmpty() ? View.GONE : View.VISIBLE);
