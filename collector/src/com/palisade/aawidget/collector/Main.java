@@ -63,6 +63,7 @@ public class Main {
             {"drvBelt", HSCAN, "getDrvStBltSwSta"},             // 운전석 벨트 (주행 1, 주차 0)
             {"speed", BCM, "getSpeed_KMHUnit"},                 // 속도 km/h (92.0, 0.0)
             {"ign", BCM, "getIGNStatus"},
+            {"screen", "power", "isScreenOn"},                  // 화면 켜짐 (시동 꺼짐 판단: ACC 에서 화면을 쓰는 중이면 손 떼지 않음)
             {"drvSeatOpt", BCM, "getDrvSeatHeatOption"},
             {"drvSeat", BCM, "getDrvSeatHeatState"},
             {"astSeatOpt", BCM, "getAstSeatHeatOption"},
@@ -125,6 +126,10 @@ public class Main {
     static final List<Read> reads = new ArrayList<Read>();
     static volatile String latest = "";
     static volatile long lastClient = 0;
+    /** 시동이 꺼져 손을 뗀 상태 (park). */
+    static volatile boolean parked;
+    static final long PARK_AFTER_MS = 10000L;
+    static final long PARK_POLL_MS = 10000L;
     static ExecutorService worker = newWorker();
 
     static ExecutorService newWorker() {
@@ -204,10 +209,41 @@ public class Main {
             cl.setDaemon(true);
             cl.start();
             int tick = 0;
+            long offSince = 0;
             while (true) {
+                long now = System.currentTimeMillis();
+                if (parked) {
+                    // 시동이 꺼진 동안: 시동·화면 상태만 10초마다 읽습니다. 켜지면 바로 다시 붙습니다.
+                    pollKey("ign");
+                    pollKey("screen");
+                    try {
+                        Class.forName("com.palisade.aawidget.collector.ObdLive").getDeclaredMethod("parkedTick", long.class).invoke(null, now);
+                    } catch (Throwable ignored) {
+                    }
+                    if (!offNow()) {
+                        parked = false;
+                        offSince = 0;
+                        System.err.println("aawidget: ignition on, resuming");
+                        tick = 0;
+                        continue;
+                    }
+                    latest = "v=" + VERSION + ";t=" + now + ";ign=false;parked=1";
+                    writeState(latest);
+                    Thread.sleep(PARK_POLL_MS);
+                    continue;
+                }
                 if (tick % 60 == 0) bind(); // 순정 서비스가 재시작됐을 때 다시 붙습니다.
                 pollOnce();
-                latest = format(System.currentTimeMillis());
+                if (offNow()) {
+                    if (offSince == 0) offSince = now;
+                    if (now - offSince >= PARK_AFTER_MS) {
+                        park();
+                        continue;
+                    }
+                } else {
+                    offSince = 0;
+                }
+                latest = format(now);
                 writeState(latest);
                 tick++;
                 // 상태 창이 30초 넘게 안 읽으면(안드로이드 오토를 안 쓰는 중) 천천히 읽습니다.
@@ -235,6 +271,11 @@ public class Main {
             Class.forName("com.palisade.aawidget.collector.NaviLive").getDeclaredMethod("ensure").invoke(null);
         } catch (Throwable ignored) {
         }
+        bindReads();
+    }
+
+    /** 조회 메서드만 찾습니다 (알림 등록 없음). */
+    static void bindReads() {
         Map<String, Object> proxies = new HashMap<String, Object>();
         Map<String, Class<?>> ifaces = new HashMap<String, Class<?>>();
         if (reads.isEmpty()) {
@@ -292,33 +333,73 @@ public class Main {
         return null;
     }
 
-    static void pollOnce() {
-        for (final Read r : reads) {
-            if (r.m == null || r.dead) {
-                r.value = null;
-                continue;
-            }
-            Future<Object> f = worker.submit(new Callable<Object>() {
-                public Object call() throws Exception {
-                    return r.byteArg ? r.m.invoke(r.target, (byte) 0) : r.m.invoke(r.target);
-                }
-            });
+    /**
+     * 시동이 꺼진 뒤(getIGNStatus=false 이고 화면 꺼짐이 10초 이어짐) 헤드유닛이 잠들 수 있게 손을 뗍니다:
+     * 순정 서비스 알림 등록을 풀고, logcat 읽기와 블루투스 OBD 점검기를 멈춥니다.
+     * 시동이 다시 켜지면 main 루프가 bind() 로 모두 다시 붙습니다.
+     */
+    static void park() {
+        parked = true;
+        System.err.println("aawidget: ignition off, parking");
+        String[] parts = {"Live", "NaviLive", "ObdLive"};
+        for (String c : parts) {
             try {
-                Object v = f.get(800, TimeUnit.MILLISECONDS);
-                if (v != null && r.field != null) v = fieldOf(v, r.field);
-                r.value = v == null ? null : String.valueOf(v);
-            } catch (java.util.concurrent.TimeoutException te) {
-                f.cancel(true);
-                worker.shutdownNow();
-                worker = newWorker();
-                r.dead = true;
-                r.value = null;
-            } catch (Throwable t) {
-                // 서비스가 죽었으면 다음 bind() 때 다시 붙습니다.
-                r.m = null;
-                r.target = null;
-                r.value = null;
+                Class.forName("com.palisade.aawidget.collector." + c).getDeclaredMethod("park").invoke(null);
+            } catch (Throwable ignored) {
             }
+        }
+    }
+
+    /** 시동 꺼짐: IGN 이 꺼졌고 화면도 켜져 있지 않음 (ACC 로 AA·라디오를 쓰는 중이면 꺼짐으로 보지 않습니다). */
+    static boolean offNow() {
+        return "false".equals(value("ign")) && !"true".equals(value("screen"));
+    }
+
+    /** 한 키만 읽습니다 (시동 꺼진 동안 쓰는 가벼운 읽기). 알림 등록·logcat·OBD 는 건드리지 않습니다. */
+    static long lastBindReads;
+
+    static void pollKey(String key) {
+        for (Read r : reads) {
+            if (!r.key.equals(key)) continue;
+            long now = System.currentTimeMillis();
+            if ((r.m == null || r.target == null) && now - lastBindReads > 60000L) {
+                lastBindReads = now;
+                bindReads();
+            }
+            pollRead(r);
+            return;
+        }
+    }
+
+    static void pollOnce() {
+        for (Read r : reads) pollRead(r);
+    }
+
+    static void pollRead(final Read r) {
+        if (r.m == null || r.dead) {
+            r.value = null;
+            return;
+        }
+        Future<Object> f = worker.submit(new Callable<Object>() {
+            public Object call() throws Exception {
+                return r.byteArg ? r.m.invoke(r.target, (byte) 0) : r.m.invoke(r.target);
+            }
+        });
+        try {
+            Object v = f.get(800, TimeUnit.MILLISECONDS);
+            if (v != null && r.field != null) v = fieldOf(v, r.field);
+            r.value = v == null ? null : String.valueOf(v);
+        } catch (java.util.concurrent.TimeoutException te) {
+            f.cancel(true);
+            worker.shutdownNow();
+            worker = newWorker();
+            r.dead = true;
+            r.value = null;
+        } catch (Throwable t) {
+            // 서비스가 죽었으면 다음 bind() 때 다시 붙습니다.
+            r.m = null;
+            r.target = null;
+            r.value = null;
         }
     }
 

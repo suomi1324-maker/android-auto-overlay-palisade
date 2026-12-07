@@ -36,7 +36,7 @@ final class NaviLive {
         thread = new Thread(new Runnable() {
             public void run() {
                 while (true) {
-                    follow();
+                    if (!Main.parked) follow();
                     try {
                         Thread.sleep(10000);
                     } catch (InterruptedException e) {
@@ -49,16 +49,30 @@ final class NaviLive {
         thread.start();
     }
 
+    /** The running logcat, so park() can stop it. */
+    static volatile Process current;
+
+    /** Ignition off: stop reading logcat until the ignition is back on (the thread waits in 10 s steps). */
+    static void park() {
+        Process p = current;
+        if (p != null) p.destroy();
+        limit = 0;
+        distM = -1;
+        avg = 0;
+    }
+
     static void follow() {
         Process p = null;
         try {
             p = Runtime.getRuntime().exec(new String[]{"/system/bin/logcat", "-v", "time", "ClusterService:D", "*:S"});
+            current = p;
             p.getOutputStream().close();
             BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), "UTF-8"));
             String line;
             while ((line = r.readLine()) != null) feed(line, System.currentTimeMillis());
         } catch (Throwable ignored) {
         } finally {
+            current = null;
             if (p != null) p.destroy();
         }
     }
