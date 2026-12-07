@@ -204,6 +204,8 @@ public class OverlayService extends Service {
         boolean preview = SystemClock.uptimeMillis() < previewUntil;
         noteTop(topPackage);
         boolean want = DisplayMode.shouldShow(mode, topPackage, preview);
+        // 디지털 계기판은 화면을 다 덮으므로, 이 앱 설정 화면이 열려 있으면 내립니다 (설정을 만질 수 있게).
+        if (want && getPackageName().equals(topPackage) && Theme.get(prefs.getInt(K_THEME, 0)).fullScreen) want = false;
         if (!want) {
             removeWindow();
             return;
@@ -817,6 +819,10 @@ public class OverlayService extends Service {
 
     private void addWindow() {
         if (shown) return;
+        if (Theme.get(prefs.getInt(K_THEME, 0)).fullScreen) {
+            addCluster();
+            return;
+        }
         try {
             buildViews();
             winParams = params();
@@ -827,6 +833,61 @@ public class OverlayService extends Service {
         } catch (Throwable t) {
             shown = false;
             root = null;
+        }
+    }
+
+    // ------------------------------------------------------------ 디지털 계기판 테마 (1.0.2)
+    private ClusterView cluster;
+    private float clusterTouchX, clusterTouchY;
+
+    /** 화면 전체를 덮는 계기판 창. 길게 누르면 설정, 아래 가운데(곡 이름)를 누르면 재생/일시정지. */
+    private void addCluster() {
+        try {
+            I18n.load(prefs);
+            theme = Theme.get(prefs.getInt(K_THEME, 0));
+            final ClusterView v = new ClusterView(this);
+            v.setOnTouchListener(new View.OnTouchListener() {
+                public boolean onTouch(View view, android.view.MotionEvent e) {
+                    clusterTouchX = e.getX();
+                    clusterTouchY = e.getY();
+                    return false;
+                }
+            });
+            v.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View view) {
+                    float w = view.getWidth(), hh = view.getHeight();
+                    if (clusterTouchY > hh * 0.85f && Math.abs(clusterTouchX - w / 2) < w * 0.2f) {
+                        MediaListener.sendKey(OverlayService.this, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+                    }
+                }
+            });
+            v.setOnLongClickListener(new View.OnLongClickListener() {
+                public boolean onLongClick(View view) {
+                    Intent i = new Intent(OverlayService.this, SettingsActivity.class);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                    return true;
+                }
+            });
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.TYPE_SYSTEM_ALERT,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                            | WindowManager.LayoutParams.FLAG_FULLSCREEN,
+                    PixelFormat.OPAQUE);
+            lp.gravity = Gravity.TOP | Gravity.LEFT;
+            lp.setTitle("PalisadeAaWidgetCluster");
+            winParams = lp;
+            wm.addView(v, lp);
+            cluster = v;
+            root = v;
+            shown = true;
+        } catch (Throwable t) {
+            shown = false;
+            root = null;
+            cluster = null;
         }
     }
 
@@ -1174,12 +1235,21 @@ public class OverlayService extends Service {
         }
         shown = false;
         root = null;
+        cluster = null;
         for (Mini m : minis) removeMini(m);
     }
 
     private void render() {
         if (!shown || root == null) return;
         VehicleState s = state;
+        if (root == cluster && cluster != null) {
+            int full = prefs.getInt(K_FUEL_FULL, 0);
+            java.util.Set<String> hid = hiddenItems(prefs);
+            List<String> w = hid.contains("warn") ? new java.util.ArrayList<String>() : s.warnings();
+            cluster.set(s, full, MediaListener.nowPlaying(), w);
+            renderMinis(s, full, false, hid);
+            return;
+        }
         boolean fresh = s.isFresh(System.currentTimeMillis());
         boolean compact = prefs.getBoolean(K_COMPACT, false);
         java.util.Set<String> hidden = hiddenItems(prefs);

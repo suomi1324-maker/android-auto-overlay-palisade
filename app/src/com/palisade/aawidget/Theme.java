@@ -7,7 +7,7 @@ import android.graphics.Typeface;
  * 나머지는 디자인 시안 6개(글래스, 링, 캡슐, 계기판, 타일, 순정)를 옮긴 것이고, 투명도·크기 설정은 그대로 따릅니다.
  */
 final class Theme {
-    static final String[] NAMES = {"기본", "글래스", "링 게이지", "한 줄 캡슐", "계기판", "타일", "순정"};
+    static final String[] NAMES = {"기본", "글래스", "링 게이지", "한 줄 캡슐", "계기판", "타일", "순정", "디지털 계기판 (전체 화면)"};
 
     static final int CELL_PLAIN = 0, CELL_TILE = 1, CELL_RING = 2;
     static final int FONT_BOLD = 0, FONT_MONO = 1, FONT_LIGHT = 2;
@@ -28,7 +28,8 @@ final class Theme {
     boolean header;         // 위쪽 제목 탭 (순정)
     int bar = FuelBar.ROUND;
     boolean labelTop;       // 이름을 값 위에 (계기판)
-    boolean warnPill;       // 경고 줄을 주황 바탕으로 (타일)
+    boolean warnPill;
+    boolean fullScreen;     // 디지털 계기판: 화면 전체를 덮는 창 하나 (ClusterView)       // 경고 줄을 주황 바탕으로 (타일)
 
     static Theme get(int n) {
         Theme t = new Theme();
@@ -88,6 +89,13 @@ final class Theme {
                 t.radius = 14;
                 t.cells = CELL_TILE;
                 t.warnPill = true;
+                break;
+            case 7: // 디지털 계기판 (전체 화면, 1.0.2)
+                t.bg = 0x05080E;
+                t.value = 0xFFFFFFFF;
+                t.label = 0xFF94A3B8;
+                t.sub = 0xFFCBD5E1;
+                t.fullScreen = true;
                 break;
             case 6: // 순정 느낌
                 t.bg = 0x1B2A3D;

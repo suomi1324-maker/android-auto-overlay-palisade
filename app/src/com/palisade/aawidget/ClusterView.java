@@ -1,0 +1,227 @@
+package com.palisade.aawidget;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.RadialGradient;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.graphics.Typeface;
+import android.view.View;
+
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * 디지털 계기판 테마 (1.0.2): 화면 전체를 덮는 창 하나에 직접 그립니다.
+ * 왼쪽 속도 게이지, 오른쪽 회전수 게이지, 가운데 기어·모드·단속 카메라·값 6칸, 아래 연료·요소수 막대와 재생 중인 곡.
+ * 기준 크기 1920×720 으로 그리고 화면 크기에 맞춰 늘이고 줄입니다. 값이 없으면 "--".
+ */
+final class ClusterView extends View {
+
+    static final float W = 1920f, H = 720f;
+    static final int SPEED_MAX = 240, RPM_MAX = 5000, RPM_RED = 4200;
+    static final String[][] GRID = {{"coolant", "냉각수"}, {"atfTemp", "미션오일"}, {"battery", "12V 배터리"},
+            {"instEco", "순간 연비"}, {"dpfDist", "DPF 재생 후"}, {"tpms", "공기압 psi"}};
+
+    VehicleState s = VehicleState.parse("");
+    int fullRange;
+    String media;
+    List<String> warnings;
+
+    private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF r = new RectF();
+
+    ClusterView(Context c) {
+        super(c);
+    }
+
+    void set(VehicleState s, int fullRange, String media, List<String> warnings) {
+        this.s = s;
+        this.fullRange = fullRange;
+        this.media = media;
+        this.warnings = warnings;
+        invalidate();
+    }
+
+    @Override
+    protected void onDraw(Canvas c) {
+        float k = Math.min(getWidth() / W, getHeight() / H);
+        c.save();
+        c.translate((getWidth() - W * k) / 2, (getHeight() - H * k) / 2);
+        c.scale(k, k);
+        drawAll(c);
+        c.restore();
+    }
+
+    private void text(Canvas c, String t, float x, float y, float size, int color, boolean bold, Paint.Align a) {
+        if (t == null) return;
+        p.setShader(null);
+        p.setStyle(Paint.Style.FILL);
+        p.setTypeface(bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        p.setTextSize(size);
+        p.setColor(color);
+        p.setTextAlign(a);
+        c.drawText(I18n.t(t), x, y, p);
+    }
+
+    private void drawAll(Canvas c) {
+        // 배경: 검정 + 아래 가운데 푸른 빛
+        c.drawColor(0xFF05080E);
+        p.setStyle(Paint.Style.FILL);
+        p.setShader(new RadialGradient(W / 2, H * 1.2f, W * 0.55f, 0x3038BDF8, 0x0038BDF8, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, W, H, p);
+        p.setShader(null);
+
+        // 위 줄: 시각·외기 / 제목 / 주행가능·이번 주행
+        String time = new java.text.SimpleDateFormat("HH:mm", Locale.US).format(new java.util.Date());
+        String amb = s.ambient();
+        text(c, time + (amb != null ? "  ·  외기 " + amb : ""), 48, 46, 24, 0xFFE2E8F0, true, Paint.Align.LEFT);
+        text(c, "PALISADE", W / 2, 46, 22, 0xFF64748B, true, Paint.Align.CENTER);
+        String trip = s.small("trip", fullRange);
+        text(c, "주행가능 " + s.range() + (trip != null ? "  ·  " + trip : ""), W - 48, 46, 24, 0xFFE2E8F0, true, Paint.Align.RIGHT);
+
+        // 왼쪽 속도
+        Double sp = s.d("speed");
+        int speed = sp == null || sp < 0 || sp > 300 ? -1 : (int) Math.round(sp);
+        gauge(c, 350, 360, 265, speed < 0 ? 0 : speed / (float) SPEED_MAX, 0xFF0EA5E9, 0xFF38BDF8, -1);
+        text(c, speed < 0 ? "--" : String.valueOf(speed), 350, 390, 130, 0xFFFFFFFF, true, Paint.Align.CENTER);
+        text(c, "km/h", 350, 440, 26, 0xFF94A3B8, false, Paint.Align.CENTER);
+        text(c, "0", 190, 590, 20, 0xFF64748B, false, Paint.Align.CENTER);
+        text(c, String.valueOf(SPEED_MAX), 510, 590, 20, 0xFF64748B, false, Paint.Align.CENTER);
+
+        // 오른쪽 회전수 (+ 부스트)
+        Integer rpm = s.i("rpm");
+        if (rpm == null || rpm < 0 || rpm > 9000) rpm = s.i("obdRpm");
+        boolean rpmOk = rpm != null && rpm >= 0 && rpm <= 9000;
+        gauge(c, W - 350, 360, 265, rpmOk ? rpm / (float) RPM_MAX : 0, 0xFFF59E0B, 0xFFF97316, RPM_RED / (float) RPM_MAX);
+        text(c, rpmOk ? String.format(Locale.US, "%,d", rpm) : "--", W - 350, 390, 120, 0xFFFFFFFF, true, Paint.Align.CENTER);
+        String boost = s.big("boost", fullRange);
+        text(c, "rpm" + (boost != null ? "  ·  부스트 " + boost : ""), W - 350, 440, 26, 0xFF94A3B8, false, Paint.Align.CENTER);
+        text(c, "0", W - 510, 590, 20, 0xFF64748B, false, Paint.Align.CENTER);
+        text(c, "×1000", W - 190, 590, 20, 0xFF64748B, false, Paint.Align.CENTER);
+
+        // 가운데: P R N D, 드라이브 모드
+        String g = s.gear();
+        String[] pr = {"P", "R", "N", "D"};
+        float gx = W / 2 - 120;
+        for (String x : pr) {
+            boolean on = g != null && g.startsWith(x);
+            text(c, x, gx, 130, 46, on ? 0xFF38BDF8 : 0xFF334155, true, Paint.Align.CENTER);
+            if (on && "D".equals(x) && g.length() > 1) text(c, g.substring(1), gx + 30, 140, 24, 0xFF38BDF8, true, Paint.Align.LEFT);
+            gx += 80;
+        }
+        String mode = s.driveMode();
+        if (mode != null) text(c, mode, W / 2, 175, 24, 0xFFF97316, true, Paint.Align.CENTER);
+
+        // 경고 (있으면 모드 아래 주황)
+        float y0 = 200;
+        if (warnings != null && !warnings.isEmpty()) {
+            text(c, "⚠ " + android.text.TextUtils.join(" · ", warnings), W / 2, 214, 22, 0xFFF59E0B, true, Paint.Align.CENTER);
+            y0 = 230;
+        }
+
+        // 단속 카메라·구간단속
+        Integer lim = s.i("navLimit"), dist = s.i("navDist"), avg = s.i("navAvg");
+        boolean in = avg != null && avg > 0;
+        if (in || (lim != null && lim > 0)) {
+            r.set(W / 2 - 190, y0 + 8, W / 2 + 190, y0 + 108);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0xCC0F172A);
+            c.drawRoundRect(r, 18, 18, p);
+            float cx = W / 2 - 130, cy = y0 + 58;
+            if (lim != null && lim > 0) {
+                p.setColor(0xFFE11D2E);
+                c.drawCircle(cx, cy, 38, p);
+                p.setColor(0xFFFFFFFF);
+                c.drawCircle(cx, cy, 28, p);
+                text(c, String.valueOf(lim), cx, cy + 10, lim >= 100 ? 22 : 28, 0xFF111111, true, Paint.Align.CENTER);
+            }
+            String d = dist == null || dist < 0 ? null
+                    : dist < 1000 ? dist + " m" : String.format(Locale.US, "%.1f km", dist / 1000.0);
+            if (in) {
+                boolean over = lim != null && lim > 0 && avg > lim;
+                text(c, "평균 " + avg + " km/h", cx + 60, cy - 2, 32, over ? 0xFFF59E0B : 0xFFFFFFFF, true, Paint.Align.LEFT);
+                text(c, "구간단속" + (d != null ? "  ·  남은 " + d : ""), cx + 60, cy + 32, 20, 0xFF93C5FD, true, Paint.Align.LEFT);
+            } else {
+                text(c, d != null ? d : "단속", cx + 60, cy + 12, 36, 0xFFFFFFFF, true, Paint.Align.LEFT);
+            }
+            y0 += 120;
+        }
+
+        // 값 6칸 (3×2)
+        float top = Math.max(y0 + 50, 320);
+        for (int i = 0; i < GRID.length; i++) {
+            float x = W / 2 + (i % 3 - 1) * 220, y = top + (i / 3) * 105;
+            String v = s.tyreLines(GRID[i][0]);
+            if (v != null) { // 공기압은 두 줄 "36 36 / 36 36"
+                String[] two = v.split("\n");
+                for (int j = 0; j < two.length; j++) {
+                    String t = two[j].replace("앞타이어 ", "").replace("뒷타이어 ", "");
+                    text(c, t, x, y - 22 + j * 30, 26, 0xFFFFFFFF, true, Paint.Align.CENTER);
+                }
+            } else {
+                v = s.big(GRID[i][0], fullRange);
+                text(c, v == null ? "--" : v, x, y, 36, 0xFFFFFFFF, true, Paint.Align.CENTER);
+            }
+            text(c, GRID[i][1], x, y + 30, 17, 0xFF94A3B8, false, Paint.Align.CENTER);
+        }
+
+        // 아래: 연료 막대, 곡, 요소수 막대
+        float fr = s.fuelFraction(fullRange);
+        bar(c, 48, H - 34, 520, "연료", fr, 0xFF38BDF8);
+        Double urea = s.d("obdUrea");
+        bar(c, W - 568, H - 34, 520, "요소수", urea == null ? -1 : (float) (urea / 100.0), 0xFFA78BFA);
+        if (media != null) {
+            String m = media.length() > 40 ? media.substring(0, 39) + "…" : media;
+            text(c, "♪ " + m, W / 2, H - 26, 22, 0xFFCBD5E1, false, Paint.Align.CENTER);
+        }
+    }
+
+    /** 270° 원호 게이지: 회색 바탕, 빨간 구간(redFrom 0~1, 없으면 -1), 값 (0~1). */
+    private void gauge(Canvas c, float cx, float cy, float rad, float frac, int c1, int c2, float redFrom) {
+        frac = Math.max(0, Math.min(1, frac));
+        r.set(cx - rad, cy - rad, cx + rad, cy + rad);
+        p.setShader(null);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setStrokeWidth(24);
+        p.setColor(0x14FFFFFF);
+        c.drawArc(r, 135, 270, false, p);
+        if (redFrom > 0) {
+            p.setStrokeCap(Paint.Cap.BUTT);
+            p.setColor(0x80EF4444);
+            c.drawArc(r, 135 + 270 * redFrom, 270 * (1 - redFrom), false, p);
+            p.setStrokeCap(Paint.Cap.ROUND);
+        }
+        if (frac > 0.003f) {
+            p.setShader(new LinearGradient(cx - rad, cy, cx + rad, cy, c1, c2, Shader.TileMode.CLAMP));
+            c.drawArc(r, 135, 270 * frac, false, p);
+            p.setShader(null);
+        }
+        // 눈금
+        p.setStrokeWidth(2);
+        p.setStrokeCap(Paint.Cap.BUTT);
+        p.setColor(0x26FFFFFF);
+        float in = rad - 38;
+        r.set(cx - in, cy - in, cx + in, cy + in);
+        for (int i = 0; i <= 24; i++) c.drawArc(r, 135 + i * 11.25f - 0.4f, 0.8f, false, p);
+        p.setStyle(Paint.Style.FILL);
+    }
+
+    private void bar(Canvas c, float x, float y, float w, String label, float frac, int color) {
+        text(c, label, x, y + 8, 20, 0xFF94A3B8, false, Paint.Align.LEFT);
+        float bx = x + 80, bw = w - 160;
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0x1AFFFFFF);
+        r.set(bx, y - 5, bx + bw, y + 5);
+        c.drawRoundRect(r, 5, 5, p);
+        if (frac >= 0) {
+            p.setColor(color);
+            r.set(bx, y - 5, bx + bw * Math.min(1, frac), y + 5);
+            c.drawRoundRect(r, 5, 5, p);
+        }
+        text(c, frac < 0 ? "--" : Math.round(frac * 100) + "%", x + w, y + 8, 20, 0xFF94A3B8, false, Paint.Align.RIGHT);
+    }
+}
