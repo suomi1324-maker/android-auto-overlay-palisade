@@ -979,19 +979,24 @@ public class OverlayService extends Service {
         }
     }
 
-    // ------------------------------------------------------------ 작은 창 2개 (0.3.8)
-    /** 작은 창 n (1, 2) 설정: mini1_a, mini1_b = 값 키 ("" 없음), mini1_x, mini1_y = 끌어 놓은 위치 */
+    // ------------------------------------------------------------ 작은 창 4개 (0.3.8, 1.0.2 부터 4개)
+    /** 작은 창 n (1~4) 설정: mini1_a ~ mini1_d = 값 키 ("" 없음), mini1_x, mini1_y = 끌어 놓은 위치.
+     *  값이 1개면 크게, 2개면 가로로, 3~4개면 2×2 로 놓습니다. */
     public static final String K_MINI_PREFIX = "mini";
-    public static final int MINI_COUNT = 2;
+    public static final int MINI_COUNT = 4;
+    public static final int MINI_SLOTS = 4;
+    public static final String[] SLOT_KEYS = {"a", "b", "c", "d"};
+    /** 작은 창 크기 % (글자 크기 기준), − / + 로 10%씩. */
+    public static final int MINI_SIZE_MIN = 50, MINI_SIZE_MAX = 250, MINI_SIZE_STEP = 10;
 
     static final class Mini {
         final int n;
         final String pre;
         View view;
         WindowManager.LayoutParams lp;
-        final TextView[] values = new TextView[2];
-        final TextView[] labels = new TextView[2];
-        final View[] cells = new View[2];
+        final TextView[] values = new TextView[MINI_SLOTS];
+        final TextView[] labels = new TextView[MINI_SLOTS];
+        final View[] cells = new View[MINI_SLOTS];
         String keys; // 창을 만들 때 고른 값 (바뀌면 다시 만듭니다)
         int color;   // 이 창의 글자색
 
@@ -1001,7 +1006,7 @@ public class OverlayService extends Service {
         }
     }
 
-    private final Mini[] minis = {new Mini(1), new Mini(2)};
+    private final Mini[] minis = {new Mini(1), new Mini(2), new Mini(3), new Mini(4)};
 
     /** 작은 창마다 따로 정하는 모양: mini1_size(글자 크기 %), mini1_tc(글자색 번호), mini1_bg(배경색 번호), mini1_alpha(불투명도).
      *  -1 이면 큰 창 설정을 따릅니다. */
@@ -1012,24 +1017,35 @@ public class OverlayService extends Service {
     }
 
     static String miniKey(SharedPreferences p, int n, int slot) {
-        return p.getString(K_MINI_PREFIX + n + "_" + (slot == 0 ? "a" : "b"), "");
+        return p.getString(K_MINI_PREFIX + n + "_" + SLOT_KEYS[slot], "");
+    }
+
+    static String[] miniKeys(SharedPreferences p, int n) {
+        String[] ks = new String[MINI_SLOTS];
+        for (int k = 0; k < MINI_SLOTS; k++) ks[k] = miniKey(p, n, k);
+        return ks;
     }
 
     private void syncMinis() {
         for (Mini m : minis) {
-            String a = miniKey(prefs, m.n, 0), b = miniKey(prefs, m.n, 1);
-            String keys = a + "|" + b;
-            boolean want = a.length() > 0 || b.length() > 0;
+            String[] ks = miniKeys(prefs, m.n);
+            String keys = android.text.TextUtils.join("|", ks) + "|" + miniStyle(prefs, m.n, MS_SIZE) + "|" + miniStyle(prefs, m.n, MS_TEXT)
+                    + "|" + miniStyle(prefs, m.n, MS_BG) + "|" + miniStyle(prefs, m.n, MS_ALPHA); // 모양이 바뀌면 바로 다시 그림
+            boolean want = false;
+            for (String k : ks) want |= k.length() > 0;
             if (m.view != null && (!want || !keys.equals(m.keys))) removeMini(m);
-            if (want && m.view == null) addMini(m, a, b);
+            if (want && m.view == null) addMini(m, ks, keys);
         }
     }
 
-    private void addMini(final Mini m, String a, String b) {
+    private void addMini(final Mini m, String[] ks, String keyId) {
         try {
+            int count = 0;
+            for (String k : ks) if (k.length() > 0) count++;
             LinearLayout box = new LinearLayout(this);
-            box.setOrientation(LinearLayout.HORIZONTAL);
-            box.setGravity(Gravity.CENTER_VERTICAL);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setGravity(Gravity.CENTER);
+            LinearLayout line = null;
             box.setPadding(px(14), px(8), px(14), px(8));
             int a0 = miniStyle(prefs, m.n, MS_ALPHA), b0 = miniStyle(prefs, m.n, MS_BG), t0 = miniStyle(prefs, m.n, MS_TEXT);
             int alpha = Math.max(0, Math.min(100, a0 >= 0 ? a0 : prefs.getInt(K_ALPHA, 80)));
@@ -1037,15 +1053,23 @@ public class OverlayService extends Service {
                     : BG_COLORS[Math.max(0, Math.min(BG_COLORS.length - 1, b0 >= 0 ? b0 : prefs.getInt(K_BG_COLOR, 0)))];
             m.color = t0 >= 0 ? TEXT_COLORS[Math.min(TEXT_COLORS.length - 1, t0)] : mainColor;
             int lblColor = t0 < 0 && theme.label != 0 ? theme.label : (m.color & 0x00FFFFFF) | 0x99000000;
-            float sz = Math.max(50, Math.min(250, miniStyle(prefs, m.n, MS_SIZE))) / 100f;
+            float sz = Math.max(MINI_SIZE_MIN, Math.min(MINI_SIZE_MAX, miniStyle(prefs, m.n, MS_SIZE))) / 100f;
+            if (count == 1) sz *= 1.3f; // 값 1개짜리 창은 크게
             GradientDrawable bg = new GradientDrawable();
             bg.setColor(((alpha * 255 / 100) << 24) | bgRgb);
             bg.setCornerRadius(px(Math.min(theme.radius, 60)));
             if (alpha > 0 && theme.stroke != 0) bg.setStroke(Math.max(1, px(theme.strokeW)), theme.stroke);
             box.setBackgroundDrawable(bg);
-            String[] ks = {a, b};
-            for (int k = 0; k < 2; k++) {
+            int placed = 0;
+            for (int k = 0; k < MINI_SLOTS; k++) {
                 if (ks[k].length() == 0) continue;
+                if (line == null || placed % 2 == 0 && count > 2) { // 3~4개는 2×2
+                    line = new LinearLayout(this);
+                    line.setOrientation(LinearLayout.HORIZONTAL);
+                    line.setGravity(Gravity.CENTER_VERTICAL);
+                    box.addView(line);
+                }
+                placed++;
                 TextView v = text(30 * sz, m.color, true);
                 miniShadow(v, alpha, m.color);
                 LinearLayout c = new LinearLayout(this);
@@ -1062,7 +1086,8 @@ public class OverlayService extends Service {
                 LinearLayout.LayoutParams cp = cellParams();
                 cp.leftMargin = px(8);
                 cp.rightMargin = px(8);
-                box.addView(c, cp);
+                if (count > 2) cp.topMargin = cp.bottomMargin = px(3);
+                line.addView(c, cp);
             }
             box.setOnLongClickListener(new View.OnLongClickListener() {
                 public boolean onLongClick(View v) {
@@ -1080,13 +1105,14 @@ public class OverlayService extends Service {
                 lp.y = y;
             } else { // 처음엔 왼쪽 위에 아래로 차례로
                 lp.x = px(24);
-                lp.y = px(24 + (m.n - 1) * 130);
+                lp.y = px(24 + ((m.n - 1) % 2) * 130);
+                if (m.n > 2) lp.x = px(24 + 420);
             }
             lp.setTitle("PalisadeAaWidgetMini" + m.n);
             wm.addView(box, lp);
             m.view = box;
             m.lp = lp;
-            m.keys = a + "|" + b;
+            m.keys = keyId;
             attachDrag(box, m);
         } catch (Throwable t) {
             m.view = null;
@@ -1109,7 +1135,7 @@ public class OverlayService extends Service {
         m.view = null;
         m.lp = null;
         m.keys = null;
-        for (int k = 0; k < 2; k++) {
+        for (int k = 0; k < MINI_SLOTS; k++) {
             m.values[k] = null;
             m.labels[k] = null;
             m.cells[k] = null;
@@ -1119,11 +1145,13 @@ public class OverlayService extends Service {
     private void renderMinis(VehicleState s, int full, boolean lowFuel, java.util.Set<String> hidden) {
         for (Mini m : minis) {
             if (m.view == null) continue;
-            String[] ks = {miniKey(prefs, m.n, 0), miniKey(prefs, m.n, 1)};
-            for (int k = 0; k < 2; k++) {
+            String[] ks = miniKeys(prefs, m.n);
+            for (int k = 0; k < MINI_SLOTS; k++) {
                 if (m.values[k] == null) continue;
                 String v = s.big(ks[k], full);
-                m.values[k].setText(v == null ? "--" : v);
+                CharSequence cs = "camera".equals(ks[k]) ? CameraSign.cell(s) : null;
+                if (cs != null) m.values[k].setText(cs);
+                else m.values[k].setText(v == null ? "--" : v);
                 boolean orange = ("battery".equals(ks[k]) && s.batteryLow()) || ("fuel".equals(ks[k]) && lowFuel)
                         || ("camera".equals(ks[k]) && s.cameraOver());
                 m.values[k].setTextColor(orange ? 0xFFF59E0B : m.color);

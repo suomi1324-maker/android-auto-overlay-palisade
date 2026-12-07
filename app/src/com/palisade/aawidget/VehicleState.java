@@ -338,6 +338,10 @@ public final class VehicleState {
             {"dpfDist", "DPF 재생 후 주행거리 (OBD)", "재생 후", "3"}, {"dpfDp", "DPF 차압 (OBD)", "DPF 차압", "0"},
             {"dpfReq", "매연 재생요청 횟수 (OBD)", "재생요청", "0"}, {"dpfCnt", "DPF 재생 횟수 (OBD)", "DPF 재생", "0"},
             {"dpfFuel", "재생 후 연료 사용 (OBD)", "재생 후 연료", "0"}, {"ureaLvl", "요소수 잔량 (OBD)", "요소수", "3"},
+            // 1.0.2 추가 OBD 값
+            {"batAmp", "12V 배터리 전류 (OBD, 시험)", "배터리 전류", "0"}, {"batVolt", "12V 배터리 전압 (OBD 센서)", "배터리 전압", "0"},
+            {"injTiming", "연료 분사 시기 (OBD)", "분사 시기", "0"}, {"demandTq", "운전자 요구 토크 (OBD)", "요구 토크", "0"},
+            {"egrErr", "EGR 오차 (OBD)", "EGR 오차", "0"}, {"clrDist", "고장코드 지운 뒤 거리 (OBD)", "지운 뒤", "0"},
     };
 
     /** 켜고 끄기만 하는 항목 {키, 설정 화면 이름, 처음 설치했을 때 켜짐/꺼짐} */
@@ -540,6 +544,12 @@ public final class VehicleState {
         }
         if ("crankTq".equals(key)) return within(d("obdCrankTq"), 0, 600, "크랭크 토크 ", " Nm", true);
         if ("batSoh".equals(key)) return within(d("obdBatSoh"), 0, 100, "배터리 수명 ", "%", true);
+        if ("batAmp".equals(key)) return within(d("obdBatA"), 0, 25.5, "배터리 전류 ", " A", false);
+        if ("batVolt".equals(key)) return within(d("obdBatV"), 6, 18.75, "배터리 전압 ", " V", false);
+        if ("injTiming".equals(key)) return within(d("obdInjT"), -60, 60, "분사 시기 ", "°", false);
+        if ("demandTq".equals(key)) return within(d("obdDemTq"), -125, 130, "요구 토크 ", "%", true);
+        if ("egrErr".equals(key)) return within(d("obdEgrErr"), -100, 100, "EGR 오차 ", "%", true);
+        if ("clrDist".equals(key)) return within(d("obdClrDist"), 0, 65535, "지운 뒤 ", " km", true);
         if ("batSoc".equals(key)) return within(d("obdBatSoc"), 0, 100, "배터리 충전 ", "%", true);
         if ("batTemp".equals(key)) return within(d("obdBatT"), -40, 90, "배터리 ", "°", true);
         if ("dpfDist".equals(key)) return within(d("obdDpfDist"), 0, 50000, "DPF 재생 후 ", " km", true);
