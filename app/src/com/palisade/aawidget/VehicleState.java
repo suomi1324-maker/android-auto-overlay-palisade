@@ -318,6 +318,7 @@ public final class VehicleState {
             {"ambient", "외기온", "외기", "2"}, {"coolant", "냉각수 온도", "냉각수", "2"}, {"rpm", "엔진 회전수", "회전수", "2"},
             {"driveMode", "드라이브 모드", "모드", "2"},
             {"epb", "주차브레이크", "주차브레이크", "2"}, {"seats", "시트 열선·통풍", "시트", "2"}, {"odo", "누적주행거리", "누적", "2"},
+            {"camera", "단속 카메라·구간단속 (순정 내비)", "단속", "2"},
             {"trip", "이번 주행 거리", "이번 주행", "0"}, {"runTime", "운행 시간", "운행", "0"}, {"driveTime", "주행 시간", "주행", "0"},
             {"idleTime", "공회전 시간", "공회전", "0"}, {"eco", "연비", "연비", "0"}, {"accel", "가속 페달", "가속 페달", "0"},
             {"steer", "조향각", "조향", "0"}, {"longAcc", "앞뒤 가속도", "가속도", "0"}, {"belts", "안전벨트", "벨트", "0"},
@@ -374,6 +375,7 @@ public final class VehicleState {
         if ("epb".equals(key)) return epbOn() ? "주차브레이크" : null;
         if ("driveMode".equals(key)) return driveMode();
         if ("seats".equals(key)) return seats();
+        if ("camera".equals(key)) return camera();
         if ("odo".equals(key)) return odometer() == null ? null : "누적 " + odometer();
         return extra(key);
     }
@@ -393,6 +395,7 @@ public final class VehicleState {
     public String big(String key, int fullRangeKm) {
         String ty = tyreLines(key);
         if (ty != null) return ty;
+        if ("camera".equals(key)) return cameraCell();
         if ("range".equals(key)) return range();
         if ("fuel".equals(key)) return fuelFraction(fullRangeKm) < 0 ? null : fuel(fullRangeKm);
         if ("outside".equals(key)) return acTemp();
@@ -450,6 +453,45 @@ public final class VehicleState {
                     + ", 조수석 " + (ab == null ? "--" : ab == 1 ? "체결" : "풀림");
         }
         return obd(key);
+    }
+
+    /**
+     * 순정 내비의 단속 카메라·구간단속 (수집기 키 navLimit, navDist, navAvg; 수집기 1.0.2 부터).
+     * 구간 안: "구간 90 · 평균 94 초과 · 8.9km" (남은 거리). 카메라 앞: "단속 70 · 230m". 없으면 null.
+     */
+    public String camera() {
+        Integer lim = i("navLimit"), dist = i("navDist"), avg = i("navAvg");
+        boolean in = avg != null && avg > 0;
+        if (!in && (lim == null || lim <= 0)) return null;
+        StringBuilder b = new StringBuilder(in ? "구간" : "단속");
+        if (lim != null && lim > 0) b.append(' ').append(lim);
+        if (in) {
+            b.append(" · 평균 ").append(avg);
+            if (lim != null && lim > 0 && avg > lim) b.append(" 초과");
+        }
+        if (dist != null && dist >= 0) {
+            b.append(" · ");
+            if (dist < 1000) b.append(dist).append("m");
+            else b.append(String.format(Locale.US, "%.1fkm", dist / 1000.0));
+        }
+        return b.toString();
+    }
+
+    /** 칸 안에 두 줄로: 구간 안 "90 · 평균 94\n남은 8.8km", 카메라 앞 "70\n230m". 없으면 null. */
+    public String cameraCell() {
+        Integer lim = i("navLimit"), dist = i("navDist"), avg = i("navAvg");
+        boolean in = avg != null && avg > 0;
+        if (!in && (lim == null || lim <= 0)) return null;
+        String top = (lim != null && lim > 0 ? String.valueOf(lim) : "--") + (in ? " · 평균 " + avg : "");
+        if (dist == null || dist < 0) return top;
+        String d = dist < 1000 ? dist + "m" : String.format(Locale.US, "%.1fkm", dist / 1000.0);
+        return top + "\n" + (in ? "남은 " : "") + d;
+    }
+
+    /** 구간 평균속도가 제한보다 높음 (칸을 주황으로). */
+    public boolean cameraOver() {
+        Integer lim = i("navLimit"), avg = i("navAvg");
+        return lim != null && avg != null && lim > 0 && avg > lim;
     }
 
     /** 블루투스 OBD 값 (수집기 키 obd*). 값이 없거나 이상하면 null. */

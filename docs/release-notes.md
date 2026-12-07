@@ -1,6 +1,12 @@
-## Android Auto Overlay for Palisade 1.0.1 (beta)
+## Android Auto Overlay for Palisade 1.0.2 (beta)
 
-**Beta (pre-release).** The new option below has not been tested on many adapters yet. Use 1.0.0 if you want the stable build.
+**Beta (pre-release).** Use 1.0.0 if you want the stable build.
+
+- New value "Speed camera · section control (stock navi)" (단속 카메라·구간단속, line 2 by default): while the stock navigation warns about a speed camera, the widget shows the limit and the distance ("단속 70 · 230m"). Inside an average-speed section it shows the limit, your section average and the distance left to the section end ("구간 90 · 평균 94 초과 · 8.8km"; "초과" when the average is above the limit). It disappears when the camera or section is passed. The values come from the cluster frames the stock navigation already sends (read from the system log, read-only; no location is read or kept). Only the stock navigation, not Android Auto or CarPlay navigation, provides them. Mapped from one recorded drive (two 90 km/h sections, one 70 km/h camera).
+
+### 1.0.1 (beta)
+
+The options below have not been tested on many adapters yet.
 
 - New option, Settings → Advanced → "Adapter sleep when engine off (beta)" (시동 끄면 어댑터 절전, OBD 전원 차단): the OBD port stays powered with the engine off, so an adapter left plugged in keeps drawing the 12 V battery. With the option on, once the car has stopped answering for a few cycles (engine off), the adapter gets the ELM327 low-power command `AT LP` and is not reconnected until the engine runs again (engine run time changes or the car moves). The command goes to the adapter only; nothing is sent to the car. Off by default. Cheap clone adapters may ignore `AT LP`; check the adapter's light after switching the engine off. The widget shows "OBD: adapter asleep (engine off)". `sleep=yes` in `palisade-obd.conf` does the same.
 

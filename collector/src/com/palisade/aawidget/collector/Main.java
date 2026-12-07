@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit;
  */
 public class Main {
 
-    static final String VERSION = "1.0.1";
+    static final String VERSION = "1.0.2";
     static final int DIAG_PORT = 47821;
     static final int EVENT_PORT = 47822; // 설정 화면의 "이벤트 기록": 순정 서비스 알림을 3분 동안 기록
     static final int PORT = 47820;
@@ -231,6 +231,10 @@ public class Main {
             Class.forName("com.palisade.aawidget.collector.ObdLive").getDeclaredMethod("ensure").invoke(null);
         } catch (Throwable ignored) {
         }
+        try { // 순정 내비 단속 카메라·구간단속 (NaviLive, logcat 의 ClusterService 줄을 읽기만 함)
+            Class.forName("com.palisade.aawidget.collector.NaviLive").getDeclaredMethod("ensure").invoke(null);
+        } catch (Throwable ignored) {
+        }
         Map<String, Object> proxies = new HashMap<String, Object>();
         Map<String, Class<?>> ifaces = new HashMap<String, Class<?>>();
         if (reads.isEmpty()) {
@@ -340,6 +344,11 @@ public class Main {
         }
         try {
             Class.forName("com.palisade.aawidget.collector.ObdLive").getDeclaredMethod("append", StringBuilder.class, long.class)
+                    .invoke(null, sb, now);
+        } catch (Throwable ignored) {
+        }
+        try {
+            Class.forName("com.palisade.aawidget.collector.NaviLive").getDeclaredMethod("append", StringBuilder.class, long.class)
                     .invoke(null, sb, now);
         } catch (Throwable ignored) {
         }

@@ -28,6 +28,7 @@ public final class I18n {
 
     /** 긴 말부터 바꿉니다 (예: "주행가능거리" 를 "주행" 보다 먼저). */
     static final String[][] D = {
+            {"단속 카메라·구간단속 (순정 내비)", "Speed camera·section control (stock navi)"},
             {"앞타이어 ", "Front "},
             {"뒷타이어 ", "Rear "},
             {"안드로이드 오토 오른쪽 미디어 칸 폭에 맞춰 두면 위젯이 그 칸 밖으로 넘어가지 않아요. − / + 로 1%씩 맞추고, 위치는 위젯을 끌어서 맞추세요.", "Match the width of Android Auto's media panel on the right so the widget stays inside it. Adjust in 1% steps with − / +, and drag the widget into place."},
@@ -322,6 +323,12 @@ public final class I18n {
             {"첫줄", "Line 1"},
             {"2줄", "Line 2"},
             {"3줄", "Line 3"},
+            {"구간 ", "Section "},
+            {"단속 ", "Camera "},
+            {"평균 ", "avg "},
+            {" 초과", " over"},
+            {"남은 ", "left "},
+            {"단속", "Camera"},
             {"없음", "None"},
             {"닫기", "Close"},
             {"성공", "OK"},
