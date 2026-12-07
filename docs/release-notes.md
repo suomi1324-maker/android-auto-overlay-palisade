@@ -9,6 +9,8 @@
 
 - New theme "Digital cluster (full screen)" (디지털 계기판): one window over the whole screen with a speed gauge on the left, an rpm gauge (with boost) on the right, and in the middle gear (P R N D + gear number), drive mode, warnings, the speed camera / section card and six values (coolant, ATF, 12 V battery, instant economy, distance since DPF regen, tyre pressure). Fuel and DEF bars and the current song at the bottom. Tap the song to play/pause; long-press anywhere for Settings (the cluster steps aside while Settings is open). Mini widgets still show on top. "▾ Hide" at the top centre hides the cluster to show the map; one tap on "▴ Cluster" brings it back. The six middle cells can be changed in Settings ("Digital cluster values"). A warning-lamp row (SCC, LKAS, ABS, airbag, engine, transmission, steering, EPB, ECS, TPMS) shows the lamp states the head unit receives (orange = on); it reports faults only, not whether cruise or lane keeping is active.
 
+- Engine off: the background collector now lets the head unit go to sleep. When the ignition is off and the screen is off for 10 seconds, it unregisters its listeners from the head unit services, stops reading the system log and starts no new OBD reader (a running one puts the adapter to sleep and exits as before; it is stopped after a minute if it doesn't). While parked it only checks the ignition and screen every 10 seconds, and it reconnects everything as soon as either comes back on. In ACC with the screen on (Android Auto or radio without the engine), nothing changes.
+
 ### 1.0.1 (beta)
 
 The options below have not been tested on many adapters yet.
