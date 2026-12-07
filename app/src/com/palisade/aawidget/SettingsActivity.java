@@ -869,37 +869,66 @@ public class SettingsActivity extends Activity {
         for (int k = n % 3; k > 0 && k < 3; k++) {
             r.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
         }
-        // 작은 창 2개: 창마다 값 2개까지 (큰 창이나 다른 작은 창과 겹쳐도 됨). 둘 다 없음이면 창을 띄우지 않습니다.
-        itemBox.addView(label("작은 창 (창마다 값 2개, 겹쳐도 됨 · 끌어서 옮김)"));
+        // 작은 창 4개: 창마다 값 4개까지 (1개 = 크게, 2개 = 가로, 3~4개 = 2×2). 모두 없음이면 창을 띄우지 않습니다.
+        itemBox.addView(label("작은 창 4개 (창마다 값 4개까지, 겹쳐도 됨 · 끌어서 옮김)"));
         for (int m = 1; m <= OverlayService.MINI_COUNT; m++) {
             LinearLayout mr = row();
             mr.setGravity(Gravity.CENTER_VERTICAL);
             TextView name = new I18n.Text(this);
             boolean any = false;
-            for (int slot = 0; slot < 2; slot++) any |= OverlayService.miniKey(prefs, m, slot).length() > 0;
+            for (int slot = 0; slot < OverlayService.MINI_SLOTS; slot++) any |= OverlayService.miniKey(prefs, m, slot).length() > 0;
             name.setText("작은 창 " + m + (any ? "" : " (꺼짐)"));
             name.setTextColor(any ? Color.WHITE : 0xFF94A3B8);
             name.setTextSize(TypedValue.COMPLEX_UNIT_PX, 26);
             mr.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            for (int slot = 0; slot < 2; slot++) {
-                final int fm = m, fs = slot;
-                String cur = OverlayService.miniKey(prefs, m, slot);
-                Button bt = button((slot == 0 ? "값 1  " : "값 2  ") + (cur.length() == 0 ? "없음" : valueName(cur)) + " ▾");
-                bt.setTextColor(0xFF38BDF8);
-                bt.setOnClickListener(new View.OnClickListener() {
-                    public void onClick(View v) {
-                        pickMini(fm, fs);
-                    }
-                });
-                mr.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.5f));
-            }
+            // 크기 − 100% + (10%씩)
+            final int fmz = m;
+            int size = OverlayService.miniStyle(prefs, m, OverlayService.MS_SIZE);
+            Button minus = button("−");
+            minus.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    stepMiniSize(fmz, -OverlayService.MINI_SIZE_STEP);
+                }
+            });
+            TextView sz = new I18n.Text(this);
+            sz.setText("크기 " + size + "%");
+            sz.setTextColor(Color.WHITE);
+            sz.setGravity(Gravity.CENTER);
+            sz.setTextSize(TypedValue.COMPLEX_UNIT_PX, 24);
+            Button plus = button("+");
+            plus.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    stepMiniSize(fmz, OverlayService.MINI_SIZE_STEP);
+                }
+            });
+            mr.addView(minus, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.5f));
+            mr.addView(sz, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            mr.addView(plus, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.5f));
             itemBox.addView(mr, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT));
+            for (int half = 0; half < 2; half++) { // 값 1·2 / 값 3·4
+                LinearLayout vr = row();
+                for (int slot = half * 2; slot < half * 2 + 2; slot++) {
+                    final int fm = m, fs = slot;
+                    String cur = OverlayService.miniKey(prefs, m, slot);
+                    Button bt = button("값 " + (slot + 1) + "  " + (cur.length() == 0 ? "없음" : valueName(cur)) + " ▾");
+                    bt.setTextColor(0xFF38BDF8);
+                    bt.setTextSize(TypedValue.COMPLEX_UNIT_PX, 22);
+                    bt.setOnClickListener(new View.OnClickListener() {
+                        public void onClick(View v) {
+                            pickMini(fm, fs);
+                        }
+                    });
+                    vr.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                }
+                itemBox.addView(vr, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT));
+            }
             // 이 작은 창만의 모양: 글자 크기, 글자색, 배경색, 투명도 (기본 = 큰 창과 같게)
             LinearLayout sr = row();
             final int fm2 = m;
             String[][] st = {
-                    {OverlayService.MS_SIZE, "글자 크기"}, {OverlayService.MS_TEXT, "글자색"},
+                    {OverlayService.MS_TEXT, "글자색"},
                     {OverlayService.MS_BG, "배경색"}, {OverlayService.MS_ALPHA, "투명도"}};
             for (final String[] x : st) {
                 Button bt = button(x[1] + "  " + miniStyleName(x[0], OverlayService.miniStyle(prefs, m, x[0])) + " ▾");
@@ -1405,6 +1434,14 @@ public class SettingsActivity extends Activity {
         return key;
     }
 
+    /** 작은 창 n 크기를 10%씩 (50~250%). 창은 바로 다시 그려집니다. */
+    private void stepMiniSize(int n, int d) {
+        int cur = OverlayService.miniStyle(prefs, n, OverlayService.MS_SIZE);
+        int nx = Math.max(OverlayService.MINI_SIZE_MIN, Math.min(OverlayService.MINI_SIZE_MAX, cur + d));
+        prefs.edit().putInt(OverlayService.K_MINI_PREFIX + n + "_" + OverlayService.MS_SIZE, nx).commit();
+        changed();
+    }
+
     /** 작은 창 n 의 값 slot 고르기: 없음 + 모든 값. */
     private void pickMini(final int n, final int slot) {
         final String[] keys = new String[VehicleState.VALUES.length + 1];
@@ -1422,7 +1459,7 @@ public class SettingsActivity extends Activity {
                 .setTitle(I18n.t("작은 창 " + n + " · 값 " + (slot + 1)))
                 .setSingleChoiceItems(I18n.t(names), checked, new android.content.DialogInterface.OnClickListener() {
                     public void onClick(android.content.DialogInterface d, int which) {
-                        prefs.edit().putString(OverlayService.K_MINI_PREFIX + n + "_" + (slot == 0 ? "a" : "b"), keys[which]).commit();
+                        prefs.edit().putString(OverlayService.K_MINI_PREFIX + n + "_" + OverlayService.SLOT_KEYS[slot], keys[which]).commit();
                         d.dismiss();
                         changed();
                     }

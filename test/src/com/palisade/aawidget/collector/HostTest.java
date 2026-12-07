@@ -72,6 +72,12 @@ public class HostTest {
         eq(false, old.isFresh(System.currentTimeMillis()), "10초 지난 값은 오래됨");
         obd();
         navi();
+        eq("-2.70", ObdParse.decode("5D", new int[]{0x67, 0xA6}), "분사 시기 (실차 67A6)");
+        eq("-6", ObdParse.decode("61", new int[]{0x77}), "운전자 요구 토크 (실차 77)");
+        eq("1.6", ObdParse.decode("2D", new int[]{0x82}), "EGR 오차 (실차 82)");
+        eq("65094", ObdParse.decode("31", new int[]{0xFE, 0x46}), "고장코드 지운 뒤 거리 (실차 FE46)");
+        eq("요구 토크 -6%", VehicleState.parse("t=1;obdDemTq=-6").small("demandTq", 0), "요구 토크 글자");
+        eq("배터리 전류 3.2 A", VehicleState.parse("t=1;obdBatA=3.2").small("batAmp", 0), "배터리 전류 글자");
         System.out.println(fail == 0 ? "ALL PASS" : fail + " FAILED");
         System.exit(fail == 0 ? 0 : 1);
     }

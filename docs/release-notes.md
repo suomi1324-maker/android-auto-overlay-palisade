@@ -4,6 +4,9 @@
 
 - New value "Speed camera · section control (stock navi)" (단속 카메라·구간단속, line 2 by default): while the stock navigation warns about a speed camera, the widget shows the limit and the distance ("단속 70 · 230m"). Inside an average-speed section it shows the limit, your section average and the distance left to the section end ("구간 90 · 평균 94km/h 초과 · 8.8km"; "초과" when the average is above the limit). In widget cells it is drawn as a red-ringed speed-limit sign with the number, the distance next to it, and inside a section the average speed plus a blue "구간단속" badge (drawn by the app; no navigation images are used). It disappears when the camera or section is passed. The values come from the cluster frames the stock navigation already sends (read from the system log, read-only; no location is read or kept). Only the stock navigation, not Android Auto or CarPlay navigation, provides them. Mapped from one recorded drive (two 90 km/h sections, one 70 km/h camera).
 
+- Mini widgets: 4 instead of 2, each with up to 4 values (1 value = large, 2 = side by side, 3-4 = 2×2). Each mini widget has its own size (− / + in 10% steps, 50-250%), text colour, background and transparency, and its own dragged position. Changes show right away.
+- More OBD values (read-only, off by default; pick them in Settings): 12 V battery current (beta) and voltage from the battery sensor (already read, now shown), injection timing (PID 5D), driver demand torque (61), EGR error (2D), distance since trouble codes were cleared (31). Decoding checked against the car's own OBD check log.
+
 ### 1.0.1 (beta)
 
 The options below have not been tested on many adapters yet.
