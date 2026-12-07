@@ -59,6 +59,7 @@ jobs:
           path: |
             out/palisade-aawidget-usb.zip
             out/palisade.aawidget.zip
+            out/palisade-aanav-recon-usb.zip
       # 릴리즈: main 에 올린 커밋 메시지에 [release] 가 있으면 package/NEMESIS.data 의 버전으로 v<버전> 릴리즈를 만듭니다.
       - name: Publish release ([release] in commit message)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]')
