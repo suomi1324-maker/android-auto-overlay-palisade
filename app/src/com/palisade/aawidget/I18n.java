@@ -41,6 +41,8 @@ public final class I18n {
             {"요구 토크", "Demand torque"},
             {"EGR 오차", "EGR error"},
             {"지운 뒤", "Since clear"},
+            {"디지털 계기판 (전체 화면)", "Digital cluster (full screen)"},
+            {"공기압 psi", "Tyres psi"},
             {"앞타이어 ", "Front "},
             {"뒷타이어 ", "Rear "},
             {"안드로이드 오토 오른쪽 미디어 칸 폭에 맞춰 두면 위젯이 그 칸 밖으로 넘어가지 않아요. − / + 로 1%씩 맞추고, 위치는 위젯을 끌어서 맞추세요.", "Match the width of Android Auto's media panel on the right so the widget stays inside it. Adjust in 1% steps with − / +, and drag the widget into place."},
