@@ -33,6 +33,10 @@ final class Live {
             {"com.hkmc.micom.datc", "registerDATCListener", "onDatcStatus", "mAmbientTempC:ambient", ""},
             // 드라이브 모드가 바뀔 때 오는 알림 (int 하나). 계기판 조사 0.1.1 에서 주차 중 -1 이 한 번 왔습니다.
             {"com.hkmc.micom.bcm", "registerBCMListener", "onDriveModeChanged", "int:dmBcm", ""},
+            // 경고등 상태 (1.0.2, 디지털 계기판용): 1 = 꺼짐, 2 = 켜짐 (HSMILContant.MILStatus). 바뀔 때만 옵니다.
+            {Main.HSCAN, "addMILStatusListener", "onNotiMILStatus",
+                    "mABSStatus:milAbs,mACUStatus:milAirbag,mECSStatus:milEcs,mEMSStatus:milEngine,mEPBStatus:milEpb,"
+                            + "mLKASStatus:milLkas,mMDPSStatus:milMdps,mSCCStatus:milScc,mTCUStatus:milTcu,mTPMSStatus:milTpms", ""},
     };
 
     static final Map<String, IBinder> registered = new HashMap<String, IBinder>();
@@ -177,7 +181,8 @@ final class Live {
     static void append(StringBuilder sb, long now) {
         for (Map.Entry<String, String> e : values.entrySet()) {
             Long t = times.get(e.getKey());
-            if (!"ambient".equals(e.getKey()) && !"dmBcm".equals(e.getKey()) && (t == null || now - t > 20000L)) continue;
+            if (!"ambient".equals(e.getKey()) && !"dmBcm".equals(e.getKey()) && !e.getKey().startsWith("mil")
+                    && (t == null || now - t > 20000L)) continue;
             sb.append(';').append(e.getKey()).append('=').append(e.getValue().replace(';', ',').replace('=', ':'));
         }
     }

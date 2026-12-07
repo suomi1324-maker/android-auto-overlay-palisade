@@ -30,6 +30,10 @@ final class ClusterView extends View {
         return p.getString(K_CELL + i, GRID_DEFAULT[i]);
     }
 
+    /** 경고등 줄 {수집기 키, 이름}: 2 = 켜짐(주황), 1 = 꺼짐(회색), 값 없음 = 안 그림. */
+    static final String[][] MIL = {{"milScc", "SCC"}, {"milLkas", "LKAS"}, {"milAbs", "ABS"}, {"milAirbag", "에어백"},
+            {"milEngine", "엔진"}, {"milTcu", "변속기"}, {"milMdps", "조향"}, {"milEpb", "EPB"}, {"milEcs", "ECS"}, {"milTpms", "TPMS"}};
+
     /** 위 가운데 "지도 보기" 단추 자리 (1920×720 기준). */
     static final RectF HIDE_BTN = new RectF(W / 2 - 110, 14, W / 2 + 110, 62);
 
@@ -192,6 +196,25 @@ final class ClusterView extends View {
                 }
             }
             text(c, VehicleState.bigLabel(grid[i]), x, y + 30, 17, 0xFF94A3B8, false, Paint.Align.CENTER);
+        }
+
+        // 경고등 줄: 값이 온 것만, 켜진 것은 주황
+        int shownMil = 0;
+        for (String[] m : MIL) if (s.i(m[0]) != null) shownMil++;
+        if (shownMil > 0) {
+            float pw = 92, gap = 10, x = W / 2 - (shownMil * pw + (shownMil - 1) * gap) / 2, y = H - 92;
+            for (String[] m : MIL) {
+                Integer st = s.i(m[0]);
+                if (st == null) continue;
+                boolean on = st == 2;
+                p.setShader(null);
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(on ? 0xFFF59E0B : 0x1FFFFFFF);
+                r.set(x, y - 18, x + pw, y + 14);
+                c.drawRoundRect(r, 16, 16, p);
+                text(c, m[1], x + pw / 2, y + 5, 17, on ? 0xFF111111 : 0xFF64748B, true, Paint.Align.CENTER);
+                x += pw + gap;
+            }
         }
 
         // 아래: 연료 막대, 곡, 요소수 막대
