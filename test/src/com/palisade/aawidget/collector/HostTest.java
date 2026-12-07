@@ -197,8 +197,8 @@ public class HostTest {
         StringBuilder sb = new StringBuilder();
         NaviLive.append(sb, now);
         eq(";navLimit=90;navAvg=94;navDist=8900", sb, "구간 안 (제한·평균·남은 거리)");
-        eq("구간 90 · 평균 94 초과 · 8.9km", VehicleState.parse("t=1" + sb).small("camera", 0), "구간단속 글자");
-        eq("90 · 평균 94\n남은 8.9km", VehicleState.parse("t=1" + sb).big("camera", 0), "구간단속 칸 (두 줄)");
+        eq("구간 90 · 평균 94km/h 초과 · 8.9km", VehicleState.parse("t=1" + sb).small("camera", 0), "구간단속 글자");
+        eq("90 · 평균 94km/h\n남은 8.9km", VehicleState.parse("t=1" + sb).big("camera", 0), "구간단속 칸 (두 줄)");
         eq(true, VehicleState.parse("t=1" + sb).cameraOver(), "평균이 제한보다 높으면 주황");
         NaviLive.feed(p + "updateSTD_POS_P_Info() offset: 28 rangeAvgSpeed: 0 currentLane: 7", now);
         NaviLive.feed(p + "updateTBTTrapInfo() barGraphLevel: 0 speedLimit: 70 speedInfoType: 1 x", now);
