@@ -1,6 +1,6 @@
-## Android Auto Overlay for Palisade 1.0.2 (beta)
+## Android Auto Overlay for Palisade 1.0.2
 
-**Beta (pre-release).** Use 1.0.0 if you want the stable build.
+Includes everything from 1.0.1 beta (below).
 
 - New value "Speed camera · section control (stock navi)" (단속 카메라·구간단속, line 2 by default): while the stock navigation warns about a speed camera, the widget shows the limit and the distance ("단속 70 · 230m"). Inside an average-speed section it shows the limit, your section average and the distance left to the section end ("구간 90 · 평균 94km/h 초과 · 8.8km"; "초과" when the average is above the limit). In widget cells it is drawn as a red-ringed speed-limit sign with the number, the distance next to it, and inside a section the average speed plus a blue "구간단속" badge (drawn by the app; no navigation images are used). It disappears when the camera or section is passed. The values come from the cluster frames the stock navigation already sends (read from the system log, read-only; no location is read or kept). Only the stock navigation, not Android Auto or CarPlay navigation, provides them. Mapped from one recorded drive (two 90 km/h sections, one 70 km/h camera).
 

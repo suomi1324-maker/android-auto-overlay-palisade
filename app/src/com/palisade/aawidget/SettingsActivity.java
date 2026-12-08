@@ -35,6 +35,7 @@ public class SettingsActivity extends Activity {
     private final Handler h = new Handler();
     private LinearLayout widthRow;
     private LinearLayout modeRow, cornerRow, alphaRow, itemBox, sizeRow, textColorRow, bgColorRow, themeRow, themeRow2, themeRow3, tabRow, fontBox;
+    static final String K_LABS = "labsCenterMap";
     static final String[] TABS = {"기본", "항목", "모양", "고급"}; // 연료는 기본 탭, 점검·조사·음성은 고급 탭
     static final String[] FONT_LINES = {"큰 줄", "2줄", "3줄", "경고 줄"};
     private final LinearLayout[] pages = new LinearLayout[TABS.length];
@@ -1072,9 +1073,22 @@ public class SettingsActivity extends Activity {
         themeRow2.removeAllViews();
         themeRow3.removeAllViews();
         int th = prefs.getInt(OverlayService.K_THEME, 0);
+        boolean labs = prefs.getBoolean(K_LABS, false) || th == 8;
         for (int i = 0; i < Theme.NAMES.length; i++) {
             final int c = i;
+            // "디지털 계기판 (가운데 지도)" 는 개인 시험용이라 공개 빌드에서는 숨깁니다.
+            // "디지털 계기판 (전체 화면)" 을 길게 누르면 나타납니다 (다시 길게 누르면 숨김).
+            if (i == 8 && !labs) continue;
             Button bt = choice(Theme.NAMES[i], i == th);
+            if (i == 7) {
+                bt.setOnLongClickListener(new View.OnLongClickListener() {
+                    public boolean onLongClick(View v) {
+                        prefs.edit().putBoolean(K_LABS, !prefs.getBoolean(K_LABS, false)).commit();
+                        changed();
+                        return true;
+                    }
+                });
+            }
             bt.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
                     // 테마를 고르면 직접 고른 글자색·배경색을 지워 테마 색으로 시작합니다.
@@ -1084,6 +1098,7 @@ public class SettingsActivity extends Activity {
             });
             (i < 4 ? themeRow : i < 7 ? themeRow2 : themeRow3).addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         }
+        if (!labs) themeRow3.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f)); // 한 칸만 있을 때 폭 맞춤
         themeRow2.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f)); // 3개 줄을 4칸 폭에 맞춤
         colorRow(textColorRow, OverlayService.K_TEXT_COLOR, OverlayService.TEXT_COLOR_NAMES);
         colorRow(bgColorRow, OverlayService.K_BG_COLOR, OverlayService.BG_COLOR_NAMES);
