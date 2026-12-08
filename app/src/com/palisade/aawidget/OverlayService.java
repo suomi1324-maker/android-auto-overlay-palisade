@@ -208,6 +208,7 @@ public class OverlayService extends Service {
         if (want && getPackageName().equals(topPackage) && Theme.get(prefs.getInt(K_THEME, 0)).fullScreen) want = false;
         if (!want) {
             clusterHidden = false; // 다음에 화면이 뜨면 계기판부터
+            widgetHidden = false;
             removeWindow();
             return;
         }
@@ -505,6 +506,23 @@ public class OverlayService extends Service {
         int tileGap = theme.cells == Theme.CELL_TILE ? px(8) : theme.cells == Theme.CELL_RING ? px(12) : 0;
         cellW = ww > 0 ? (ww - padH) / VehicleState.PER_LINE - tileGap : px(170 * fs(1));
         if (ww > 0) box.setMinimumWidth(ww);
+        // 오른쪽 위 "▾ 숨기기": 아래 화면을 잠시 만져야 할 때 큰 창을 내리고, 그 자리의 "▴ 위젯" 한 번으로 돌아옵니다.
+        LinearLayout hideRow = new LinearLayout(this);
+        hideRow.setOrientation(LinearLayout.HORIZONTAL);
+        hideRow.setGravity(Gravity.RIGHT);
+        TextView hideBtn = text(13 * fs(1), labelColor, true);
+        hideBtn.setText("▾ 숨기기");
+        hideBtn.setPadding(px(12), px(2), px(4), px(6));
+        hideBtn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                widgetHidden = true;
+                removeWindow();
+                step();
+            }
+        });
+        hideRow.addView(hideBtn);
+        box.addView(hideRow, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
         if (theme.header) { // 순정: 위쪽 제목 탭과 파란 밑줄
             LinearLayout hd = new LinearLayout(this);
             hd.setOrientation(LinearLayout.VERTICAL);
@@ -821,8 +839,14 @@ public class OverlayService extends Service {
     private void addWindow() {
         if (shown) return;
         if (Theme.get(prefs.getInt(K_THEME, 0)).fullScreen) {
-            if (clusterHidden) addRestoreButton();
+            if (clusterHidden) addRestoreButton("▴ 계기판", null);
             else addCluster();
+            return;
+        }
+        if (widgetHidden) { // 큰 창을 잠시 내린 동안: 그 자리에 작은 "▴ 위젯" 단추만
+            WindowManager.LayoutParams lp = params();
+            lp.setTitle("PalisadeAaWidgetRestore");
+            addRestoreButton("▴ 위젯", lp);
             return;
         }
         try {
@@ -844,13 +868,15 @@ public class OverlayService extends Service {
     private float clusterTouchX, clusterTouchY;
     /** "지도 보기" 로 계기판을 내린 상태. 작은 "계기판" 단추 하나만 떠 있고, 누르면 바로 돌아옵니다. */
     private boolean clusterHidden;
+    /** 큰 위젯을 "▾ 숨기기" 로 잠시 내린 상태 (1.0.2). 위젯 자리에 "▴ 위젯" 단추만 남고, 누르면 바로 돌아옵니다. */
+    private boolean widgetHidden;
     private View restoreBtn;
 
-    /** 계기판을 내린 동안 위 가운데에 띄우는 작은 "▴ 계기판" 단추. */
-    private void addRestoreButton() {
+    /** 계기판(또는 큰 위젯)을 내린 동안 띄우는 작은 복귀 단추. lp 가 null 이면 위 가운데. */
+    private void addRestoreButton(String label, WindowManager.LayoutParams at) {
         try {
             TextView b = text(22, 0xFFFFFFFF, true);
-            b.setText(I18n.t("▴ 계기판"));
+            b.setText(I18n.t(label));
             b.setPadding(px(22), px(8), px(22), px(8));
             GradientDrawable bg = new GradientDrawable();
             bg.setColor(0xCC0F172A);
@@ -860,6 +886,7 @@ public class OverlayService extends Service {
             b.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
                     clusterHidden = false;
+                    widgetHidden = false;
                     removeWindow();
                     step();
                 }
@@ -873,6 +900,11 @@ public class OverlayService extends Service {
                     PixelFormat.TRANSLUCENT);
             lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
             lp.y = px(10);
+            if (at != null) { // 큰 위젯 자리 (같은 모서리·끌어 놓은 위치)
+                lp.gravity = at.gravity;
+                lp.x = at.x;
+                lp.y = at.y;
+            }
             lp.setTitle("PalisadeAaWidgetRestore");
             wm.addView(b, lp);
             winParams = lp;
