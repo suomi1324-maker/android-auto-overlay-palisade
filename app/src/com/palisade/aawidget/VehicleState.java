@@ -318,6 +318,7 @@ public final class VehicleState {
             {"ambient", "외기온", "외기", "2"}, {"coolant", "냉각수 온도", "냉각수", "2"}, {"rpm", "엔진 회전수", "회전수", "2"},
             {"driveMode", "드라이브 모드", "모드", "2"},
             {"epb", "주차브레이크", "주차브레이크", "2"}, {"seats", "시트 열선·통풍", "시트", "2"}, {"odo", "누적주행거리", "누적", "2"},
+            {"camera", "단속 카메라·구간단속 (순정 내비)", "단속", "2"},
             {"trip", "이번 주행 거리", "이번 주행", "0"}, {"runTime", "운행 시간", "운행", "0"}, {"driveTime", "주행 시간", "주행", "0"},
             {"idleTime", "공회전 시간", "공회전", "0"}, {"eco", "연비", "연비", "0"}, {"accel", "가속 페달", "가속 페달", "0"},
             {"steer", "조향각", "조향", "0"}, {"longAcc", "앞뒤 가속도", "가속도", "0"}, {"belts", "안전벨트", "벨트", "0"},
@@ -337,6 +338,10 @@ public final class VehicleState {
             {"dpfDist", "DPF 재생 후 주행거리 (OBD)", "재생 후", "3"}, {"dpfDp", "DPF 차압 (OBD)", "DPF 차압", "0"},
             {"dpfReq", "매연 재생요청 횟수 (OBD)", "재생요청", "0"}, {"dpfCnt", "DPF 재생 횟수 (OBD)", "DPF 재생", "0"},
             {"dpfFuel", "재생 후 연료 사용 (OBD)", "재생 후 연료", "0"}, {"ureaLvl", "요소수 잔량 (OBD)", "요소수", "3"},
+            // 1.0.2 추가 OBD 값
+            {"batAmp", "12V 배터리 전류 (OBD, 시험)", "배터리 전류", "0"}, {"batVolt", "12V 배터리 전압 (OBD 센서)", "배터리 전압", "0"},
+            {"injTiming", "연료 분사 시기 (OBD)", "분사 시기", "0"}, {"demandTq", "운전자 요구 토크 (OBD)", "요구 토크", "0"},
+            {"egrErr", "EGR 오차 (OBD)", "EGR 오차", "0"}, {"clrDist", "고장코드 지운 뒤 거리 (OBD)", "지운 뒤", "0"},
     };
 
     /** 켜고 끄기만 하는 항목 {키, 설정 화면 이름, 처음 설치했을 때 켜짐/꺼짐} */
@@ -374,6 +379,7 @@ public final class VehicleState {
         if ("epb".equals(key)) return epbOn() ? "주차브레이크" : null;
         if ("driveMode".equals(key)) return driveMode();
         if ("seats".equals(key)) return seats();
+        if ("camera".equals(key)) return camera();
         if ("odo".equals(key)) return odometer() == null ? null : "누적 " + odometer();
         return extra(key);
     }
@@ -393,6 +399,7 @@ public final class VehicleState {
     public String big(String key, int fullRangeKm) {
         String ty = tyreLines(key);
         if (ty != null) return ty;
+        if ("camera".equals(key)) return cameraCell();
         if ("range".equals(key)) return range();
         if ("fuel".equals(key)) return fuelFraction(fullRangeKm) < 0 ? null : fuel(fullRangeKm);
         if ("outside".equals(key)) return acTemp();
@@ -452,6 +459,45 @@ public final class VehicleState {
         return obd(key);
     }
 
+    /**
+     * 순정 내비의 단속 카메라·구간단속 (수집기 키 navLimit, navDist, navAvg; 수집기 1.0.2 부터).
+     * 구간 안: "구간 90 · 평균 94 초과 · 8.9km" (남은 거리). 카메라 앞: "단속 70 · 230m". 없으면 null.
+     */
+    public String camera() {
+        Integer lim = i("navLimit"), dist = i("navDist"), avg = i("navAvg");
+        boolean in = avg != null && avg > 0;
+        if (!in && (lim == null || lim <= 0)) return null;
+        StringBuilder b = new StringBuilder(in ? "구간" : "단속");
+        if (lim != null && lim > 0) b.append(' ').append(lim);
+        if (in) {
+            b.append(" · 평균 ").append(avg).append("km/h");
+            if (lim != null && lim > 0 && avg > lim) b.append(" 초과");
+        }
+        if (dist != null && dist >= 0) {
+            b.append(" · ");
+            if (dist < 1000) b.append(dist).append("m");
+            else b.append(String.format(Locale.US, "%.1fkm", dist / 1000.0));
+        }
+        return b.toString();
+    }
+
+    /** 칸 안에 두 줄로: 구간 안 "90 · 평균 94\n남은 8.8km", 카메라 앞 "70\n230m". 없으면 null. */
+    public String cameraCell() {
+        Integer lim = i("navLimit"), dist = i("navDist"), avg = i("navAvg");
+        boolean in = avg != null && avg > 0;
+        if (!in && (lim == null || lim <= 0)) return null;
+        String top = (lim != null && lim > 0 ? String.valueOf(lim) : "--") + (in ? " · 평균 " + avg + "km/h" : "");
+        if (dist == null || dist < 0) return top;
+        String d = dist < 1000 ? dist + "m" : String.format(Locale.US, "%.1fkm", dist / 1000.0);
+        return top + "\n" + (in ? "남은 " : "") + d;
+    }
+
+    /** 구간 평균속도가 제한보다 높음 (칸을 주황으로). */
+    public boolean cameraOver() {
+        Integer lim = i("navLimit"), avg = i("navAvg");
+        return lim != null && avg != null && lim > 0 && avg > lim;
+    }
+
     /** 블루투스 OBD 값 (수집기 키 obd*). 값이 없거나 이상하면 null. */
     String obd(String key) {
         if ("boost".equals(key)) {
@@ -498,6 +544,12 @@ public final class VehicleState {
         }
         if ("crankTq".equals(key)) return within(d("obdCrankTq"), 0, 600, "크랭크 토크 ", " Nm", true);
         if ("batSoh".equals(key)) return within(d("obdBatSoh"), 0, 100, "배터리 수명 ", "%", true);
+        if ("batAmp".equals(key)) return within(d("obdBatA"), 0, 25.5, "배터리 전류 ", " A", false);
+        if ("batVolt".equals(key)) return within(d("obdBatV"), 6, 18.75, "배터리 전압 ", " V", false);
+        if ("injTiming".equals(key)) return within(d("obdInjT"), -60, 60, "분사 시기 ", "°", false);
+        if ("demandTq".equals(key)) return within(d("obdDemTq"), -125, 130, "요구 토크 ", "%", true);
+        if ("egrErr".equals(key)) return within(d("obdEgrErr"), -100, 100, "EGR 오차 ", "%", true);
+        if ("clrDist".equals(key)) return within(d("obdClrDist"), 0, 65535, "지운 뒤 ", " km", true);
         if ("batSoc".equals(key)) return within(d("obdBatSoc"), 0, 100, "배터리 충전 ", "%", true);
         if ("batTemp".equals(key)) return within(d("obdBatT"), -40, 90, "배터리 ", "°", true);
         if ("dpfDist".equals(key)) return within(d("obdDpfDist"), 0, 50000, "DPF 재생 후 ", " km", true);

@@ -71,6 +71,13 @@ public class HostTest {
         VehicleState old = VehicleState.parse("t=" + (System.currentTimeMillis() - 10000) + ";range=100");
         eq(false, old.isFresh(System.currentTimeMillis()), "10초 지난 값은 오래됨");
         obd();
+        navi();
+        eq("-2.70", ObdParse.decode("5D", new int[]{0x67, 0xA6}), "분사 시기 (실차 67A6)");
+        eq("-6", ObdParse.decode("61", new int[]{0x77}), "운전자 요구 토크 (실차 77)");
+        eq("1.6", ObdParse.decode("2D", new int[]{0x82}), "EGR 오차 (실차 82)");
+        eq("65094", ObdParse.decode("31", new int[]{0xFE, 0x46}), "고장코드 지운 뒤 거리 (실차 FE46)");
+        eq("요구 토크 -6%", VehicleState.parse("t=1;obdDemTq=-6").small("demandTq", 0), "요구 토크 글자");
+        eq("배터리 전류 3.2 A", VehicleState.parse("t=1;obdBatA=3.2").small("batAmp", 0), "배터리 전류 글자");
         System.out.println(fail == 0 ? "ALL PASS" : fail + " FAILED");
         System.exit(fail == 0 ? 0 : 1);
     }
@@ -178,5 +185,45 @@ public class HostTest {
         eq("[]", VehicleState.parse("t=1;obdDpf=116.9;obdRegen=0").warnings(), "공회전 DPF 117°C 정상");
         eq("OBD: 어댑터에 연결 못 함 (시동·어댑터 전원, 폰 연결 확인) · 연결 시도 3회\n  마지막 실패: 연결 IOException: read failed",
                 VehicleState.parse("t=1;obd=fail;obdTry=3;obdErr=연결 IOException: read failed").obdStatus(), "OBD 실패 이유");
+    }
+
+    /** 순정 내비 단속 카메라·구간단속 (실차 기록 2026-12-07 의 ClusterService 줄). */
+    static void navi() {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.set(2026, 11, 7, 18, 17, 44);
+        c.set(java.util.Calendar.MILLISECOND, 0);
+        long now = c.getTimeInMillis();
+        String p = "12-07 18:17:43.090 D/ClusterService(  682): NaviCluster.";
+        NaviLive.feed("12-07 17:50:00.000 D/ClusterService(  682): NaviCluster.updateTBTTrapInfo() speedLimit: 50 speedInfoType: 1 x", now);
+        eq(0, NaviLive.limit, "버퍼에 남은 옛 줄은 건너뜀");
+        NaviLive.feed(p + "updateTBTTrapInfo() fixedSpeed: 0 mobileSpeed: 0 overSpeedAlarm: 0 redlineSpeed: 0 nonSpeed: 0 warningZone: 0 curveWarning: 0 mergeWarning: 0 tollGateCurrency: 0 tollGate: 0 displayTG: 0 barGraphLevel: 0 speedLimit: 90 busSpeed: 0 speedLimitType: 0 speedLimitUnit: 1 speedInfoType: 1 warningZone2: 0 warningZone3: 0 warningZone4: 0 displayCountry: 1cameraSafetyAlert1", now);
+        NaviLive.feed(p + "updateNaviWarnDist() warnDistOverDec: 8 warnDistUnderDec: 9 warnDistScale: 1", now);
+        NaviLive.feed(p + "updateNaviWarnDist() popupInfo: 0 popupDistOverDec: 65535 popupDistUnderDec: 15", now);
+        NaviLive.feed(p + "updateSTD_POS_P_Info() offset: 28 messageType: 1 pathIndex: 0 cyclicCounter: 0 positionAge: 200 positionProbability: 31 positionIndex: 3 rangeAvgSpeed: 94 currentLane: 7 positionConfidence: 7 relativeHeading: 255", now);
+        StringBuilder sb = new StringBuilder();
+        NaviLive.append(sb, now);
+        eq(";navLimit=90;navAvg=94;navDist=8900", sb, "구간 안 (제한·평균·남은 거리)");
+        eq("구간 90 · 평균 94km/h 초과 · 8.9km", VehicleState.parse("t=1" + sb).small("camera", 0), "구간단속 글자");
+        eq("90 · 평균 94km/h\n남은 8.9km", VehicleState.parse("t=1" + sb).big("camera", 0), "구간단속 칸 (두 줄)");
+        eq(true, VehicleState.parse("t=1" + sb).cameraOver(), "평균이 제한보다 높으면 주황");
+        NaviLive.feed(p + "updateSTD_POS_P_Info() offset: 28 rangeAvgSpeed: 0 currentLane: 7", now);
+        NaviLive.feed(p + "updateTBTTrapInfo() barGraphLevel: 0 speedLimit: 70 speedInfoType: 1 x", now);
+        NaviLive.feed(p + "updateNaviWarnDist() warnDistOverDec: 230 warnDistUnderDec: 0 warnDistScale: 0", now);
+        sb = new StringBuilder();
+        NaviLive.append(sb, now);
+        eq(";navLimit=70;navDist=230", sb, "카메라 앞");
+        eq("단속 70 · 230m", VehicleState.parse("t=1" + sb).small("camera", 0), "단속 카메라 글자");
+        eq("70\n230m", VehicleState.parse("t=1" + sb).big("camera", 0), "단속 카메라 칸");
+        sb = new StringBuilder();
+        NaviLive.append(sb, now + 20000);
+        eq("", sb, "15초 넘게 안 오면 뺌");
+        NaviLive.feed(p + "updateTBTTrapInfo() barGraphLevel: 0 speedLimit: 0 speedInfoType: 0 x", now);
+        sb = new StringBuilder();
+        NaviLive.append(sb, now);
+        eq("", sb, "카메라 지나면 뺌");
+        eq(null, VehicleState.parse("t=1").small("camera", 0), "값 없으면 안 보임");
+        c.set(java.util.Calendar.HOUR_OF_DAY, 9); // 로그 시계가 9시간 다른 시간대여도 받음
+        NaviLive.feed("12-07 18:17:43.900 D/ClusterService(  682): NaviCluster.updateTBTTrapInfo() speedLimit: 80 speedInfoType: 1 x", c.getTimeInMillis());
+        eq(80, NaviLive.limit, "시간대가 달라도 방금 줄은 받음");
     }
 }

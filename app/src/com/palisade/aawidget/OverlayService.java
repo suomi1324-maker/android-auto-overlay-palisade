@@ -204,7 +204,11 @@ public class OverlayService extends Service {
         boolean preview = SystemClock.uptimeMillis() < previewUntil;
         noteTop(topPackage);
         boolean want = DisplayMode.shouldShow(mode, topPackage, preview);
+        // 디지털 계기판은 화면을 다 덮으므로, 이 앱 설정 화면이 열려 있으면 내립니다 (설정을 만질 수 있게).
+        if (want && getPackageName().equals(topPackage) && Theme.get(prefs.getInt(K_THEME, 0)).fullScreen) want = false;
         if (!want) {
+            clusterHidden = false; // 다음에 화면이 뜨면 계기판부터
+            widgetHidden = false;
             removeWindow();
             return;
         }
@@ -502,6 +506,23 @@ public class OverlayService extends Service {
         int tileGap = theme.cells == Theme.CELL_TILE ? px(8) : theme.cells == Theme.CELL_RING ? px(12) : 0;
         cellW = ww > 0 ? (ww - padH) / VehicleState.PER_LINE - tileGap : px(170 * fs(1));
         if (ww > 0) box.setMinimumWidth(ww);
+        // 오른쪽 위 "▾ 숨기기": 아래 화면을 잠시 만져야 할 때 큰 창을 내리고, 그 자리의 "▴ 위젯" 한 번으로 돌아옵니다.
+        LinearLayout hideRow = new LinearLayout(this);
+        hideRow.setOrientation(LinearLayout.HORIZONTAL);
+        hideRow.setGravity(Gravity.RIGHT);
+        TextView hideBtn = text(13 * fs(1), labelColor, true);
+        hideBtn.setText("▾ 숨기기");
+        hideBtn.setPadding(px(12), px(2), px(4), px(6));
+        hideBtn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                widgetHidden = true;
+                removeWindow();
+                step();
+            }
+        });
+        hideRow.addView(hideBtn);
+        box.addView(hideRow, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
         if (theme.header) { // 순정: 위쪽 제목 탭과 파란 밑줄
             LinearLayout hd = new LinearLayout(this);
             hd.setOrientation(LinearLayout.VERTICAL);
@@ -817,6 +838,17 @@ public class OverlayService extends Service {
 
     private void addWindow() {
         if (shown) return;
+        if (Theme.get(prefs.getInt(K_THEME, 0)).fullScreen) {
+            if (clusterHidden) addRestoreButton("▴ 계기판", null);
+            else addCluster();
+            return;
+        }
+        if (widgetHidden) { // 큰 창을 잠시 내린 동안: 그 자리에 작은 "▴ 위젯" 단추만
+            WindowManager.LayoutParams lp = params();
+            lp.setTitle("PalisadeAaWidgetRestore");
+            addRestoreButton("▴ 위젯", lp);
+            return;
+        }
         try {
             buildViews();
             winParams = params();
@@ -829,6 +861,150 @@ public class OverlayService extends Service {
             root = null;
         }
     }
+
+    // ------------------------------------------------------------ 디지털 계기판 테마 (1.0.2)
+    private ClusterView cluster;
+    private ClusterView clusterRight; // 가운데 지도 테마의 오른쪽 장
+    private float clusterTouchX, clusterTouchY;
+    /** "지도 보기" 로 계기판을 내린 상태. 작은 "계기판" 단추 하나만 떠 있고, 누르면 바로 돌아옵니다. */
+    private boolean clusterHidden;
+    /** 큰 위젯을 "▾ 숨기기" 로 잠시 내린 상태 (1.0.2). 위젯 자리에 "▴ 위젯" 단추만 남고, 누르면 바로 돌아옵니다. */
+    private boolean widgetHidden;
+    private View restoreBtn;
+
+    /** 계기판(또는 큰 위젯)을 내린 동안 띄우는 작은 복귀 단추. lp 가 null 이면 위 가운데. */
+    private void addRestoreButton(String label, WindowManager.LayoutParams at) {
+        try {
+            TextView b = text(22, 0xFFFFFFFF, true);
+            b.setText(I18n.t(label));
+            b.setPadding(px(22), px(8), px(22), px(8));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(0xCC0F172A);
+            bg.setStroke(Math.max(1, px(2)), 0xFF38BDF8);
+            bg.setCornerRadius(px(24));
+            b.setBackgroundDrawable(bg);
+            b.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    clusterHidden = false;
+                    widgetHidden = false;
+                    removeWindow();
+                    step();
+                }
+            });
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.TYPE_SYSTEM_ALERT,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT);
+            lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            lp.y = px(10);
+            if (at != null) { // 큰 위젯 자리 (같은 모서리·끌어 놓은 위치)
+                lp.gravity = at.gravity;
+                lp.x = at.x;
+                lp.y = at.y;
+            }
+            lp.setTitle("PalisadeAaWidgetRestore");
+            wm.addView(b, lp);
+            winParams = lp;
+            restoreBtn = b;
+            root = b;
+            shown = true;
+        } catch (Throwable t) {
+            shown = false;
+            root = null;
+            restoreBtn = null;
+        }
+    }
+
+    /** 화면 전체를 덮는 계기판 창. 길게 누르면 설정, 아래 가운데(곡 이름)를 누르면 재생/일시정지. */
+    private void addCluster() {
+        try {
+            I18n.load(prefs);
+            theme = Theme.get(prefs.getInt(K_THEME, 0));
+            if (theme.centerMap) {
+                // 가운데 지도: 왼쪽·오른쪽 장만 띄우고 가운데는 비워 순정 지도·AA 가 보이고 만져지게 합니다.
+                DisplayMetrics dm = new DisplayMetrics();
+                wm.getDefaultDisplay().getMetrics(dm);
+                int sw = Math.max(dm.widthPixels, 1), sh = Math.max(dm.heightPixels, 1);
+                int side = Math.round(sh * ClusterView.SIDE_W / ClusterView.H); // 600:720 비율
+                if (side * 2 > sw * 0.8f) side = Math.round(sw * 0.31f);
+                ClusterView left = makeCluster(1);
+                ClusterView right = makeCluster(2);
+                wm.addView(left, clusterParams(side, Gravity.TOP | Gravity.LEFT, "PalisadeAaWidgetClusterL"));
+                cluster = left;
+                root = left;
+                shown = true;
+                wm.addView(right, clusterParams(side, Gravity.TOP | Gravity.RIGHT, "PalisadeAaWidgetClusterR"));
+                clusterRight = right;
+            } else {
+                ClusterView v = makeCluster(0);
+                WindowManager.LayoutParams lp = clusterParams(WindowManager.LayoutParams.MATCH_PARENT, Gravity.TOP | Gravity.LEFT, "PalisadeAaWidgetCluster");
+                wm.addView(v, lp);
+                cluster = v;
+                root = v;
+                shown = true;
+            }
+        } catch (Throwable t) {
+            if (cluster == null) {
+                shown = false;
+                root = null;
+            }
+        }
+    }
+
+    private WindowManager.LayoutParams clusterParams(int width, int gravity, String title) {
+        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                width,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_SYSTEM_ALERT,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_FULLSCREEN,
+                PixelFormat.OPAQUE);
+        lp.gravity = gravity;
+        lp.setTitle(title);
+        winParams = lp;
+        return lp;
+    }
+
+    /** 계기판 한 장: 숨기기 단추, 아래 가운데 곡(전체 화면만) 재생/일시정지, 길게 누르면 설정. */
+    private ClusterView makeCluster(int part) {
+        final ClusterView v = new ClusterView(this, part);
+        v.setOnTouchListener(new View.OnTouchListener() {
+            public boolean onTouch(View view, android.view.MotionEvent e) {
+                clusterTouchX = e.getX();
+                clusterTouchY = e.getY();
+                return false;
+            }
+        });
+        v.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View view) {
+                float w = view.getWidth(), hh = view.getHeight();
+                if (v.onHide(clusterTouchX, clusterTouchY)) { // 숨기기: 계기판을 내리고 복귀 단추만
+                    clusterHidden = true;
+                    removeWindow();
+                    step();
+                    return;
+                }
+                if (v.part == 0 && clusterTouchY > hh * 0.85f && Math.abs(clusterTouchX - w / 2) < w * 0.2f) {
+                    MediaListener.sendKey(OverlayService.this, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+                }
+            }
+        });
+        v.setOnLongClickListener(new View.OnLongClickListener() {
+            public boolean onLongClick(View view) {
+                Intent i = new Intent(OverlayService.this, SettingsActivity.class);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+                return true;
+            }
+        });
+        return v;
+    }
+
 
     // ------------------------------------------------------------ 음성 안내 (0.3.8)
     private android.speech.tts.TextToSpeech tts;
@@ -979,19 +1155,24 @@ public class OverlayService extends Service {
         }
     }
 
-    // ------------------------------------------------------------ 작은 창 2개 (0.3.8)
-    /** 작은 창 n (1, 2) 설정: mini1_a, mini1_b = 값 키 ("" 없음), mini1_x, mini1_y = 끌어 놓은 위치 */
+    // ------------------------------------------------------------ 작은 창 4개 (0.3.8, 1.0.2 부터 4개)
+    /** 작은 창 n (1~4) 설정: mini1_a ~ mini1_d = 값 키 ("" 없음), mini1_x, mini1_y = 끌어 놓은 위치.
+     *  값이 1개면 크게, 2개면 가로로, 3~4개면 2×2 로 놓습니다. */
     public static final String K_MINI_PREFIX = "mini";
-    public static final int MINI_COUNT = 2;
+    public static final int MINI_COUNT = 4;
+    public static final int MINI_SLOTS = 4;
+    public static final String[] SLOT_KEYS = {"a", "b", "c", "d"};
+    /** 작은 창 크기 % (글자 크기 기준), − / + 로 10%씩. */
+    public static final int MINI_SIZE_MIN = 50, MINI_SIZE_MAX = 250, MINI_SIZE_STEP = 10;
 
     static final class Mini {
         final int n;
         final String pre;
         View view;
         WindowManager.LayoutParams lp;
-        final TextView[] values = new TextView[2];
-        final TextView[] labels = new TextView[2];
-        final View[] cells = new View[2];
+        final TextView[] values = new TextView[MINI_SLOTS];
+        final TextView[] labels = new TextView[MINI_SLOTS];
+        final View[] cells = new View[MINI_SLOTS];
         String keys; // 창을 만들 때 고른 값 (바뀌면 다시 만듭니다)
         int color;   // 이 창의 글자색
 
@@ -1001,7 +1182,7 @@ public class OverlayService extends Service {
         }
     }
 
-    private final Mini[] minis = {new Mini(1), new Mini(2)};
+    private final Mini[] minis = {new Mini(1), new Mini(2), new Mini(3), new Mini(4)};
 
     /** 작은 창마다 따로 정하는 모양: mini1_size(글자 크기 %), mini1_tc(글자색 번호), mini1_bg(배경색 번호), mini1_alpha(불투명도).
      *  -1 이면 큰 창 설정을 따릅니다. */
@@ -1012,24 +1193,35 @@ public class OverlayService extends Service {
     }
 
     static String miniKey(SharedPreferences p, int n, int slot) {
-        return p.getString(K_MINI_PREFIX + n + "_" + (slot == 0 ? "a" : "b"), "");
+        return p.getString(K_MINI_PREFIX + n + "_" + SLOT_KEYS[slot], "");
+    }
+
+    static String[] miniKeys(SharedPreferences p, int n) {
+        String[] ks = new String[MINI_SLOTS];
+        for (int k = 0; k < MINI_SLOTS; k++) ks[k] = miniKey(p, n, k);
+        return ks;
     }
 
     private void syncMinis() {
         for (Mini m : minis) {
-            String a = miniKey(prefs, m.n, 0), b = miniKey(prefs, m.n, 1);
-            String keys = a + "|" + b;
-            boolean want = a.length() > 0 || b.length() > 0;
+            String[] ks = miniKeys(prefs, m.n);
+            String keys = android.text.TextUtils.join("|", ks) + "|" + miniStyle(prefs, m.n, MS_SIZE) + "|" + miniStyle(prefs, m.n, MS_TEXT)
+                    + "|" + miniStyle(prefs, m.n, MS_BG) + "|" + miniStyle(prefs, m.n, MS_ALPHA); // 모양이 바뀌면 바로 다시 그림
+            boolean want = false;
+            for (String k : ks) want |= k.length() > 0;
             if (m.view != null && (!want || !keys.equals(m.keys))) removeMini(m);
-            if (want && m.view == null) addMini(m, a, b);
+            if (want && m.view == null) addMini(m, ks, keys);
         }
     }
 
-    private void addMini(final Mini m, String a, String b) {
+    private void addMini(final Mini m, String[] ks, String keyId) {
         try {
+            int count = 0;
+            for (String k : ks) if (k.length() > 0) count++;
             LinearLayout box = new LinearLayout(this);
-            box.setOrientation(LinearLayout.HORIZONTAL);
-            box.setGravity(Gravity.CENTER_VERTICAL);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setGravity(Gravity.CENTER);
+            LinearLayout line = null;
             box.setPadding(px(14), px(8), px(14), px(8));
             int a0 = miniStyle(prefs, m.n, MS_ALPHA), b0 = miniStyle(prefs, m.n, MS_BG), t0 = miniStyle(prefs, m.n, MS_TEXT);
             int alpha = Math.max(0, Math.min(100, a0 >= 0 ? a0 : prefs.getInt(K_ALPHA, 80)));
@@ -1037,15 +1229,23 @@ public class OverlayService extends Service {
                     : BG_COLORS[Math.max(0, Math.min(BG_COLORS.length - 1, b0 >= 0 ? b0 : prefs.getInt(K_BG_COLOR, 0)))];
             m.color = t0 >= 0 ? TEXT_COLORS[Math.min(TEXT_COLORS.length - 1, t0)] : mainColor;
             int lblColor = t0 < 0 && theme.label != 0 ? theme.label : (m.color & 0x00FFFFFF) | 0x99000000;
-            float sz = Math.max(50, Math.min(250, miniStyle(prefs, m.n, MS_SIZE))) / 100f;
+            float sz = Math.max(MINI_SIZE_MIN, Math.min(MINI_SIZE_MAX, miniStyle(prefs, m.n, MS_SIZE))) / 100f;
+            if (count == 1) sz *= 1.3f; // 값 1개짜리 창은 크게
             GradientDrawable bg = new GradientDrawable();
             bg.setColor(((alpha * 255 / 100) << 24) | bgRgb);
             bg.setCornerRadius(px(Math.min(theme.radius, 60)));
             if (alpha > 0 && theme.stroke != 0) bg.setStroke(Math.max(1, px(theme.strokeW)), theme.stroke);
             box.setBackgroundDrawable(bg);
-            String[] ks = {a, b};
-            for (int k = 0; k < 2; k++) {
+            int placed = 0;
+            for (int k = 0; k < MINI_SLOTS; k++) {
                 if (ks[k].length() == 0) continue;
+                if (line == null || placed % 2 == 0 && count > 2) { // 3~4개는 2×2
+                    line = new LinearLayout(this);
+                    line.setOrientation(LinearLayout.HORIZONTAL);
+                    line.setGravity(Gravity.CENTER_VERTICAL);
+                    box.addView(line);
+                }
+                placed++;
                 TextView v = text(30 * sz, m.color, true);
                 miniShadow(v, alpha, m.color);
                 LinearLayout c = new LinearLayout(this);
@@ -1062,7 +1262,8 @@ public class OverlayService extends Service {
                 LinearLayout.LayoutParams cp = cellParams();
                 cp.leftMargin = px(8);
                 cp.rightMargin = px(8);
-                box.addView(c, cp);
+                if (count > 2) cp.topMargin = cp.bottomMargin = px(3);
+                line.addView(c, cp);
             }
             box.setOnLongClickListener(new View.OnLongClickListener() {
                 public boolean onLongClick(View v) {
@@ -1080,13 +1281,14 @@ public class OverlayService extends Service {
                 lp.y = y;
             } else { // 처음엔 왼쪽 위에 아래로 차례로
                 lp.x = px(24);
-                lp.y = px(24 + (m.n - 1) * 130);
+                lp.y = px(24 + ((m.n - 1) % 2) * 130);
+                if (m.n > 2) lp.x = px(24 + 420);
             }
             lp.setTitle("PalisadeAaWidgetMini" + m.n);
             wm.addView(box, lp);
             m.view = box;
             m.lp = lp;
-            m.keys = a + "|" + b;
+            m.keys = keyId;
             attachDrag(box, m);
         } catch (Throwable t) {
             m.view = null;
@@ -1109,7 +1311,7 @@ public class OverlayService extends Service {
         m.view = null;
         m.lp = null;
         m.keys = null;
-        for (int k = 0; k < 2; k++) {
+        for (int k = 0; k < MINI_SLOTS; k++) {
             m.values[k] = null;
             m.labels[k] = null;
             m.cells[k] = null;
@@ -1119,15 +1321,39 @@ public class OverlayService extends Service {
     private void renderMinis(VehicleState s, int full, boolean lowFuel, java.util.Set<String> hidden) {
         for (Mini m : minis) {
             if (m.view == null) continue;
-            String[] ks = {miniKey(prefs, m.n, 0), miniKey(prefs, m.n, 1)};
-            for (int k = 0; k < 2; k++) {
+            String[] ks = miniKeys(prefs, m.n);
+            for (int k = 0; k < MINI_SLOTS; k++) {
                 if (m.values[k] == null) continue;
                 String v = s.big(ks[k], full);
-                m.values[k].setText(v == null ? "--" : v);
-                boolean orange = ("battery".equals(ks[k]) && s.batteryLow()) || ("fuel".equals(ks[k]) && lowFuel);
+                CharSequence cs = "camera".equals(ks[k]) ? CameraSign.cell(s) : null;
+                if (cs != null) m.values[k].setText(cs);
+                else m.values[k].setText(v == null ? "--" : v);
+                boolean orange = ("battery".equals(ks[k]) && s.batteryLow()) || ("fuel".equals(ks[k]) && lowFuel)
+                        || ("camera".equals(ks[k]) && s.cameraOver());
                 m.values[k].setTextColor(orange ? 0xFFF59E0B : m.color);
                 m.labels[k].setVisibility(hidden.contains("labels") ? View.GONE : View.VISIBLE);
             }
+            fitMini(m);
+        }
+    }
+
+    /**
+     * 값이 길어지면("D" → "D2") 작은 창을 키웁니다. 재부팅 뒤 처음 만든 창은 짧은 값에 맞춰져 있고,
+     * 4.4 에서는 글자만 길어져서는 창이 안 커져 오른쪽이 잘렸습니다 (실차 2026-12-08). 내용 폭을 재서
+     * 창보다 크면 창 배치를 다시 요청합니다.
+     */
+    private void fitMini(Mini m) {
+        View v = m.view;
+        if (v == null || m.lp == null || v.getWidth() == 0) return;
+        int spec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+        v.measure(spec, spec);
+        int w = v.getMeasuredWidth(), hh = v.getMeasuredHeight();
+        if (w <= v.getWidth() && hh <= v.getHeight()) return;
+        m.lp.width = w;
+        m.lp.height = hh;
+        try {
+            wm.updateViewLayout(v, m.lp);
+        } catch (Throwable ignored) {
         }
     }
 
@@ -1136,6 +1362,13 @@ public class OverlayService extends Service {
         hideAlert.run();
         if (!shown || root == null) {
             shown = false;
+            if (clusterRight != null) {
+                try {
+                    wm.removeView(clusterRight);
+                } catch (Throwable ignored) {
+                }
+                clusterRight = null;
+            }
             for (Mini m : minis) removeMini(m);
             return;
         }
@@ -1143,14 +1376,40 @@ public class OverlayService extends Service {
             wm.removeView(root);
         } catch (Throwable ignored) {
         }
+        if (clusterRight != null) {
+            try {
+                wm.removeView(clusterRight);
+            } catch (Throwable ignored) {
+            }
+        }
         shown = false;
         root = null;
+        cluster = null;
+        clusterRight = null;
+        restoreBtn = null;
         for (Mini m : minis) removeMini(m);
     }
 
     private void render() {
         if (!shown || root == null) return;
         VehicleState s = state;
+        if (root == restoreBtn && restoreBtn != null) {
+            renderMinis(s, prefs.getInt(K_FUEL_FULL, 0), false, hiddenItems(prefs));
+            return;
+        }
+        if (root == cluster && cluster != null) {
+            int full = prefs.getInt(K_FUEL_FULL, 0);
+            for (int i = 0; i < cluster.grid.length; i++) cluster.grid[i] = ClusterView.cell(prefs, i);
+            if (clusterRight != null) {
+                for (int i = 0; i < clusterRight.grid.length; i++) clusterRight.grid[i] = ClusterView.cell(prefs, i);
+                clusterRight.set(s, full, MediaListener.nowPlaying(), s.warnings());
+            }
+            java.util.Set<String> hid = hiddenItems(prefs);
+            List<String> w = hid.contains("warn") ? new java.util.ArrayList<String>() : s.warnings();
+            cluster.set(s, full, MediaListener.nowPlaying(), w);
+            renderMinis(s, full, false, hid);
+            return;
+        }
         boolean fresh = s.isFresh(System.currentTimeMillis());
         boolean compact = prefs.getBoolean(K_COMPACT, false);
         java.util.Set<String> hidden = hiddenItems(prefs);
@@ -1193,9 +1452,12 @@ public class OverlayService extends Service {
             if (v == null) continue;
             bigShown.add(k);
             TextView tv = bigValues.get(k);
-            tv.setText(v);
-            if (!theme.oneRow && rings.get(k) == null) fitCell(tv, v, 30 * fs(1));
-            boolean orange = ("battery".equals(k) && s.batteryLow()) || ("fuel".equals(k) && lowFuel);
+            CharSequence cs = "camera".equals(k) ? CameraSign.cell(s) : null;
+            if (cs != null) tv.setText(cs);
+            else tv.setText(v);
+            if (!theme.oneRow && rings.get(k) == null) fitCell(tv, cs != null ? v + "  " : v, 30 * fs(1));
+            boolean orange = ("battery".equals(k) && s.batteryLow()) || ("fuel".equals(k) && lowFuel)
+                    || ("camera".equals(k) && s.cameraOver());
             tv.setTextColor(orange ? 0xFFF59E0B : mainColor);
             RingView rv = rings.get(k);
             if (rv != null) {
@@ -1315,8 +1577,11 @@ public class OverlayService extends Service {
             if (v == null) continue;
             shown.add(k);
             TextView tv = values.get(k);
-            tv.setText(v);
-            fitCell(tv, v, 21 * fs(line));
+            CharSequence cs = "camera".equals(k) ? CameraSign.cell(s) : null;
+            if (cs != null) tv.setText(cs);
+            else tv.setText(v);
+            fitCell(tv, cs != null ? v + "  " : v, 21 * fs(line));
+            if ("camera".equals(k)) tv.setTextColor(s.cameraOver() ? 0xFFF59E0B : mainColor);
         }
         String f = layoutCells(box, shown, cells, old);
         box.setVisibility(shown.isEmpty() ? View.GONE : View.VISIBLE);
