@@ -11,6 +11,7 @@
 
 - Engine off: the background collector now lets the head unit go to sleep. When the ignition is off and the screen is off for 10 seconds, it unregisters its listeners from the head unit services, stops reading the system log and starts no new OBD reader (a running one puts the adapter to sleep and exits as before; it is stopped after a minute if it doesn't). While parked it only checks the ignition and screen every 10 seconds, and it reconnects everything as soon as either comes back on. In ACC with the screen on (Android Auto or radio without the engine), nothing changes.
 - Fix: after a head unit reboot a mini widget kept the width of its first, short value, so a longer value later (gear "D" → "D2" once OBD connects) was cut off on the right. The window now grows when its content does.
+- Big widget: "▾ Hide" at the top right puts the widget away when you need to touch the screen underneath. A small "▴ Widget" button stays where the widget was; one tap brings it back. It also comes back by itself the next time the widget is shown (for example after leaving Android Auto).
 
 ### 1.0.1 (beta)
 
