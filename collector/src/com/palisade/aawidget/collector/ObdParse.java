@@ -25,14 +25,17 @@ public final class ObdParse {
 
     /** 매번 읽는 PID: 차속, 연료 소비율, 흡기 압력, 엔진 부하, 스로틀 */
     public static final String[] FAST = {"0D", "0C", "5E", "0B", "04", "11"};
-    /** 돌아가며 읽는 PID: 흡기 온도, 공기 유량, 연료 레일 압력, EGR, ECU 전압, 실제 토크, DPF 온도, 배기 온도, 대기압 */
-    public static final String[] SLOW = {"7C", "8B", "0F", "10", "23", "2C", "42", "7C", "8B", "62", "78", "33", "85", "A4"};
+    /** 돌아가며 읽는 PID: 흡기 온도, 공기 유량, 연료 레일 압력, EGR, ECU 전압, 실제 토크, DPF 온도, 배기 온도, 대기압,
+     *  (1.0.2) 분사 시기 5D, 운전자 요구 토크 61, EGR 오차 2D, 고장코드 지운 뒤 거리 31 */
+    public static final String[] SLOW = {"7C", "8B", "0F", "10", "23", "2C", "42", "7C", "8B", "62", "78", "33", "85", "A4",
+            "5D", "61", "2D", "31"};
 
     /** PID → 수집기 출력 키 */
     public static String key(String pid) {
         String[][] m = {{"0D", "obdSpeed"}, {"5E", "obdFuel"}, {"0B", "obdMap"}, {"04", "obdLoad"}, {"11", "obdThr"},
                 {"0F", "obdIat"}, {"10", "obdMaf"}, {"23", "obdRail"}, {"2C", "obdEgr"}, {"42", "obdVolt"},
-                {"62", "obdTorque"}, {"7C", "obdDpf"}, {"78", "obdEgt"}, {"33", "obdBaro"}, {"8B", "obdRegen"}, {"85", "obdUrea"}, {"0C", "obdRpm"}, {"A4", "obdGear"}};
+                {"62", "obdTorque"}, {"7C", "obdDpf"}, {"78", "obdEgt"}, {"33", "obdBaro"}, {"8B", "obdRegen"}, {"85", "obdUrea"}, {"0C", "obdRpm"}, {"A4", "obdGear"},
+                {"5D", "obdInjT"}, {"61", "obdDemTq"}, {"2D", "obdEgrErr"}, {"31", "obdClrDist"}};
         for (String[] x : m) if (x[0].equals(pid)) return x[1];
         return null;
     }
@@ -208,7 +211,8 @@ public final class ObdParse {
         if ("0D".equals(pid) || "0B".equals(pid) || "33".equals(pid)) return String.valueOf(a);
         if ("04".equals(pid) || "11".equals(pid) || "2C".equals(pid)) return f1(a * 100.0 / 255);
         if ("0F".equals(pid)) return String.valueOf(a - 40);
-        if ("62".equals(pid)) return String.valueOf(a - 125);
+        if ("62".equals(pid) || "61".equals(pid)) return String.valueOf(a - 125);
+        if ("2D".equals(pid)) return f1(a * 100.0 / 128 - 100); // EGR 오차 %
         if ("0C".equals(pid)) return ab < 0 ? null : String.valueOf(ab / 4);
         if ("A4".equals(pid)) {
             // PID A4 변속기 실제 기어: A bit1 = 기어 지원, B 상위 4비트 = 기어 단수. 실차 P 에서는 A(00)만 왔습니다.
@@ -232,6 +236,8 @@ public final class ObdParse {
         if ("10".equals(pid)) return f2(ab / 100.0);
         if ("23".equals(pid)) return String.valueOf(ab * 10);
         if ("42".equals(pid)) return f2(ab / 1000.0);
+        if ("5D".equals(pid)) return f2(ab / 128.0 - 210); // 분사 시기 °, 실차 67A6 = -2.70
+        if ("31".equals(pid)) return String.valueOf(ab); // 고장코드 지운 뒤 거리 km
         if ("7C".equals(pid) || "78".equals(pid)) {
             // 첫 바이트는 센서 지원 표시. 실차 7E8 은 00 이었지만 뒤 값(117~124°C)이 맞아 보여 첫 센서 값을 씁니다.
             if (b.length < 3) return null;

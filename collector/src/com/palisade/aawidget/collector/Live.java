@@ -33,6 +33,10 @@ final class Live {
             {"com.hkmc.micom.datc", "registerDATCListener", "onDatcStatus", "mAmbientTempC:ambient", ""},
             // 드라이브 모드가 바뀔 때 오는 알림 (int 하나). 계기판 조사 0.1.1 에서 주차 중 -1 이 한 번 왔습니다.
             {"com.hkmc.micom.bcm", "registerBCMListener", "onDriveModeChanged", "int:dmBcm", ""},
+            // 경고등 상태 (1.0.2, 디지털 계기판용): 1 = 꺼짐, 2 = 켜짐 (HSMILContant.MILStatus). 바뀔 때만 옵니다.
+            {Main.HSCAN, "addMILStatusListener", "onNotiMILStatus",
+                    "mABSStatus:milAbs,mACUStatus:milAirbag,mECSStatus:milEcs,mEMSStatus:milEngine,mEPBStatus:milEpb,"
+                            + "mLKASStatus:milLkas,mMDPSStatus:milMdps,mSCCStatus:milScc,mTCUStatus:milTcu,mTPMSStatus:milTpms", ""},
     };
 
     static final Map<String, IBinder> registered = new HashMap<String, IBinder>();
@@ -93,7 +97,52 @@ final class Live {
             else a[i] = CLIENT;
         }
         Object r = m.invoke(proxy, a);
-        return !Boolean.FALSE.equals(r);
+        boolean ok = !Boolean.FALSE.equals(r);
+        if (ok) {
+            Method un = findUnregister(m.getDeclaringClass(), m.getName(), cbIface);
+            if (un != null) undo.put(w[0] + "/" + w[1], new Object[]{proxy, un, cbObj});
+        }
+        return ok;
+    }
+
+    /** {proxy, 해제 메서드, 콜백} : 시동이 꺼지면 park() 가 알림 등록을 풉니다. */
+    static final Map<String, Object[]> undo = new HashMap<String, Object[]>();
+
+    static Method findUnregister(Class<?> iface, String reg, Class<?> cbIface) {
+        String want = reg.replaceFirst("(?i)^register", "unregister").replaceFirst("(?i)^add", "remove");
+        Method best = null;
+        for (Method m : iface.getMethods()) {
+            if (!m.getName().matches("(?i)^(unregister|remove).*")) continue;
+            boolean hasCb = false, simple = true;
+            for (Class<?> t : m.getParameterTypes()) {
+                if (t == cbIface) hasCb = true;
+                else if (t != IBinder.class && t != String.class) simple = false;
+            }
+            if (!hasCb || !simple) continue;
+            if (m.getName().equalsIgnoreCase(want)) return m;
+            if (best == null) best = m;
+        }
+        return best;
+    }
+
+    /** 시동 꺼짐: 등록한 알림을 모두 풉니다 (해제 메서드가 없는 것은 그대로 둠). 시동이 켜지면 ensure() 가 다시 등록합니다. */
+    static void park() {
+        for (Object[] u : undo.values()) {
+            try {
+                Method m = (Method) u[1];
+                Class<?>[] pt = m.getParameterTypes();
+                Object[] a = new Object[pt.length];
+                for (int i = 0; i < pt.length; i++) {
+                    if (pt[i] == IBinder.class) a[i] = TOKEN;
+                    else if (pt[i] == String.class) a[i] = CLIENT;
+                    else a[i] = u[2];
+                }
+                m.invoke(u[0], a);
+            } catch (Throwable ignored) {
+            }
+        }
+        undo.clear();
+        registered.clear();
     }
 
     static final class Rec extends Binder {
@@ -177,7 +226,8 @@ final class Live {
     static void append(StringBuilder sb, long now) {
         for (Map.Entry<String, String> e : values.entrySet()) {
             Long t = times.get(e.getKey());
-            if (!"ambient".equals(e.getKey()) && !"dmBcm".equals(e.getKey()) && (t == null || now - t > 20000L)) continue;
+            if (!"ambient".equals(e.getKey()) && !"dmBcm".equals(e.getKey()) && !e.getKey().startsWith("mil")
+                    && (t == null || now - t > 20000L)) continue;
             sb.append(';').append(e.getKey()).append('=').append(e.getValue().replace(';', ',').replace('=', ':'));
         }
     }

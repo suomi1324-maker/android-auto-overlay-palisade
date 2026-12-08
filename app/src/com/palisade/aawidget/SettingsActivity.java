@@ -34,7 +34,8 @@ public class SettingsActivity extends Activity {
     private static final int ACCENT = 0xFF9AD3F6, INK = 0xFF0A2538;
     private final Handler h = new Handler();
     private LinearLayout widthRow;
-    private LinearLayout modeRow, cornerRow, alphaRow, itemBox, sizeRow, textColorRow, bgColorRow, themeRow, themeRow2, tabRow, fontBox;
+    private LinearLayout modeRow, cornerRow, alphaRow, itemBox, sizeRow, textColorRow, bgColorRow, themeRow, themeRow2, themeRow3, tabRow, fontBox;
+    static final String K_LABS = "labsCenterMap";
     static final String[] TABS = {"기본", "항목", "모양", "고급"}; // 연료는 기본 탭, 점검·조사·음성은 고급 탭
     static final String[] FONT_LINES = {"큰 줄", "2줄", "3줄", "경고 줄"};
     private final LinearLayout[] pages = new LinearLayout[TABS.length];
@@ -173,6 +174,8 @@ public class SettingsActivity extends Activity {
         p.addView(themeRow);
         themeRow2 = row();
         p.addView(themeRow2);
+        themeRow3 = row(); // 디지털 계기판 두 가지
+        p.addView(themeRow3);
         p.addView(label("줄마다 글씨 크기"));
         fontBox = new LinearLayout(this);
         fontBox.setOrientation(LinearLayout.VERTICAL);
@@ -869,37 +872,66 @@ public class SettingsActivity extends Activity {
         for (int k = n % 3; k > 0 && k < 3; k++) {
             r.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
         }
-        // 작은 창 2개: 창마다 값 2개까지 (큰 창이나 다른 작은 창과 겹쳐도 됨). 둘 다 없음이면 창을 띄우지 않습니다.
-        itemBox.addView(label("작은 창 (창마다 값 2개, 겹쳐도 됨 · 끌어서 옮김)"));
+        // 작은 창 4개: 창마다 값 4개까지 (1개 = 크게, 2개 = 가로, 3~4개 = 2×2). 모두 없음이면 창을 띄우지 않습니다.
+        itemBox.addView(label("작은 창 4개 (창마다 값 4개까지, 겹쳐도 됨 · 끌어서 옮김)"));
         for (int m = 1; m <= OverlayService.MINI_COUNT; m++) {
             LinearLayout mr = row();
             mr.setGravity(Gravity.CENTER_VERTICAL);
             TextView name = new I18n.Text(this);
             boolean any = false;
-            for (int slot = 0; slot < 2; slot++) any |= OverlayService.miniKey(prefs, m, slot).length() > 0;
+            for (int slot = 0; slot < OverlayService.MINI_SLOTS; slot++) any |= OverlayService.miniKey(prefs, m, slot).length() > 0;
             name.setText("작은 창 " + m + (any ? "" : " (꺼짐)"));
             name.setTextColor(any ? Color.WHITE : 0xFF94A3B8);
             name.setTextSize(TypedValue.COMPLEX_UNIT_PX, 26);
             mr.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            for (int slot = 0; slot < 2; slot++) {
-                final int fm = m, fs = slot;
-                String cur = OverlayService.miniKey(prefs, m, slot);
-                Button bt = button((slot == 0 ? "값 1  " : "값 2  ") + (cur.length() == 0 ? "없음" : valueName(cur)) + " ▾");
-                bt.setTextColor(0xFF38BDF8);
-                bt.setOnClickListener(new View.OnClickListener() {
-                    public void onClick(View v) {
-                        pickMini(fm, fs);
-                    }
-                });
-                mr.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.5f));
-            }
+            // 크기 − 100% + (10%씩)
+            final int fmz = m;
+            int size = OverlayService.miniStyle(prefs, m, OverlayService.MS_SIZE);
+            Button minus = button("−");
+            minus.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    stepMiniSize(fmz, -OverlayService.MINI_SIZE_STEP);
+                }
+            });
+            TextView sz = new I18n.Text(this);
+            sz.setText("크기 " + size + "%");
+            sz.setTextColor(Color.WHITE);
+            sz.setGravity(Gravity.CENTER);
+            sz.setTextSize(TypedValue.COMPLEX_UNIT_PX, 24);
+            Button plus = button("+");
+            plus.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    stepMiniSize(fmz, OverlayService.MINI_SIZE_STEP);
+                }
+            });
+            mr.addView(minus, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.5f));
+            mr.addView(sz, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            mr.addView(plus, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.5f));
             itemBox.addView(mr, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT));
+            for (int half = 0; half < 2; half++) { // 값 1·2 / 값 3·4
+                LinearLayout vr = row();
+                for (int slot = half * 2; slot < half * 2 + 2; slot++) {
+                    final int fm = m, fs = slot;
+                    String cur = OverlayService.miniKey(prefs, m, slot);
+                    Button bt = button("값 " + (slot + 1) + "  " + (cur.length() == 0 ? "없음" : valueName(cur)) + " ▾");
+                    bt.setTextColor(0xFF38BDF8);
+                    bt.setTextSize(TypedValue.COMPLEX_UNIT_PX, 22);
+                    bt.setOnClickListener(new View.OnClickListener() {
+                        public void onClick(View v) {
+                            pickMini(fm, fs);
+                        }
+                    });
+                    vr.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                }
+                itemBox.addView(vr, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT));
+            }
             // 이 작은 창만의 모양: 글자 크기, 글자색, 배경색, 투명도 (기본 = 큰 창과 같게)
             LinearLayout sr = row();
             final int fm2 = m;
             String[][] st = {
-                    {OverlayService.MS_SIZE, "글자 크기"}, {OverlayService.MS_TEXT, "글자색"},
+                    {OverlayService.MS_TEXT, "글자색"},
                     {OverlayService.MS_BG, "배경색"}, {OverlayService.MS_ALPHA, "투명도"}};
             for (final String[] x : st) {
                 Button bt = button(x[1] + "  " + miniStyleName(x[0], OverlayService.miniStyle(prefs, m, x[0])) + " ▾");
@@ -912,6 +944,26 @@ public class SettingsActivity extends Activity {
                 sr.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             }
             itemBox.addView(sr, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
+        // 디지털 계기판 테마의 가운데 6칸 (칸마다 값 고르기, 없음 = 빈 칸)
+        itemBox.addView(label("디지털 계기판 항목 (가운데 6칸)"));
+        for (int half = 0; half < 2; half++) {
+            LinearLayout cr = row();
+            for (int i = half * 3; i < half * 3 + 3; i++) {
+                final int fi = i;
+                String cur = ClusterView.cell(prefs, i);
+                Button bt = button((i + 1) + "  " + (cur.length() == 0 ? "없음" : valueName(cur)) + " ▾");
+                bt.setTextColor(0xFF38BDF8);
+                bt.setTextSize(TypedValue.COMPLEX_UNIT_PX, 22);
+                bt.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        pickClusterCell(fi);
+                    }
+                });
+                cr.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            }
+            itemBox.addView(cr, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT));
         }
         modeRow.removeAllViews();
@@ -1019,10 +1071,24 @@ public class SettingsActivity extends Activity {
         }
         themeRow.removeAllViews();
         themeRow2.removeAllViews();
+        themeRow3.removeAllViews();
         int th = prefs.getInt(OverlayService.K_THEME, 0);
+        boolean labs = prefs.getBoolean(K_LABS, false) || th == 8;
         for (int i = 0; i < Theme.NAMES.length; i++) {
             final int c = i;
+            // "디지털 계기판 (가운데 지도)" 는 개인 시험용이라 공개 빌드에서는 숨깁니다.
+            // "디지털 계기판 (전체 화면)" 을 길게 누르면 나타납니다 (다시 길게 누르면 숨김).
+            if (i == 8 && !labs) continue;
             Button bt = choice(Theme.NAMES[i], i == th);
+            if (i == 7) {
+                bt.setOnLongClickListener(new View.OnLongClickListener() {
+                    public boolean onLongClick(View v) {
+                        prefs.edit().putBoolean(K_LABS, !prefs.getBoolean(K_LABS, false)).commit();
+                        changed();
+                        return true;
+                    }
+                });
+            }
             bt.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
                     // 테마를 고르면 직접 고른 글자색·배경색을 지워 테마 색으로 시작합니다.
@@ -1030,9 +1096,10 @@ public class SettingsActivity extends Activity {
                     changed();
                 }
             });
-            (i < 4 ? themeRow : themeRow2).addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            (i < 4 ? themeRow : i < 7 ? themeRow2 : themeRow3).addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         }
-        if (Theme.NAMES.length % 2 == 1) themeRow2.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        if (!labs) themeRow3.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f)); // 한 칸만 있을 때 폭 맞춤
+        themeRow2.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f)); // 3개 줄을 4칸 폭에 맞춤
         colorRow(textColorRow, OverlayService.K_TEXT_COLOR, OverlayService.TEXT_COLOR_NAMES);
         colorRow(bgColorRow, OverlayService.K_BG_COLOR, OverlayService.BG_COLOR_NAMES);
     }
@@ -1405,6 +1472,44 @@ public class SettingsActivity extends Activity {
         return key;
     }
 
+    /** 디지털 계기판 칸 i 의 값 고르기: 없음 + 모든 값. */
+    private void pickClusterCell(final int i) {
+        final String[] keys = new String[VehicleState.VALUES.length + 1];
+        String[] names = new String[keys.length];
+        keys[0] = "";
+        names[0] = "없음";
+        String cur = ClusterView.cell(prefs, i);
+        int checked = 0;
+        for (int k = 0; k < VehicleState.VALUES.length; k++) {
+            keys[k + 1] = VehicleState.VALUES[k][0];
+            names[k + 1] = VehicleState.VALUES[k][1];
+            if (keys[k + 1].equals(cur)) checked = k + 1;
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(I18n.t("디지털 계기판 칸 " + (i + 1)))
+                .setSingleChoiceItems(I18n.t(names), checked, new android.content.DialogInterface.OnClickListener() {
+                    public void onClick(android.content.DialogInterface d, int which) {
+                        prefs.edit().putString(ClusterView.K_CELL + fi(i), keys[which]).commit();
+                        d.dismiss();
+                        changed();
+                    }
+                })
+                .setNegativeButton(I18n.t("닫기"), null)
+                .show();
+    }
+
+    private static int fi(int i) {
+        return i;
+    }
+
+    /** 작은 창 n 크기를 10%씩 (50~250%). 창은 바로 다시 그려집니다. */
+    private void stepMiniSize(int n, int d) {
+        int cur = OverlayService.miniStyle(prefs, n, OverlayService.MS_SIZE);
+        int nx = Math.max(OverlayService.MINI_SIZE_MIN, Math.min(OverlayService.MINI_SIZE_MAX, cur + d));
+        prefs.edit().putInt(OverlayService.K_MINI_PREFIX + n + "_" + OverlayService.MS_SIZE, nx).commit();
+        changed();
+    }
+
     /** 작은 창 n 의 값 slot 고르기: 없음 + 모든 값. */
     private void pickMini(final int n, final int slot) {
         final String[] keys = new String[VehicleState.VALUES.length + 1];
@@ -1422,7 +1527,7 @@ public class SettingsActivity extends Activity {
                 .setTitle(I18n.t("작은 창 " + n + " · 값 " + (slot + 1)))
                 .setSingleChoiceItems(I18n.t(names), checked, new android.content.DialogInterface.OnClickListener() {
                     public void onClick(android.content.DialogInterface d, int which) {
-                        prefs.edit().putString(OverlayService.K_MINI_PREFIX + n + "_" + (slot == 0 ? "a" : "b"), keys[which]).commit();
+                        prefs.edit().putString(OverlayService.K_MINI_PREFIX + n + "_" + OverlayService.SLOT_KEYS[slot], keys[which]).commit();
                         d.dismiss();
                         changed();
                     }

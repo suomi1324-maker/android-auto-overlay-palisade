@@ -1,6 +1,21 @@
-## Android Auto Overlay for Palisade 1.0.1 (beta)
+## Android Auto Overlay for Palisade 1.0.2
 
-**Beta (pre-release).** The new option below has not been tested on many adapters yet. Use 1.0.0 if you want the stable build.
+Includes everything from 1.0.1 beta (below).
+
+- New value "Speed camera · section control (stock navi)" (단속 카메라·구간단속, line 2 by default): while the stock navigation warns about a speed camera, the widget shows the limit and the distance ("단속 70 · 230m"). Inside an average-speed section it shows the limit, your section average and the distance left to the section end ("구간 90 · 평균 94km/h 초과 · 8.8km"; "초과" when the average is above the limit). In widget cells it is drawn as a red-ringed speed-limit sign with the number, the distance next to it, and inside a section the average speed plus a blue "구간단속" badge (drawn by the app; no navigation images are used). It disappears when the camera or section is passed. The values come from the cluster frames the stock navigation already sends (read from the system log, read-only; no location is read or kept). Only the stock navigation, not Android Auto or CarPlay navigation, provides them. Mapped from one recorded drive (two 90 km/h sections, one 70 km/h camera).
+
+- Mini widgets: 4 instead of 2, each with up to 4 values (1 value = large, 2 = side by side, 3-4 = 2×2). Each mini widget has its own size (− / + in 10% steps, 50-250%), text colour, background and transparency, and its own dragged position. Changes show right away.
+- More OBD values (read-only, off by default; pick them in Settings): 12 V battery current (beta) and voltage from the battery sensor (already read, now shown), injection timing (PID 5D), driver demand torque (61), EGR error (2D), distance since trouble codes were cleared (31). Decoding checked against the car's own OBD check log.
+
+- New theme "Digital cluster (full screen)" (디지털 계기판): one window over the whole screen with a speed gauge on the left, an rpm gauge (with boost) on the right, and in the middle gear (P R N D + gear number), drive mode, warnings, the speed camera / section card and six values (coolant, ATF, 12 V battery, instant economy, distance since DPF regen, tyre pressure). Fuel and DEF bars and the current song at the bottom. Tap the song to play/pause; long-press anywhere for Settings (the cluster steps aside while Settings is open). Mini widgets still show on top. "▾ Hide" at the top centre hides the cluster to show the map; one tap on "▴ Cluster" brings it back. The six middle cells can be changed in Settings ("Digital cluster values"). A warning-lamp row (SCC, LKAS, ABS, airbag, engine, transmission, steering, EPB, ECS, TPMS) shows the lamp states the head unit receives (orange = on); it reports faults only, not whether cruise or lane keeping is active.
+
+- Engine off: the background collector now lets the head unit go to sleep. When the ignition is off and the screen is off for 10 seconds, it unregisters its listeners from the head unit services, stops reading the system log and starts no new OBD reader (a running one puts the adapter to sleep and exits as before; it is stopped after a minute if it doesn't). While parked it only checks the ignition and screen every 10 seconds, and it reconnects everything as soon as either comes back on. In ACC with the screen on (Android Auto or radio without the engine), nothing changes.
+- Fix: after a head unit reboot a mini widget kept the width of its first, short value, so a longer value later (gear "D" → "D2" once OBD connects) was cut off on the right. The window now grows when its content does.
+- Big widget: "▾ Hide" at the top right puts the widget away when you need to touch the screen underneath. A small "▴ Widget" button stays where the widget was; one tap brings it back. It also comes back by itself the next time the widget is shown (for example after leaving Android Auto).
+
+### 1.0.1 (beta)
+
+The options below have not been tested on many adapters yet.
 
 - New option, Settings → Advanced → "Adapter sleep when engine off (beta)" (시동 끄면 어댑터 절전, OBD 전원 차단): the OBD port stays powered with the engine off, so an adapter left plugged in keeps drawing the 12 V battery. With the option on, once the car has stopped answering for a few cycles (engine off), the adapter gets the ELM327 low-power command `AT LP` and is not reconnected until the engine runs again (engine run time changes or the car moves). The command goes to the adapter only; nothing is sent to the car. Off by default. Cheap clone adapters may ignore `AT LP`; check the adapter's light after switching the engine off. The widget shows "OBD: adapter asleep (engine off)". `sleep=yes` in `palisade-obd.conf` does the same.
 

@@ -28,6 +28,34 @@ final class ObdLive {
     static boolean sleeping;
     static String sleepRunTime;
 
+    /**
+     * Ignition off: start no new OBD reader. A running one normally puts the adapter to sleep and exits by
+     * itself (code 8); if it is still running a minute after the ignition went off, it is stopped.
+     */
+    static synchronized void park() {
+        parkedAt = System.currentTimeMillis();
+    }
+
+    static long parkedAt;
+
+    /** Called every 10 s while parked, instead of check(). */
+    static synchronized void parkedTick(long now) {
+        if (proc == null) return;
+        try {
+            lastExit = proc.exitValue();
+            proc = null;
+            if (lastExit == 8) {
+                sleeping = true;
+                sleepRunTime = Main.value("runTime");
+            }
+        } catch (IllegalThreadStateException running) {
+            if (now - parkedAt > 60000L) {
+                proc.destroy();
+                proc = null;
+            }
+        }
+    }
+
     static void ensure() {
         // format() 마다 check() 가 점검기 프로세스를 관리합니다.
     }

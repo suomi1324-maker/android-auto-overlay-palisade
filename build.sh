@@ -24,7 +24,7 @@ rm -rf "$B"; mkdir -p "$B/col" "$B/app/classes" "$B/app/gen" "$B/pkg/lib" "$B/pk
 JAVAC="javac -nowarn -encoding UTF-8 -source 8 -target 8 -Xlint:-options"
 
 echo "== PC 시험"
-$JAVAC -d "$B/test" $(find "$HERE/test/src" -name '*.java') "$HERE/collector/src/com/palisade/aawidget/collector/Main.java" "$HERE/collector/src/com/palisade/aawidget/collector/ObdParse.java" "$HERE/app/src/com/palisade/aawidget/VehicleState.java" "$HERE/app/src/com/palisade/aawidget/DisplayMode.java"
+$JAVAC -d "$B/test" $(find "$HERE/test/src" -name '*.java') "$HERE/collector/src/com/palisade/aawidget/collector/Main.java" "$HERE/collector/src/com/palisade/aawidget/collector/ObdParse.java" "$HERE/collector/src/com/palisade/aawidget/collector/NaviLive.java" "$HERE/app/src/com/palisade/aawidget/VehicleState.java" "$HERE/app/src/com/palisade/aawidget/DisplayMode.java"
 java -cp "$B/test" com.palisade.aawidget.collector.HostTest
 java -cp "$B/test" com.palisade.aawidget.DisplayModeTest
 
