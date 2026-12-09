@@ -216,6 +216,7 @@ public class OverlayService extends Service {
         if (!shown) addWindow();
         if (shown) syncMinis();
         render();
+        syncCamPop();
     }
 
     private String lastNoted = "";
@@ -1305,6 +1306,65 @@ public class OverlayService extends Service {
         else t.setShadowLayer(0, 0, 0, 0);
     }
 
+    // ------------------------------------------------------------ 단속 카메라 팝업 (1.0.3)
+    public static final String K_CAM_POP = "camPopup"; // 단속 카메라·구간단속을 따로 뜨는 팝업으로 (기본 켬)
+    /** 팝업 위치·크기는 작은 창 9번 자리 이름(mini9_x, mini9_y, mini9_size)에 저장합니다. */
+    public static final int CAM_POP_N = 9;
+    private final Mini camMini = new Mini(CAM_POP_N);
+    private CameraPopView camView;
+
+    boolean camPopOn() {
+        return prefs.getBoolean(K_CAM_POP, true);
+    }
+
+    /** 단속 카메라 앞이거나 구간단속 안일 때만 팝업을 띄웁니다. 디지털 계기판 테마는 자기 칸이 있어 띄우지 않습니다. */
+    private void syncCamPop() {
+        VehicleState s = state;
+        boolean want = shown && camPopOn() && !Theme.get(prefs.getInt(K_THEME, 0)).fullScreen
+                && s != null && s.camera() != null;
+        String key = miniStyle(prefs, CAM_POP_N, MS_SIZE) + "|" + prefs.getInt(K_ALPHA, 80) + "|" + prefs.getInt(K_SIZE, 100);
+        if (camView != null && (!want || !key.equals(camMini.keys))) removeCamPop();
+        if (!want) return;
+        try {
+            if (camView == null) {
+                float sz = Math.max(MINI_SIZE_MIN, Math.min(MINI_SIZE_MAX, miniStyle(prefs, CAM_POP_N, MS_SIZE))) / 100f;
+                camView = new CameraPopView(this, scale() * sz, Math.max(0, Math.min(100, prefs.getInt(K_ALPHA, 80))));
+                camView.set(s);
+                WindowManager.LayoutParams lp = params();
+                lp.gravity = Gravity.TOP | Gravity.LEFT;
+                int x = prefs.getInt(camMini.pre + "x", -1), y = prefs.getInt(camMini.pre + "y", -1);
+                lp.x = x >= 0 ? x : px(24);
+                lp.y = y >= 0 ? y : px(220);
+                lp.width = camView.wantW();
+                lp.height = camView.wantH();
+                lp.setTitle("PalisadeAaWidgetCamera");
+                wm.addView(camView, lp);
+                camMini.view = camView;
+                camMini.lp = lp;
+                camMini.keys = key;
+                attachDrag(camView, camMini);
+                camView.setOnLongClickListener(new View.OnLongClickListener() {
+                    public boolean onLongClick(View v) {
+                        Intent i = new Intent(OverlayService.this, SettingsActivity.class);
+                        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(i);
+                        return true;
+                    }
+                });
+            } else if (camView.set(s)) { // 카메라 ↔ 구간: 창 높이가 바뀜
+                camMini.lp.height = camView.wantH();
+                wm.updateViewLayout(camView, camMini.lp);
+            }
+        } catch (Throwable t) {
+            removeCamPop();
+        }
+    }
+
+    private void removeCamPop() {
+        removeMini(camMini);
+        camView = null;
+    }
+
     private void removeMini(Mini m) {
         if (m.view != null) {
             try {
@@ -1376,6 +1436,7 @@ public class OverlayService extends Service {
                 clusterRight = null;
             }
             for (Mini m : minis) removeMini(m);
+            removeCamPop();
             return;
         }
         try {
@@ -1394,6 +1455,7 @@ public class OverlayService extends Service {
         clusterRight = null;
         restoreBtn = null;
         for (Mini m : minis) removeMini(m);
+        removeCamPop();
     }
 
     private void render() {
@@ -1448,6 +1510,7 @@ public class OverlayService extends Service {
         int pages = pageCount(prefs), page = curPage(prefs);
         for (String[] it : VehicleState.VALUES) {
             if (pages > 1 && pageOf(prefs, it[0]) != page) continue;
+            if ("camera".equals(it[0]) && camPopOn()) continue; // 단속 팝업을 켜면 큰 위젯에는 안 그림
             int ln = lineOf(prefs, it[0]);
             (ln == 1 ? l1 : ln == 2 ? l2 : ln == 3 ? l3 : new java.util.ArrayList<String>()).add(it[0]);
         }

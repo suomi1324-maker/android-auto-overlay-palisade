@@ -872,6 +872,41 @@ public class SettingsActivity extends Activity {
         for (int k = n % 3; k > 0 && k < 3; k++) {
             r.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
         }
+        // 단속 카메라 팝업 (1.0.3): 단속 카메라 앞이나 구간단속 안에서만 따로 뜨는 창. 켜면 큰 위젯 칸에는 안 그림.
+        itemBox.addView(label("단속 카메라 팝업 (순정 내비 · 카메라 앞·구간 안에서만 뜸 · 끌어서 옮김)"));
+        LinearLayout camRow = row();
+        camRow.setGravity(Gravity.CENTER_VERTICAL);
+        final boolean camOn = prefs.getBoolean(OverlayService.K_CAM_POP, true);
+        Button camBt = choice(camOn ? "팝업 켜짐" : "팝업 꺼짐 (위젯 칸에 표시)", camOn);
+        camBt.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                prefs.edit().putBoolean(OverlayService.K_CAM_POP, !camOn).commit();
+                changed();
+            }
+        });
+        camRow.addView(camBt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.4f));
+        Button cMinus = button("−");
+        cMinus.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                stepMiniSize(OverlayService.CAM_POP_N, -OverlayService.MINI_SIZE_STEP);
+            }
+        });
+        TextView csz = new I18n.Text(this);
+        csz.setText("크기 " + OverlayService.miniStyle(prefs, OverlayService.CAM_POP_N, OverlayService.MS_SIZE) + "%");
+        csz.setTextColor(Color.WHITE);
+        csz.setGravity(Gravity.CENTER);
+        csz.setTextSize(TypedValue.COMPLEX_UNIT_PX, 24);
+        Button cPlus = button("+");
+        cPlus.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                stepMiniSize(OverlayService.CAM_POP_N, OverlayService.MINI_SIZE_STEP);
+            }
+        });
+        camRow.addView(cMinus, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.5f));
+        camRow.addView(csz, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        camRow.addView(cPlus, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.5f));
+        itemBox.addView(camRow, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
         // 작은 창 4개: 창마다 값 4개까지 (1개 = 크게, 2개 = 가로, 3~4개 = 2×2). 모두 없음이면 창을 띄우지 않습니다.
         itemBox.addView(label("작은 창 4개 (창마다 값 4개까지, 겹쳐도 됨 · 끌어서 옮김)"));
         for (int m = 1; m <= OverlayService.MINI_COUNT; m++) {

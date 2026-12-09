@@ -1,5 +1,6 @@
 ## Android Auto Overlay for Palisade 1.0.3
 
+- Speed camera popup (on by default, Settings → Items): the camera / section control info no longer squeezes into a widget cell, where it was cut off. Near a speed camera a small window shows the limit sign and the distance; inside an average-speed section it shows a blue "구간단속" badge, your section average (orange when above the limit), the limit sign and the distance left. It shows only while the stock navigation reports a camera or section, can be dragged, and has its own size (− / +). With the popup off, the value goes back into the widget cell as before. Not shown with the digital cluster themes, which have their own camera card.
 - Fix: mini widgets still cut off a value that grew longer (gear "D" → "D8"). The mini window is now sized to its content on every update, and the value has a little room on both sides for the head unit's synthetic bold font.
 
 ### 1.0.2
