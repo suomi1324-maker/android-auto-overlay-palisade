@@ -1248,6 +1248,10 @@ public class OverlayService extends Service {
                 placed++;
                 TextView v = text(30 * sz, m.color, true);
                 miniShadow(v, alpha, m.color);
+                // 헤드유닛 글꼴은 굵게를 흉내 내서 그리는데(가짜 굵게), 4.4 는 그 늘어난 폭을 재지 않아 마지막 글자
+                // 오른쪽이 잘렸습니다 ("D8" → "D", 실차 2026-12-10). 글자 크기의 1/10 만큼 좌우에 여유를 줍니다.
+                int slack = Math.max(2, Math.round(v.getTextSize() * 0.1f));
+                v.setPadding(slack, 0, slack, 0);
                 LinearLayout c = new LinearLayout(this);
                 c.setOrientation(LinearLayout.VERTICAL);
                 c.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -1344,11 +1348,13 @@ public class OverlayService extends Service {
      */
     private void fitMini(Mini m) {
         View v = m.view;
-        if (v == null || m.lp == null || v.getWidth() == 0) return;
+        if (v == null || m.lp == null) return;
+        // 창 크기를 내용에 맞춰 직접 정합니다. WRAP_CONTENT 에만 맡기면 4.4 에서 창이 처음 크기로 남아
+        // 뷰는 넓어져도 창 밖으로 나간 부분이 잘렸습니다 (fitMini 첫 판은 뷰 폭과 비교해서 못 잡음).
         int spec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
         v.measure(spec, spec);
         int w = v.getMeasuredWidth(), hh = v.getMeasuredHeight();
-        if (w <= v.getWidth() && hh <= v.getHeight()) return;
+        if (w <= 0 || hh <= 0 || (w == m.lp.width && hh == m.lp.height)) return;
         m.lp.width = w;
         m.lp.height = hh;
         try {
