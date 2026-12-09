@@ -1,3 +1,7 @@
+## Unreleased
+
+- Fix: mini widgets still cut off a value that grew longer (gear "D" → "D8"). The mini window is now sized to its content on every update, and the value has a little room on both sides for the head unit's synthetic bold font.
+
 ## Android Auto Overlay for Palisade 1.0.2
 
 Includes everything from 1.0.1 beta (below).
