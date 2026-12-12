@@ -1408,8 +1408,8 @@ public class SettingsActivity extends Activity {
     /** "+ 항목 추가" 창의 분류. 여기에 없는 값은 "기타" 에 나옵니다. */
     static final String[] CATS = {"기본 차량", "주행", "OBD 엔진", "타이어 · 배터리", "DPF · 요소수"};
     static final String[][] CAT_KEYS = {
-            {"range", "fuel", "outside", "battery", "ambient", "coolant", "odo", "seats", "epb", "belts"},
-            {"gear", "drive", "rpm", "driveMode", "trip", "runTime", "driveTime", "idleTime", "eco", "accel", "steer", "longAcc"},
+            {"range", "fuel", "outside", "battery", "ambient", "coolant", "odo", "seats", "epb", "belts", "climate", "fanLevel"},
+            {"gear", "drive", "rpm", "driveMode", "trip", "runTime", "driveTime", "idleTime", "eco", "accel", "steer", "longAcc", "lights"},
             {"boost", "fuelRate", "intake", "instEco", "load", "throttle", "maf", "rail", "egr", "ecuVolt", "torque", "crankTq", "fuelTemp", "atfTemp", "egt", "oilTemp", "exhFlow"},
             {"tpms", "tireTemp", "batSoh", "batSoc", "batTemp", "clusterV", "fuelL"},
             {"dpf", "dpfDist", "dpfDp", "dpfReq", "dpfCnt", "dpfFuel", "ureaLvl", "soot", "sulfur", "dpfLastKm"},

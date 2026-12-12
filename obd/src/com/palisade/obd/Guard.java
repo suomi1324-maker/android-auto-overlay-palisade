@@ -35,7 +35,9 @@ public final class Guard {
         // 1.0.3: 엔진(7E0) 22 ED07 (엔진오일 온도), ED29 (황 누적량), ED94 (매연 포집량), E0F1 (배기 체적 유량). 출처 OBDb.
         + "|22ED07|22ED29|22ED94|22E0F1"
         // 계기판(7C6) 22 B002 (연료량·계기판 전압) 읽기만. 출처 OBDb.
-        + "|ATSH7C6|22B002");
+        + "|ATSH7C6|22B002"
+        // IBU(770) 22 BC09 (상향등·하향등 켜짐) 읽기만. 출처 OBDb.
+        + "|ATSH770|22BC09");
 
     public static boolean allowed(String cmd) {
         if (cmd == null) return false;

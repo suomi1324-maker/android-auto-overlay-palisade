@@ -29,7 +29,12 @@ public class HostTest {
         eq("24.5°", s.acTemp(), "에어컨 설정 온도 (getTemperatureC)");
         eq("67%", s.battery(), "12V");
         eq("D · 92 km/h · 운전석 열선2\n누적 48,214 km", s.detailLine(), "둘째 줄 (한 줄에 3개)");
-        eq("[창문 1개 열림]", s.warnings(), "경고 (창문 3=값 없음은 무시)");
+        eq("[]", s.warnings(), "경고 (창문 열림은 경고 아님, 1.0.3)");
+        {
+            VehicleState c = VehicleState.parse("v=1;datcFan=2;datcMode=3;datcAuto=0;datcAc=1;datcIntake=1;datcDrT=23.0;obdHiBeam=0;obdLoBeam=1");
+            eq("A/C · 풍량 2 · 방향 3 · 흡기 1 · 23°", c.climate(), "공조 상태 (1.0.3)");
+            eq("전조등 켜짐", c.small("lights", 0), "전조등 (1.0.3)");
+        }
 
         // 실차 주차 기록(0.1.5) 값
         VehicleState p = VehicleState.parse("v=0.1.0;t=" + System.currentTimeMillis()

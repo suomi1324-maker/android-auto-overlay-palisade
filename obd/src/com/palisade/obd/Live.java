@@ -258,6 +258,7 @@ public final class Live {
             if (cycle % 10 == 3) exhFlow(elm);   // 배기가스 체적 유량
             if (cycle % 10 == 9) oilTemp(elm);   // 엔진오일 온도 (시험)
             if (cycle % 20 == 17) cluster(elm);  // 계기판: 연료량(L)·계기판 전압
+            if (cycle % 5 == 4) lights(elm);     // 전조등 상향·하향 (IBU)
             flush();
             drive(gearRaw);
             sleep(watching() ? 150L : 4000L);
@@ -507,6 +508,18 @@ public final class Live {
             int l = ObdParse.bits(b, 32, 8, 0), v = ObdParse.bits(b, 40, 8, 0);
             if (l >= 0 && l < 255) put("obdFuelL", String.format(Locale.US, "%.1f", l / 2.0), now);
             if (v > 0) put("obdClusterV", String.format(Locale.US, "%.2f", v / 12.8), now);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** IBU(770) 22 BC09: 상향등 (bix 55)·하향등 (bix 63) 켜짐. OBDb 정의, 읽기 전용. */
+    private void lights(Elm elm) {
+        try {
+            int[] b = read22(elm, "770", "BC09", null);
+            int hi = ObdParse.bits(b, 55, 1, 0), lo = ObdParse.bits(b, 63, 1, 0);
+            long now = System.currentTimeMillis();
+            if (hi >= 0) put("obdHiBeam", String.valueOf(hi), now);
+            if (lo >= 0) put("obdLoBeam", String.valueOf(lo), now);
         } catch (Throwable ignored) {
         }
     }
