@@ -1448,6 +1448,12 @@ public class OverlayService extends Service {
                 col.addView(acText(I18n.t(kind == 2 ? "내기" : "외기"), 20 * k, 0xFFFFFFFF));
                 v.addView(col, acGap(k));
             }
+            // 시트 열선(주황)·통풍(하늘색)
+            for (String sh : s.seatHeat()) {
+                TextView chip = acChip(I18n.t(sh), k);
+                if (sh.contains("열선")) ((GradientDrawable) chip.getBackground()).setColor(0xFFFB923C);
+                v.addView(chip, acGap(k));
+            }
             if (auto != null && auto == 1) v.addView(acChip("AUTO", k), acGap(k));
             if (ac != null && ac == 1) v.addView(acChip("A/C", k), acGap(k));
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
