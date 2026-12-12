@@ -157,6 +157,20 @@ public final class I18n {
             {"이벤트 기록 3분 (USB)", "Record events for 3 min (USB)"},
             {"DPF 재생 경고 (OBD)", "DPF regen warning (OBD)"},
             {"DPF 재생 횟수 (OBD)", "DPF regen count (OBD)"},
+            {"DPF 매연 포집량 (OBD)", "DPF soot mass (OBD)"},
+            {"DPF 황 누적량 (OBD)", "DPF sulfur mass (OBD)"},
+            {"배기가스 체적 유량 (OBD)", "Exhaust gas volume flow (OBD)"},
+            {"마지막 DPF 재생 때 주행거리 (OBD)", "Odometer at last DPF regen (OBD)"},
+            {"연료량 리터 (OBD 계기판)", "Fuel litres (OBD cluster)"},
+            {"계기판 전압 (OBD)", "Cluster voltage (OBD)"},
+            {"엔진오일 온도 (OBD, 시험)", "Engine oil temp (OBD, test)"},
+            {"마지막 재생 ", "Last regen "}, {"마지막 재생", "Last regen"},
+            {"계기판 전압 ", "Cluster "}, {"계기판 전압", "Cluster V"},
+            {"배기 유량 ", "Exh flow "}, {"배기 유량", "Exh flow"},
+            {"황 누적 ", "Sulfur "}, {"황 누적", "Sulfur"},
+            {"엔진오일 ", "Oil "}, {"엔진오일", "Oil"},
+            {"연료량 ", "Fuel "}, {"연료량", "Fuel L"},
+            {"매연 ", "Soot "},
             {"연료 (주행가능거리로 추정)", "Fuel (estimated from range)"},
             {"OBD: 어댑터에 연결 중", "OBD: connecting to adapter"},
             {"경고 팝업 (가운데 5초)", "Warning popup (center, 5 s)"},
@@ -410,6 +424,7 @@ public final class I18n {
             {"약 ", "~"},
             {"끔", "Off"},
             {"지우기", "Clear"},
+            {"매연", "Soot"},
     };
 
     public static String t(String s) {

@@ -1410,9 +1410,9 @@ public class SettingsActivity extends Activity {
     static final String[][] CAT_KEYS = {
             {"range", "fuel", "outside", "battery", "ambient", "coolant", "odo", "seats", "epb", "belts"},
             {"gear", "drive", "rpm", "driveMode", "trip", "runTime", "driveTime", "idleTime", "eco", "accel", "steer", "longAcc"},
-            {"boost", "fuelRate", "intake", "instEco", "load", "throttle", "maf", "rail", "egr", "ecuVolt", "torque", "crankTq", "fuelTemp", "atfTemp", "egt"},
-            {"tpms", "tireTemp", "batSoh", "batSoc", "batTemp"},
-            {"dpf", "dpfDist", "dpfDp", "dpfReq", "dpfCnt", "dpfFuel", "ureaLvl"},
+            {"boost", "fuelRate", "intake", "instEco", "load", "throttle", "maf", "rail", "egr", "ecuVolt", "torque", "crankTq", "fuelTemp", "atfTemp", "egt", "oilTemp", "exhFlow"},
+            {"tpms", "tireTemp", "batSoh", "batSoc", "batTemp", "clusterV", "fuelL"},
+            {"dpf", "dpfDist", "dpfDp", "dpfReq", "dpfCnt", "dpfFuel", "ureaLvl", "soot", "sulfur", "dpfLastKm"},
     };
 
     /** 분류별 값 목록 (마지막은 "기타"). */
