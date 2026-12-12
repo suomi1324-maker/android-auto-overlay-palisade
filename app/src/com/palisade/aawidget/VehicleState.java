@@ -582,7 +582,7 @@ public final class VehicleState {
     }
 
     /**
-     * 공조 상태 (헤드유닛 공조 알림 DatcStatus, 1.0.3). 예: "AUTO · A/C · 풍량 2 · 방향 3 · 흡기 1 · 23°".
+     * 공조 상태 (헤드유닛 공조 알림 DatcStatus, 1.0.3). 예: "AUTO · A/C · 풍량 2 · 발 · 외기 · 23°".
      * 방향(mDrMode)·흡기(mIntake) 숫자가 무엇인지는 실차에서 맞춰 본 뒤 이름으로 바꿉니다.
      */
     public String climate() {
@@ -593,13 +593,32 @@ public final class VehicleState {
         if (auto != null && auto == 1) p.add("AUTO");
         if (ac != null && ac == 1) p.add("A/C");
         if (fan != null && fan >= 0 && fan <= 20) p.add(fan == 0 ? "풍량 꺼짐" : "풍량 " + fan);
-        if (mode != null && mode >= 0 && mode < 20) p.add("방향 " + mode);
-        if (in != null && in >= 0 && in < 10) p.add("흡기 " + in);
+        String mn = mode == null ? null : modeName(mode);
+        if (mn != null) p.add(mn);
+        String inn = in == null ? null : intakeName(in);
+        if (inn != null) p.add(inn);
         if (t != null && t >= 10 && t <= 35) p.add(trim(t) + "°");
         if (p.isEmpty()) return null;
         StringBuilder b = new StringBuilder();
         for (String x : p) b.append(b.length() > 0 ? " · " : "").append(x);
         return b.toString();
+    }
+
+    /** 바람 방향 이름 (DatcStatus.mDrMode 추정: 1 얼굴, 2 얼굴·발, 3 발, 4 발·앞유리, 5 앞유리). */
+    static String modeName(int mode) {
+        switch (mode) {
+            case 1: return "얼굴";
+            case 2: return "얼굴·발";
+            case 3: return "발";
+            case 4: return "발·앞유리";
+            case 5: return "앞유리";
+            default: return null;
+        }
+    }
+
+    /** 내기·외기 (DatcStatus.mIntake 추정: 1 외기, 2 내기). */
+    static String intakeName(int raw) {
+        return raw == 1 ? "외기" : raw == 2 ? "내기" : null;
     }
 
     static String within(Double x, double lo, double hi, String label, String unit, boolean round) {

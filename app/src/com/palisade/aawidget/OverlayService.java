@@ -1429,8 +1429,25 @@ public class OverlayService extends Service {
                 col.addView(acText(fan == 0 ? "풍량 꺼짐" : "풍량 " + fan, 18 * k, 0xB3FFFFFF));
                 v.addView(col, acGap(k));
             }
-            if (mode != null) v.addView(acText(I18n.t("방향 ") + mode, 24 * k, 0xFFFFFFFF), acGap(k));
-            if (in != null) v.addView(acText(I18n.t("흡기 ") + in, 24 * k, 0xFFFFFFFF), acGap(k));
+            // 바람 방향: 앉은 사람 + 화살표, 아래에 이름
+            if (mode != null && ClimateIcons.knownMode(mode)) {
+                LinearLayout col = new LinearLayout(this);
+                col.setOrientation(LinearLayout.VERTICAL);
+                col.setGravity(Gravity.CENTER_HORIZONTAL);
+                col.addView(new ClimateIcons.Mode(this, mode, k * 0.8f));
+                col.addView(acText(I18n.t(VehicleState.modeName(mode)), 18 * k, 0xB3FFFFFF));
+                v.addView(col, acGap(k));
+            }
+            // 내기·외기: 차 + 화살표, 아래에 이름
+            int kind = in == null ? 0 : ClimateIcons.intake(in);
+            if (kind != 0) {
+                LinearLayout col = new LinearLayout(this);
+                col.setOrientation(LinearLayout.VERTICAL);
+                col.setGravity(Gravity.CENTER_HORIZONTAL);
+                col.addView(new ClimateIcons.Intake(this, kind, k * 0.8f));
+                col.addView(acText(I18n.t(kind == 2 ? "내기" : "외기"), 20 * k, 0xFFFFFFFF));
+                v.addView(col, acGap(k));
+            }
             if (auto != null && auto == 1) v.addView(acChip("AUTO", k), acGap(k));
             if (ac != null && ac == 1) v.addView(acChip("A/C", k), acGap(k));
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
