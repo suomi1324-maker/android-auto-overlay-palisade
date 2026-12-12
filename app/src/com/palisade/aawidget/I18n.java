@@ -158,7 +158,7 @@ public final class I18n {
             {"DPF 재생 경고 (OBD)", "DPF regen warning (OBD)"},
             {"DPF 재생 횟수 (OBD)", "DPF regen count (OBD)"},
             {"DPF 매연 포집량 (OBD)", "DPF soot mass (OBD)"},
-            {"DPF 황 누적량 (OBD)", "DPF sulfur mass (OBD)"},
+            {"DPF 황 누적량 mg (OBD)", "DPF sulfur mass mg (OBD)"},
             {"배기가스 체적 유량 (OBD)", "Exhaust gas volume flow (OBD)"},
             {"마지막 DPF 재생 때 주행거리 (OBD)", "Odometer at last DPF regen (OBD)"},
             {"연료량 리터 (OBD 계기판)", "Fuel litres (OBD cluster)"},
