@@ -216,6 +216,8 @@ public class OverlayService extends Service {
         if (!shown) addWindow();
         if (shown) syncMinis();
         render();
+        syncCamPop();
+        checkClimate();
     }
 
     private String lastNoted = "";
@@ -1305,6 +1307,212 @@ public class OverlayService extends Service {
         else t.setShadowLayer(0, 0, 0, 0);
     }
 
+    // ------------------------------------------------------------ 단속 카메라 팝업 (1.0.3)
+    public static final String K_CAM_POP = "camPopup"; // 단속 카메라·구간단속을 따로 뜨는 팝업으로 (기본 켬)
+    /** 팝업 위치·크기는 작은 창 9번 자리 이름(mini9_x, mini9_y, mini9_size)에 저장합니다. */
+    public static final int CAM_POP_N = 9;
+    private final Mini camMini = new Mini(CAM_POP_N);
+    private CameraPopView camView;
+
+    boolean camPopOn() {
+        return prefs.getBoolean(K_CAM_POP, true);
+    }
+
+    /** 단속 카메라 앞이거나 구간단속 안일 때만 팝업을 띄웁니다. 디지털 계기판 테마는 자기 칸이 있어 띄우지 않습니다. */
+    private void syncCamPop() {
+        VehicleState s = state;
+        boolean want = shown && camPopOn() && !Theme.get(prefs.getInt(K_THEME, 0)).fullScreen
+                && s != null && s.camera() != null;
+        String key = miniStyle(prefs, CAM_POP_N, MS_SIZE) + "|" + prefs.getInt(K_ALPHA, 80) + "|" + prefs.getInt(K_SIZE, 100);
+        if (camView != null && (!want || !key.equals(camMini.keys))) removeCamPop();
+        if (!want) return;
+        try {
+            if (camView == null) {
+                float sz = Math.max(MINI_SIZE_MIN, Math.min(MINI_SIZE_MAX, miniStyle(prefs, CAM_POP_N, MS_SIZE))) / 100f;
+                camView = new CameraPopView(this, scale() * sz, Math.max(0, Math.min(100, prefs.getInt(K_ALPHA, 80))));
+                camView.set(s);
+                WindowManager.LayoutParams lp = params();
+                lp.gravity = Gravity.TOP | Gravity.LEFT;
+                int x = prefs.getInt(camMini.pre + "x", -1), y = prefs.getInt(camMini.pre + "y", -1);
+                lp.x = x >= 0 ? x : px(24);
+                lp.y = y >= 0 ? y : px(220);
+                lp.width = camView.wantW();
+                lp.height = camView.wantH();
+                lp.setTitle("PalisadeAaWidgetCamera");
+                wm.addView(camView, lp);
+                camMini.view = camView;
+                camMini.lp = lp;
+                camMini.keys = key;
+                attachDrag(camView, camMini);
+                camView.setOnLongClickListener(new View.OnLongClickListener() {
+                    public boolean onLongClick(View v) {
+                        Intent i = new Intent(OverlayService.this, SettingsActivity.class);
+                        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(i);
+                        return true;
+                    }
+                });
+            } else if (camView.set(s)) { // 카메라 ↔ 구간: 창 높이가 바뀜
+                camMini.lp.height = camView.wantH();
+                wm.updateViewLayout(camView, camMini.lp);
+            }
+        } catch (Throwable t) {
+            removeCamPop();
+        }
+    }
+
+    // ------------------------------------------------------------ 공조 팝업 (1.0.3)
+    public static final String K_AC_POP = "acPopup"; // 풍량·방향·AUTO·A/C 가 바뀌면 아래 가운데에 4초 (기본 켬)
+    private String lastClimate;
+    private View acView;
+    private final Runnable hideAc = new Runnable() {
+        public void run() {
+            if (acView != null) {
+                try {
+                    wm.removeView(acView);
+                } catch (Throwable ignored) {
+                }
+                acView = null;
+            }
+        }
+    };
+
+    /** 공조 상태가 바뀌면 팝업을 띄웁니다. 처음 받은 값(화면이 막 뜬 때)에는 띄우지 않습니다. */
+    private void checkClimate() {
+        VehicleState s = state;
+        String c = s == null ? null : s.climate();
+        if (c == null) return;
+        String old = lastClimate;
+        lastClimate = c;
+        if (old == null || old.equals(c) || !shown || !prefs.getBoolean(K_AC_POP, true)) return;
+        showClimate(s);
+    }
+
+    private void showClimate(VehicleState s) {
+        h.removeCallbacks(hideAc);
+        hideAc.run();
+        try {
+            DisplayMetrics dm = getResources().getDisplayMetrics();
+            float k = Math.max(dm.widthPixels, dm.heightPixels) / 1920f
+                    * Math.max(MINI_SIZE_MIN, Math.min(MINI_SIZE_MAX, miniStyle(prefs, AC_POP_N, MS_SIZE))) / 100f;
+            LinearLayout v = new LinearLayout(this);
+            v.setOrientation(LinearLayout.HORIZONTAL);
+            v.setGravity(Gravity.CENTER_VERTICAL);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(0xE60F172A);
+            bg.setCornerRadius(Math.round(28 * k));
+            bg.setStroke(Math.max(1, Math.round(2 * k)), 0x9938BDF8);
+            v.setBackgroundDrawable(bg);
+            v.setPadding(Math.round(30 * k), Math.round(14 * k), Math.round(30 * k), Math.round(14 * k));
+            Integer fan = s.i("datcFan"), auto = s.i("datcAuto"), ac = s.i("datcAc"), mode = s.i("datcMode"), in = s.i("datcIntake");
+            Double t = s.d("datcDrT");
+            if (t != null && t >= 10 && t <= 35) v.addView(acText(VehicleState.trim(t) + "°", 44 * k, 0xFFFFFFFF), acGap(k));
+            // 풍량: 8칸 막대 (켜진 칸은 하늘색)
+            if (fan != null && fan >= 0 && fan <= 20) {
+                LinearLayout col = new LinearLayout(this);
+                col.setOrientation(LinearLayout.VERTICAL);
+                col.setGravity(Gravity.CENTER_HORIZONTAL);
+                LinearLayout bars = new LinearLayout(this);
+                bars.setGravity(Gravity.BOTTOM);
+                int max = Math.max(8, fan);
+                for (int i = 1; i <= max; i++) {
+                    View b = new View(this);
+                    GradientDrawable bd = new GradientDrawable();
+                    bd.setColor(i <= fan ? 0xFF38BDF8 : 0x33FFFFFF);
+                    bd.setCornerRadius(Math.round(3 * k));
+                    b.setBackgroundDrawable(bd);
+                    LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(Math.round(12 * k), Math.round((14 + i * 4) * k));
+                    bp.leftMargin = Math.round(3 * k);
+                    bars.addView(b, bp);
+                }
+                col.addView(bars);
+                col.addView(acText(fan == 0 ? "풍량 꺼짐" : "풍량 " + fan, 18 * k, 0xB3FFFFFF));
+                v.addView(col, acGap(k));
+            }
+            // 바람 방향: 앉은 사람 + 화살표, 아래에 이름
+            if (mode != null && ClimateIcons.knownMode(mode)) {
+                LinearLayout col = new LinearLayout(this);
+                col.setOrientation(LinearLayout.VERTICAL);
+                col.setGravity(Gravity.CENTER_HORIZONTAL);
+                col.addView(new ClimateIcons.Mode(this, mode, k * 0.8f));
+                col.addView(acText(I18n.t(VehicleState.modeName(mode)), 18 * k, 0xB3FFFFFF));
+                v.addView(col, acGap(k));
+            }
+            // 내기·외기: 차 + 화살표, 아래에 이름
+            int kind = in == null ? 0 : ClimateIcons.intake(in);
+            if (kind != 0) {
+                LinearLayout col = new LinearLayout(this);
+                col.setOrientation(LinearLayout.VERTICAL);
+                col.setGravity(Gravity.CENTER_HORIZONTAL);
+                col.addView(new ClimateIcons.Intake(this, kind, k * 0.8f));
+                col.addView(acText(I18n.t(kind == 2 ? "내기" : "외기"), 20 * k, 0xFFFFFFFF));
+                v.addView(col, acGap(k));
+            }
+            // 시트 열선(주황)·통풍(하늘색)
+            for (String sh : s.seatHeat()) {
+                TextView chip = acChip(I18n.t(sh), k);
+                if (sh.contains("열선")) ((GradientDrawable) chip.getBackground()).setColor(0xFFFB923C);
+                v.addView(chip, acGap(k));
+            }
+            if (auto != null && auto == 1) v.addView(acChip("AUTO", k), acGap(k));
+            if (ac != null && ac == 1) v.addView(acChip("A/C", k), acGap(k));
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.TYPE_SYSTEM_ALERT,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT);
+            lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+            lp.y = Math.round(40 * k);
+            lp.setTitle("PalisadeAaWidgetClimate");
+            wm.addView(v, lp);
+            acView = v;
+            h.postDelayed(hideAc, 4000);
+        } catch (Throwable ignored) {
+            acView = null;
+        }
+    }
+
+    /** 공조 팝업 크기는 작은 창 10번 자리 이름(mini10_size)에 저장합니다. */
+    public static final int AC_POP_N = 10;
+
+    private TextView acText(String s, float size, int color) {
+        TextView t = new I18n.Text(this);
+        t.setText(s);
+        t.setTextColor(color);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_PX, Math.round(size));
+        t.setSingleLine(true);
+        int slack = Math.max(2, Math.round(size * 0.1f));
+        t.setPadding(slack, 0, slack, 0);
+        return t;
+    }
+
+    private TextView acChip(String s, float k) {
+        TextView t = acText(s, 22 * k, 0xFF0F172A);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFF38BDF8);
+        bg.setCornerRadius(Math.round(10 * k));
+        t.setBackgroundDrawable(bg);
+        t.setPadding(Math.round(12 * k), Math.round(4 * k), Math.round(12 * k), Math.round(4 * k));
+        return t;
+    }
+
+    private LinearLayout.LayoutParams acGap(float k) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        p.leftMargin = Math.round(14 * k);
+        p.rightMargin = Math.round(14 * k);
+        p.gravity = Gravity.CENTER_VERTICAL;
+        return p;
+    }
+
+    private void removeCamPop() {
+        removeMini(camMini);
+        camView = null;
+    }
+
     private void removeMini(Mini m) {
         if (m.view != null) {
             try {
@@ -1366,6 +1574,8 @@ public class OverlayService extends Service {
     private void removeWindow() {
         h.removeCallbacks(hideAlert);
         hideAlert.run();
+        h.removeCallbacks(hideAc);
+        hideAc.run();
         if (!shown || root == null) {
             shown = false;
             if (clusterRight != null) {
@@ -1376,6 +1586,7 @@ public class OverlayService extends Service {
                 clusterRight = null;
             }
             for (Mini m : minis) removeMini(m);
+            removeCamPop();
             return;
         }
         try {
@@ -1394,6 +1605,7 @@ public class OverlayService extends Service {
         clusterRight = null;
         restoreBtn = null;
         for (Mini m : minis) removeMini(m);
+        removeCamPop();
     }
 
     private void render() {
@@ -1448,6 +1660,7 @@ public class OverlayService extends Service {
         int pages = pageCount(prefs), page = curPage(prefs);
         for (String[] it : VehicleState.VALUES) {
             if (pages > 1 && pageOf(prefs, it[0]) != page) continue;
+            if ("camera".equals(it[0]) && camPopOn()) continue; // 단속 팝업을 켜면 큰 위젯에는 안 그림
             int ln = lineOf(prefs, it[0]);
             (ln == 1 ? l1 : ln == 2 ? l2 : ln == 3 ? l3 : new java.util.ArrayList<String>()).add(it[0]);
         }
