@@ -32,7 +32,7 @@ public class HostTest {
         eq("[]", s.warnings(), "경고 (창문 열림은 경고 아님, 1.0.3)");
         {
             VehicleState c = VehicleState.parse("v=1;datcFan=2;datcMode=3;datcAuto=0;datcAc=1;datcIntake=1;datcDrT=23.0;obdHiBeam=0;obdLoBeam=1");
-            eq("A/C · 풍량 2 · 방향 3 · 흡기 1 · 23°", c.climate(), "공조 상태 (1.0.3)");
+            eq("A/C · 풍량 2 · 발 · 외기 · 23°", c.climate(), "공조 상태 (1.0.3)");
             eq("전조등 켜짐", c.small("lights", 0), "전조등 (1.0.3)");
         }
 

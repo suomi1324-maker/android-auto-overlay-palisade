@@ -168,7 +168,7 @@ public final class I18n {
             {"엔진오일 온도 (OBD, 시험)", "Engine oil temp (OBD, test)"},
             {"전조등 상향·하향 (OBD)", "Headlights high/low (OBD)"},
             {"공조 상태 (풍량·방향·AUTO·A/C)", "Climate (fan, vents, AUTO, A/C)"}, {"공조 풍량", "Fan speed"},
-            {"풍량 꺼짐", "Fan off"}, {"풍량 ", "Fan "}, {"방향 ", "Vent "}, {"흡기 ", "Intake "},
+            {"풍량 꺼짐", "Fan off"}, {"풍량 ", "Fan "}, {"얼굴", "Face"}, {"얼굴·발", "Face + feet"}, {"발", "Feet"}, {"발·앞유리", "Feet + windshield"}, {"앞유리", "Windshield"}, {"내기", "Recirc"},
             {"전조등 켜짐", "Lights on"}, {"전조등 꺼짐", "Lights off"}, {"상향등", "High beam"}, {"전조등", "Lights"},
             {"마지막 재생 ", "Last regen "}, {"마지막 재생", "Last regen"},
             {"계기판 전압 ", "Cluster "}, {"계기판 전압", "Cluster V"},
