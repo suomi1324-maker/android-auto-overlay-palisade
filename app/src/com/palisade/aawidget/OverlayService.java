@@ -217,6 +217,7 @@ public class OverlayService extends Service {
         if (shown) syncMinis();
         render();
         syncCamPop();
+        checkClimate();
     }
 
     private String lastNoted = "";
@@ -1360,6 +1361,130 @@ public class OverlayService extends Service {
         }
     }
 
+    // ------------------------------------------------------------ 공조 팝업 (1.0.3)
+    public static final String K_AC_POP = "acPopup"; // 풍량·방향·AUTO·A/C 가 바뀌면 아래 가운데에 4초 (기본 켬)
+    private String lastClimate;
+    private View acView;
+    private final Runnable hideAc = new Runnable() {
+        public void run() {
+            if (acView != null) {
+                try {
+                    wm.removeView(acView);
+                } catch (Throwable ignored) {
+                }
+                acView = null;
+            }
+        }
+    };
+
+    /** 공조 상태가 바뀌면 팝업을 띄웁니다. 처음 받은 값(화면이 막 뜬 때)에는 띄우지 않습니다. */
+    private void checkClimate() {
+        VehicleState s = state;
+        String c = s == null ? null : s.climate();
+        if (c == null) return;
+        String old = lastClimate;
+        lastClimate = c;
+        if (old == null || old.equals(c) || !shown || !prefs.getBoolean(K_AC_POP, true)) return;
+        showClimate(s);
+    }
+
+    private void showClimate(VehicleState s) {
+        h.removeCallbacks(hideAc);
+        hideAc.run();
+        try {
+            DisplayMetrics dm = getResources().getDisplayMetrics();
+            float k = Math.max(dm.widthPixels, dm.heightPixels) / 1920f
+                    * Math.max(MINI_SIZE_MIN, Math.min(MINI_SIZE_MAX, miniStyle(prefs, AC_POP_N, MS_SIZE))) / 100f;
+            LinearLayout v = new LinearLayout(this);
+            v.setOrientation(LinearLayout.HORIZONTAL);
+            v.setGravity(Gravity.CENTER_VERTICAL);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(0xE60F172A);
+            bg.setCornerRadius(Math.round(28 * k));
+            bg.setStroke(Math.max(1, Math.round(2 * k)), 0x9938BDF8);
+            v.setBackgroundDrawable(bg);
+            v.setPadding(Math.round(30 * k), Math.round(14 * k), Math.round(30 * k), Math.round(14 * k));
+            Integer fan = s.i("datcFan"), auto = s.i("datcAuto"), ac = s.i("datcAc"), mode = s.i("datcMode"), in = s.i("datcIntake");
+            Double t = s.d("datcDrT");
+            if (t != null && t >= 10 && t <= 35) v.addView(acText(VehicleState.trim(t) + "°", 44 * k, 0xFFFFFFFF), acGap(k));
+            // 풍량: 8칸 막대 (켜진 칸은 하늘색)
+            if (fan != null && fan >= 0 && fan <= 20) {
+                LinearLayout col = new LinearLayout(this);
+                col.setOrientation(LinearLayout.VERTICAL);
+                col.setGravity(Gravity.CENTER_HORIZONTAL);
+                LinearLayout bars = new LinearLayout(this);
+                bars.setGravity(Gravity.BOTTOM);
+                int max = Math.max(8, fan);
+                for (int i = 1; i <= max; i++) {
+                    View b = new View(this);
+                    GradientDrawable bd = new GradientDrawable();
+                    bd.setColor(i <= fan ? 0xFF38BDF8 : 0x33FFFFFF);
+                    bd.setCornerRadius(Math.round(3 * k));
+                    b.setBackgroundDrawable(bd);
+                    LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(Math.round(12 * k), Math.round((14 + i * 4) * k));
+                    bp.leftMargin = Math.round(3 * k);
+                    bars.addView(b, bp);
+                }
+                col.addView(bars);
+                col.addView(acText(fan == 0 ? "풍량 꺼짐" : "풍량 " + fan, 18 * k, 0xB3FFFFFF));
+                v.addView(col, acGap(k));
+            }
+            if (mode != null) v.addView(acText(I18n.t("방향 ") + mode, 24 * k, 0xFFFFFFFF), acGap(k));
+            if (in != null) v.addView(acText(I18n.t("흡기 ") + in, 24 * k, 0xFFFFFFFF), acGap(k));
+            if (auto != null && auto == 1) v.addView(acChip("AUTO", k), acGap(k));
+            if (ac != null && ac == 1) v.addView(acChip("A/C", k), acGap(k));
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.TYPE_SYSTEM_ALERT,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT);
+            lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+            lp.y = Math.round(40 * k);
+            lp.setTitle("PalisadeAaWidgetClimate");
+            wm.addView(v, lp);
+            acView = v;
+            h.postDelayed(hideAc, 4000);
+        } catch (Throwable ignored) {
+            acView = null;
+        }
+    }
+
+    /** 공조 팝업 크기는 작은 창 10번 자리 이름(mini10_size)에 저장합니다. */
+    public static final int AC_POP_N = 10;
+
+    private TextView acText(String s, float size, int color) {
+        TextView t = new I18n.Text(this);
+        t.setText(s);
+        t.setTextColor(color);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_PX, Math.round(size));
+        t.setSingleLine(true);
+        int slack = Math.max(2, Math.round(size * 0.1f));
+        t.setPadding(slack, 0, slack, 0);
+        return t;
+    }
+
+    private TextView acChip(String s, float k) {
+        TextView t = acText(s, 22 * k, 0xFF0F172A);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFF38BDF8);
+        bg.setCornerRadius(Math.round(10 * k));
+        t.setBackgroundDrawable(bg);
+        t.setPadding(Math.round(12 * k), Math.round(4 * k), Math.round(12 * k), Math.round(4 * k));
+        return t;
+    }
+
+    private LinearLayout.LayoutParams acGap(float k) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        p.leftMargin = Math.round(14 * k);
+        p.rightMargin = Math.round(14 * k);
+        p.gravity = Gravity.CENTER_VERTICAL;
+        return p;
+    }
+
     private void removeCamPop() {
         removeMini(camMini);
         camView = null;
@@ -1426,6 +1551,8 @@ public class OverlayService extends Service {
     private void removeWindow() {
         h.removeCallbacks(hideAlert);
         hideAlert.run();
+        h.removeCallbacks(hideAc);
+        hideAc.run();
         if (!shown || root == null) {
             shown = false;
             if (clusterRight != null) {
