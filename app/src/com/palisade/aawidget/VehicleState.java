@@ -598,10 +598,23 @@ public final class VehicleState {
         String inn = in == null ? null : intakeName(in);
         if (inn != null) p.add(inn);
         if (t != null && t >= 10 && t <= 35) p.add(trim(t) + "°");
+        p.addAll(seatHeat());
         if (p.isEmpty()) return null;
         StringBuilder b = new StringBuilder();
         for (String x : p) b.append(b.length() > 0 ? " · " : "").append(x);
         return b.toString();
+    }
+
+    /** 켜진 좌석 열선·통풍 (공조 팝업용, 1.0.3). 예: [운전석 열선2, 조수석 통풍1]. */
+    public java.util.List<String> seatHeat() {
+        String[][] seats = {{"drvSeat", "drvSeatOpt", "운전석"}, {"astSeat", "astSeatOpt", "조수석"},
+                {"rlSeat", "rlSeatOpt", "뒷좌석 왼쪽"}, {"rrSeat", "rrSeatOpt", "뒷좌석 오른쪽"}};
+        java.util.List<String> p = new java.util.ArrayList<String>();
+        for (String[] x : seats) {
+            String v = seat(i(x[0]), i(x[1]));
+            if (v != null) p.add(x[2] + " " + v);
+        }
+        return p;
     }
 
     /** 바람 방향 이름 (DatcStatus.mDrMode 추정: 1 얼굴, 2 얼굴·발, 3 발, 4 발·앞유리, 5 앞유리). */
