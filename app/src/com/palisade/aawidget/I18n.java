@@ -129,6 +129,8 @@ public final class I18n {
             {"단속 카메라 팝업 (순정 내비 · 카메라 앞·구간 안에서만 뜸 · 끌어서 옮김)", "Speed camera popup (stock navi · only near a camera or inside a section · drag to move)"},
             {"팝업 꺼짐 (위젯 칸에 표시)", "Popup off (shown in the widget)"},
             {"팝업 켜짐", "Popup on"},
+            {"공조 팝업 (풍량·방향·AUTO·A/C 가 바뀌면 4초)", "Climate popup (4 s when fan, vents, AUTO or A/C change)"},
+            {"팝업 꺼짐", "Popup off"},
             {"작은 창 4개 (창마다 값 4개까지, 겹쳐도 됨 · 끌어서 옮김)", "4 mini widgets (up to 4 values each, may overlap · drag to move)"},
             {"작은 창 (창마다 값 2개, 겹쳐도 됨 · 끌어서 옮김)", "Mini widgets (2 values each, may overlap · drag to move)"},
             {"DPF 재생이 시작되면 한 번 읽어 줍니다: ", "Spoken once when DPF regeneration starts: "},

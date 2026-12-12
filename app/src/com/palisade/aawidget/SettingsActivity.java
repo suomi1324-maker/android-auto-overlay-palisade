@@ -907,6 +907,41 @@ public class SettingsActivity extends Activity {
         camRow.addView(cPlus, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.5f));
         itemBox.addView(camRow, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
+        // 공조 팝업 (1.0.3): 풍량·방향·AUTO·A/C 가 바뀌면 아래 가운데에 4초 동안.
+        itemBox.addView(label("공조 팝업 (풍량·방향·AUTO·A/C 가 바뀌면 4초)"));
+        LinearLayout acRow = row();
+        acRow.setGravity(Gravity.CENTER_VERTICAL);
+        final boolean acOn = prefs.getBoolean(OverlayService.K_AC_POP, true);
+        Button acBt = choice(acOn ? "팝업 켜짐" : "팝업 꺼짐", acOn);
+        acBt.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                prefs.edit().putBoolean(OverlayService.K_AC_POP, !acOn).commit();
+                changed();
+            }
+        });
+        acRow.addView(acBt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.4f));
+        Button aMinus = button("−");
+        aMinus.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                stepMiniSize(OverlayService.AC_POP_N, -OverlayService.MINI_SIZE_STEP);
+            }
+        });
+        TextView asz = new I18n.Text(this);
+        asz.setText("크기 " + OverlayService.miniStyle(prefs, OverlayService.AC_POP_N, OverlayService.MS_SIZE) + "%");
+        asz.setTextColor(Color.WHITE);
+        asz.setGravity(Gravity.CENTER);
+        asz.setTextSize(TypedValue.COMPLEX_UNIT_PX, 24);
+        Button aPlus = button("+");
+        aPlus.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                stepMiniSize(OverlayService.AC_POP_N, OverlayService.MINI_SIZE_STEP);
+            }
+        });
+        acRow.addView(aMinus, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.5f));
+        acRow.addView(asz, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        acRow.addView(aPlus, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.5f));
+        itemBox.addView(acRow, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
         // 작은 창 4개: 창마다 값 4개까지 (1개 = 크게, 2개 = 가로, 3~4개 = 2×2). 모두 없음이면 창을 띄우지 않습니다.
         itemBox.addView(label("작은 창 4개 (창마다 값 4개까지, 겹쳐도 됨 · 끌어서 옮김)"));
         for (int m = 1; m <= OverlayService.MINI_COUNT; m++) {
