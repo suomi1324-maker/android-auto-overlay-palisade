@@ -342,6 +342,11 @@ public final class VehicleState {
             {"batAmp", "12V 배터리 전류 (OBD, 시험)", "배터리 전류", "0"}, {"batVolt", "12V 배터리 전압 (OBD 센서)", "배터리 전압", "0"},
             {"injTiming", "연료 분사 시기 (OBD)", "분사 시기", "0"}, {"demandTq", "운전자 요구 토크 (OBD)", "요구 토크", "0"},
             {"egrErr", "EGR 오차 (OBD)", "EGR 오차", "0"}, {"clrDist", "고장코드 지운 뒤 거리 (OBD)", "지운 뒤", "0"},
+            // 1.0.3 추가 OBD 값 (OBDb 정의, 실차 캡처 값과 맞춤)
+            {"soot", "DPF 매연 포집량 (OBD)", "매연", "0"}, {"sulfur", "DPF 황 누적량 (OBD)", "황 누적", "0"},
+            {"exhFlow", "배기가스 체적 유량 (OBD)", "배기 유량", "0"}, {"dpfLastKm", "마지막 DPF 재생 때 주행거리 (OBD)", "마지막 재생", "0"},
+            {"fuelL", "연료량 리터 (OBD 계기판)", "연료량", "0"}, {"clusterV", "계기판 전압 (OBD)", "계기판 전압", "0"},
+            {"oilTemp", "엔진오일 온도 (OBD, 시험)", "엔진오일", "0"},
     };
 
     /** 켜고 끄기만 하는 항목 {키, 설정 화면 이름, 처음 설치했을 때 켜짐/꺼짐} */
@@ -557,6 +562,13 @@ public final class VehicleState {
         if ("dpfReq".equals(key)) return within(d("obdDpfReq"), 0, 255, "매연 재생요청 ", "", true);
         if ("dpfCnt".equals(key)) return within(d("obdDpfCnt"), 0, 255, "DPF 재생 ", "회", true);
         if ("dpfFuel".equals(key)) return within(d("obdDpfFuel"), 0, 320, "재생 후 연료 ", " L", true);
+        if ("soot".equals(key)) return within(d("obdSoot"), 0, 99, "매연 ", " g", false);
+        if ("sulfur".equals(key)) return within(d("obdSulfur"), 0, 9999, "황 누적 ", "", false);
+        if ("exhFlow".equals(key)) return within(d("obdExhFlow"), 0, 2000, "배기 유량 ", "", true);
+        if ("dpfLastKm".equals(key)) return within(d("obdDpfLastKm"), 0, 4294967, "마지막 재생 ", " km", true);
+        if ("fuelL".equals(key)) return within(d("obdFuelL"), 0, 127, "연료량 ", " L", false);
+        if ("clusterV".equals(key)) return within(d("obdClusterV"), 5, 18, "계기판 전압 ", " V", false);
+        if ("oilTemp".equals(key)) return within(d("obdOilT"), -40, 150, "엔진오일 ", "°", true);
         return null;
     }
 

@@ -253,6 +253,11 @@ public final class Live {
             if (cycle % 10 == 5) tpms(elm); // 타이어 공기압은 열 번에 한 번
             if (cycle % 10 == 8) fuelTemp(elm); // 연료 온도는 천천히 바뀌어 열 번에 한 번
             if (cycle % 20 == 12) battery(elm); // 배터리 센서는 스무 번에 한 번
+            // 1.0.3 추가 (OBDb 정의, 실차 캡처 값과 맞춤 2026-12-12, 읽기 전용)
+            if (cycle % 20 == 7) soot(elm);      // DPF 매연 포집량·황 누적량
+            if (cycle % 10 == 3) exhFlow(elm);   // 배기가스 체적 유량
+            if (cycle % 10 == 9) oilTemp(elm);   // 엔진오일 온도 (시험)
+            if (cycle % 20 == 17) cluster(elm);  // 계기판: 연료량(L)·계기판 전압
             flush();
             drive(gearRaw);
             sleep(watching() ? 150L : 4000L);
@@ -366,6 +371,8 @@ public final class Live {
             put("obdDpfReq", req >= 0 ? String.valueOf(req) : null, now);
             put("obdDpfFuel", fuel >= 0 ? String.format(Locale.US, "%.1f", fuel * 1.2549) : null, now);
             put("obdDpfCnt", cnt >= 0 ? String.valueOf(cnt) : null, now);
+            long last = ObdParse.bitsL(b, 328, ed03Off); // 마지막 재생 때 누적 주행거리
+            put("obdDpfLastKm", last >= 0 ? String.format(Locale.US, "%.1f", last / 1000.0) : null, now);
         } catch (Throwable ignored) {
         }
     }
@@ -438,6 +445,68 @@ public final class Live {
             double c = t * 0.7843 - 50;
             if (c < -40 || c > 150) return;
             put("obdFuelT", String.format(Locale.US, "%.1f", c), System.currentTimeMillis());
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 헤더 hdr 로 22 did 하나를 읽고 기본 헤더(7DF)로 되돌립니다. did 뒤 바이트, 없으면 null. */
+    private int[] read22(Elm elm, String hdr, String did, String respHdr) throws java.io.IOException {
+        String r;
+        try {
+            elm.cmd("ATSH" + hdr, 2000);
+            r = elm.cmd("22" + did, 3000).replace(" ", "");
+        } finally {
+            elm.cmd("ATSH7DF", 2000);
+        }
+        int[] b = ObdParse.uds(r, respHdr, did);
+        return b != null ? b : ObdParse.uds(r, null, did);
+    }
+
+    /** 엔진(7E0) 22 ED94: DPF 매연 포집량 (bix 56, ×99/255 g). 22 ED29: 황 누적량 (첫 16비트 ×0.15259). OBDb 정의. */
+    private void soot(Elm elm) {
+        try {
+            long now = System.currentTimeMillis();
+            int[] b = read22(elm, "7E0", "ED94", ObdParse.ECU_HDR);
+            int g = ObdParse.bits(b, 56, 8, 0);
+            if (g >= 0) put("obdSoot", String.format(Locale.US, "%.2f", g * 99 / 255.0), now);
+            int[] s2 = read22(elm, "7E0", "ED29", ObdParse.ECU_HDR);
+            int su = ObdParse.bits(s2, 0, 16, 0);
+            if (su >= 0) put("obdSulfur", String.format(Locale.US, "%.2f", su * 0.15259), now);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 엔진(7E0) 22 E0F1: 배기가스 체적 유량 (bix 240, ×7.8449). OBDb 정의 (팰리세이드). */
+    private void exhFlow(Elm elm) {
+        try {
+            int[] b = read22(elm, "7E0", "E0F1", ObdParse.ECU_HDR);
+            int f = ObdParse.bits(b, 240, 8, 0);
+            if (f >= 0) put("obdExhFlow", String.format(Locale.US, "%.1f", f * 7.8449), System.currentTimeMillis());
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 엔진(7E0) 22 ED07: 엔진오일 온도 (bix 152, ×0.7843 − 50 °C). OBDb 정의, 실차 확인 전. */
+    private void oilTemp(Elm elm) {
+        try {
+            int[] b = read22(elm, "7E0", "ED07", ObdParse.ECU_HDR);
+            int t = ObdParse.bits(b, 152, 8, 0);
+            if (t < 0) return;
+            double c = t * 0.7843 - 50;
+            if (c < -40 || c > 150) return;
+            put("obdOilT", String.format(Locale.US, "%.1f", c), System.currentTimeMillis());
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 계기판(7C6) 22 B002: 연료량 (bix 32, ÷2 L)·계기판 전압 (bix 40, ÷12.8 V). OBDb 정의. 주행거리 자리는 읽지 않음. */
+    private void cluster(Elm elm) {
+        try {
+            int[] b = read22(elm, "7C6", "B002", null);
+            long now = System.currentTimeMillis();
+            int l = ObdParse.bits(b, 32, 8, 0), v = ObdParse.bits(b, 40, 8, 0);
+            if (l >= 0 && l < 255) put("obdFuelL", String.format(Locale.US, "%.1f", l / 2.0), now);
+            if (v > 0) put("obdClusterV", String.format(Locale.US, "%.2f", v / 12.8), now);
         } catch (Throwable ignored) {
         }
     }
