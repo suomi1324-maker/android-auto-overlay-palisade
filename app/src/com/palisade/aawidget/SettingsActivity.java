@@ -1074,6 +1074,21 @@ public class SettingsActivity extends Activity {
         mdRow2.addView(artBt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.4f));
         itemBox.addView(mdRow2, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout mdRow3 = row();
+        final int mdStyle = prefs.getInt(OverlayService.K_MEDIA_STYLE, 0);
+        for (int i = 0; i < OverlayService.MEDIA_STYLES.length; i++) {
+            final int st = i;
+            Button sb = choice((i + 1) + ". " + OverlayService.MEDIA_STYLES[i], i == mdStyle);
+            sb.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    prefs.edit().putInt(OverlayService.K_MEDIA_STYLE, st).commit();
+                    changed();
+                }
+            });
+            mdRow3.addView(sb, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        itemBox.addView(mdRow3, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
         itemBox.addView(small("앨범아트는 블루투스 음악만 나와요 (안드로이드 오토·라디오는 헤드유닛이 그림을 파일로 남기지 않아 음표 그림)."));
         // 작은 창 4개: 창마다 값 4개까지 (1개 = 크게, 2개 = 가로, 3~4개 = 2×2). 모두 없음이면 창을 띄우지 않습니다.
         itemBox.addView(label("작은 창 4개 (창마다 값 4개까지, 겹쳐도 됨 · 끌어서 옮김)"));
