@@ -91,6 +91,8 @@ public class HostTest {
         eq("65094", ObdParse.decode("31", new int[]{0xFE, 0x46}), "고장코드 지운 뒤 거리 (실차 FE46)");
         eq("요구 토크 -6%", VehicleState.parse("t=1;obdDemTq=-6").small("demandTq", 0), "요구 토크 글자");
         eq("배터리 전류 3.2 A", VehicleState.parse("t=1;obdBatA=3.2").small("batAmp", 0), "배터리 전류 글자");
+        eq("충전 12.3 A", VehicleState.parse("t=1;obdBatI=12.3").small("batCharge", 0), "충전 전류 (1.0.3)");
+        eq("방전 3.1 A", VehicleState.parse("t=1;obdBatI=-3.1").small("batCharge", 0), "방전 전류 (1.0.3)");
         System.out.println(fail == 0 ? "ALL PASS" : fail + " FAILED");
         System.exit(fail == 0 ? 0 : 1);
     }
