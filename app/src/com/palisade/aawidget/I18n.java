@@ -29,7 +29,7 @@ public final class I18n {
     /** 긴 말부터 바꿉니다 (예: "주행가능거리" 를 "주행" 보다 먼저). */
     static final String[][] D = {
             {"단속 카메라·구간단속 (순정 내비)", "Speed camera·section control (stock navi)"},
-            {"12V 배터리 전류 (OBD, 시험)", "12V battery current (OBD, beta)"}, {"12V 충전·방전 전류 (OBD)", "12V charge/discharge current (OBD)"}, {"충전 전류", "Charge current"},
+            {"12V 배터리 전류 (OBD, 시험)", "12V battery current (OBD, beta)"}, {"12V 충전·방전 전류 (OBD)", "12V charge/discharge current (OBD)"}, {"차속 (OBD)", "Speed (OBD)"}, {"엔진 회전수 (OBD)", "Engine RPM (OBD)"}, {"대기압 (OBD)", "Barometric pressure (OBD)"}, {"흡기 압력 절대값 (OBD)", "Intake manifold pressure (OBD)"}, {"DPF 재생 상태 (OBD)", "DPF regeneration (OBD)"}, {"변속 단수 (OBD)", "Gear number (OBD)"}, {"OBD 값 모두 켜기", "Turn on all OBD values"}, {"OBD 값 ", "OBD values: "}, {"개를 셋째 줄에 켰어요", " turned on in line 3"}, {"충전 전류", "Charge current"},
             {"12V 배터리 전압 (OBD 센서)", "12V battery voltage (OBD sensor)"},
             {"연료 분사 시기 (OBD)", "Injection timing (OBD)"},
             {"운전자 요구 토크 (OBD)", "Driver demand torque (OBD)"},
