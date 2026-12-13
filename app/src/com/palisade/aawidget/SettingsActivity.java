@@ -684,6 +684,8 @@ public class SettingsActivity extends Activity {
         for (java.util.Map.Entry<String, String> e : new java.util.TreeMap<String, String>(s.v).entrySet()) {
             if (e.getKey().startsWith("dz")) sb.append(' ').append(e.getKey().substring(2)).append('=').append(e.getValue());
         }
+        String chg = s.v.get("chg");
+        sb.append("\n공조 조회 중 바뀐 번호: ").append(chg == null ? "아직 없음" : chg.replace("|", ", "));
         return sb.toString();
     }
 
