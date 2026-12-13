@@ -819,20 +819,23 @@ public class Main {
     }
 
     static final String MEDIA_WORDS = "(?i).*(media|metadata|title|artist|album|playback|playstate|nowplaying|track|song|"
-            + "projection|gal|remotecontrol|rcc|a2dp|avrcp|music).*";
+            + "projection|gal|remotecontrol|rcc|a2dp|avrcp|music|"
+            // 1.0.3: 순정 블루투스·라디오와 카플레이 곡 정보도 찾습니다.
+            + "hkmc|daudio|carplay|iap|bluetooth|btaudio|radio|tuner|rds|psname|clusterservice|id3).*";
 
     static String mediaDiag() {
         StringBuilder sb = new StringBuilder();
         String stamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new java.util.Date());
         sb.append("Palisade AA 상태 창 미디어 진단 ").append(VERSION).append(' ').append(stamp).append('\n');
-        sb.append("안드로이드 오토에서 음악을 재생하는 중에 저장해야 쓸모가 있습니다.\n");
+        sb.append("음악(블루투스·라디오·안드로이드 오토·카플레이)을 재생하는 중에 저장해야 쓸모가 있습니다.\n");
         section(sb, "service list", run("service", "list"), null, 400);
         section(sb, "dumpsys audio", run("dumpsys", "audio"), null, 600);
         section(sb, "dumpsys notification", run("dumpsys", "notification"), null, 800);
         section(sb, "dumpsys media.player (앞부분)", run("dumpsys", "media.player"), null, 200);
         section(sb, "dumpsys activity services projection", run("dumpsys", "activity", "services", "com.google.android.projection"), null, 300);
         section(sb, "dumpsys activity broadcasts (미디어 관련 줄)", run("dumpsys", "activity", "broadcasts"), MEDIA_WORDS, 400);
-        section(sb, "logcat (미디어 관련 줄, 최근)", run("logcat", "-d", "-v", "time"), MEDIA_WORDS, 1500);
+        section(sb, "logcat (미디어 관련 줄, 최근)", run("logcat", "-d", "-v", "time"), MEDIA_WORDS, 3000);
+        section(sb, "logcat events (최근)", run("logcat", "-d", "-b", "events", "-v", "time"), MEDIA_WORDS, 300);
         String text = sb.toString();
         String saved = null;
         for (String d : new String[]{"/storage/usb0", "/storage/usb1", "/storage/usb2", "/mnt/usb0", "/storage/sdcard0"}) {
@@ -865,7 +868,7 @@ public class Main {
     }
 
     /** 위치·식별번호가 섞인 줄은 뺍니다. */
-    static final String PRIVATE = "(?i).*(latitude|longitude|gps|location|imei|iccid|imsi|msisdn|serial|vin\\b|phone).*";
+    static final String PRIVATE = "(?i).*(latitude|longitude|gps|location|imei|iccid|imsi|msisdn|serial|vin\\b|phone|cona|lat=|lon=|lng|coord|address|number).*";
 
     static void section(StringBuilder sb, String name, String out, String keep, int maxLines) {
         sb.append("\n==== ").append(name).append(" ====\n");

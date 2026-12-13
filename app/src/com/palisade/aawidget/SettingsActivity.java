@@ -420,6 +420,29 @@ public class SettingsActivity extends Activity {
         });
         p.addView(cb);
 
+        p.addView(label("미디어 진단 (1.0.3)"));
+        p.addView(small("곡 제목·가수가 안 나올 때: 블루투스·라디오·안드로이드 오토·카플레이 중 하나로 음악을 틀어 둔 채 누르세요. 소스마다 한 번씩. USB palisade-aawidget 폴더에 저장합니다. 위치·전화번호가 든 줄은 빼고 저장합니다."));
+        final TextView mdInfo = small("");
+        p.addView(mdInfo);
+        Button mb = button("미디어 진단 저장");
+        mb.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                mdInfo.setText("저장 중…");
+                final String app = "앱이 받은 곡 정보: " + MediaListener.debug();
+                new Thread(new Runnable() {
+                    public void run() {
+                        final String r = request(47821, 60000);
+                        runOnUiThread(new Runnable() {
+                            public void run() {
+                                mdInfo.setText(r + "\n" + app);
+                            }
+                        });
+                    }
+                }).start();
+            }
+        });
+        p.addView(mb);
+
         p.addView(label("음성 안내"));
         p.addView(small("DPF 재생이 시작되면 한 번 읽어 줍니다: \"" + OverlayService.DPF_SPEECH + "\""));
         java.io.File vf = OverlayService.voiceFile("dpf");
@@ -1461,7 +1484,7 @@ public class SettingsActivity extends Activity {
     /** "+ 항목 추가" 창의 분류. 여기에 없는 값은 "기타" 에 나옵니다. */
     static final String[] CATS = {"기본 차량", "주행", "OBD 엔진", "타이어 · 배터리", "DPF · 요소수"};
     static final String[][] CAT_KEYS = {
-            {"range", "fuel", "outside", "battery", "ambient", "coolant", "odo", "seats", "epb", "belts", "climate", "fanLevel"},
+            {"range", "fuel", "outside", "battery", "ambient", "coolant", "odo", "seats", "epb", "belts", "climate", "fanLevel", "media"},
             {"gear", "drive", "rpm", "driveMode", "trip", "runTime", "driveTime", "idleTime", "eco", "accel", "steer", "longAcc", "lights"},
             {"boost", "fuelRate", "intake", "instEco", "load", "throttle", "maf", "rail", "egr", "ecuVolt", "torque", "crankTq", "fuelTemp", "atfTemp", "egt", "oilTemp", "exhFlow"},
             {"tpms", "tireTemp", "batSoh", "batSoc", "batTemp", "clusterV", "fuelL"},

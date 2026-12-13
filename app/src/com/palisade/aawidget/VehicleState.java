@@ -305,8 +305,12 @@ public final class VehicleState {
      * 줄을 고를 수 있는 값 {키, 설정 화면 이름, 큰 칸 아래 이름, 처음 설치했을 때 줄}.
      * 줄: 1 = 큰 글씨 줄, 2 = 둘째 줄, 3 = 셋째 줄, 0 = 끔. 같은 줄 안에서는 이 목록 순서대로 나옵니다.
      */
+    /** 지금 재생 중인 곡 "제목 - 가수" (위젯이 곡 정보 알림에서 넣어 줌, 1.0.3). */
+    public static volatile String nowPlaying;
+
     public static final String[][] VALUES = {
             {"range", "주행가능거리", "주행가능", "1"}, {"fuel", "연료", "연료(추정)", "1"},
+            {"media", "곡 정보 (제목 - 가수)", "곡", "0"},
             {"outside", "에어컨 설정 온도", "에어컨 설정", "1"}, {"battery", "12V 배터리", "12V 배터리", "1"},
             {"gear", "기어 P·R·N·D", "기어", "2"}, {"drive", "속도", "속도", "2"},
             {"ambient", "외기온", "외기", "2"}, {"coolant", "냉각수 온도", "냉각수", "2"}, {"rpm", "엔진 회전수", "회전수", "2"},
@@ -379,6 +383,7 @@ public final class VehicleState {
         if ("rpm".equals(key)) return rpm();
         if ("epb".equals(key)) return epbOn() ? "주차브레이크" : null;
         if ("driveMode".equals(key)) return driveMode();
+        if ("media".equals(key)) return nowPlaying;
         if ("seats".equals(key)) return seats();
         if ("camera".equals(key)) return camera();
         if ("odo".equals(key)) return odometer() == null ? null : "누적 " + odometer();

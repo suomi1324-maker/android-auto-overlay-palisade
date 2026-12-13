@@ -213,6 +213,7 @@ public class OverlayService extends Service {
             return;
         }
         fetchAsync();
+        VehicleState.nowPlaying = MediaListener.nowPlaying();
         if (!shown) addWindow();
         if (shown) syncMinis();
         render();
