@@ -141,6 +141,44 @@ public class Main {
     }
 
     static final List<Read> reads = new ArrayList<Read>();
+
+    /**
+     * 1.0.3 시트 열선·통풍 값 찾기: 순정 공조 조회 getVRClimateStatus(0~63)·getClimateInfo(0~63) 을 2초마다 읽고,
+     * 처음 읽은 값과 달라진 번호만 "chg" 로 내보냅니다 (조회만). 열선·통풍을 켜면 어느 번호가 바뀌는지 보입니다.
+     */
+    static final List<Read> scan = new ArrayList<Read>();
+    static final Map<String, String> scanBase = new HashMap<String, String>();
+    static volatile String scanChg = "";
+
+    static void scanLoop() {
+        while (true) {
+            try {
+                Thread.sleep(2000);
+                if (parked || scan.isEmpty()) {
+                    if (parked) {
+                        scanBase.clear();
+                        scanChg = "";
+                    }
+                    continue;
+                }
+                StringBuilder sb = new StringBuilder();
+                for (Read r : new ArrayList<Read>(scan)) {
+                    if (r.m == null || r.dead) continue;
+                    pollRead(r);
+                    if (r.value == null) continue;
+                    String b = scanBase.get(r.key);
+                    if (b == null) {
+                        scanBase.put(r.key, r.value);
+                    } else if (!b.equals(r.value)) {
+                        if (sb.length() > 0) sb.append('|');
+                        sb.append(r.key).append(' ').append(b).append('>').append(r.value);
+                    }
+                }
+                scanChg = sb.toString();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
     static volatile String latest = "";
     static volatile long lastClient = 0;
     /** 시동이 꺼져 손을 뗀 상태 (park). */
@@ -215,6 +253,13 @@ public class Main {
             }, "aawidget-events");
             ev.setDaemon(true);
             ev.start();
+            Thread sc = new Thread(new Runnable() {
+                public void run() {
+                    scanLoop();
+                }
+            }, "aawidget-climatescan");
+            sc.setDaemon(true);
+            sc.start();
             Thread ob = new Thread(new Runnable() {
                 public void run() {
                     serveObdCheck();
@@ -333,7 +378,21 @@ public class Main {
                 reads.add(x);
             }
         }
-        for (Read r : reads) {
+        if (scan.isEmpty()) {
+            for (int i = 0; i < 64; i++) {
+                for (String[] g : new String[][]{{"vr", "getVRClimateStatus"}, {"ci", "getClimateInfo"}}) {
+                    Read x = new Read();
+                    x.key = g[0] + i;
+                    x.service = "com.hkmc.micom.datc";
+                    x.method = g[1];
+                    x.intArg = i;
+                    scan.add(x);
+                }
+            }
+        }
+        List<Read> all = new ArrayList<Read>(reads);
+        all.addAll(scan);
+        for (Read r : all) {
             if (r.m != null && r.target != null) continue;
             try {
                 if (!proxies.containsKey(r.service)) {
@@ -466,6 +525,8 @@ public class Main {
             String v = r.value.replace(';', ',').replace('=', ':').replace('\n', ' ');
             sb.append(';').append(r.key).append('=').append(v);
         }
+        String chg = scanChg;
+        if (chg.length() > 0) sb.append(";chg=").append(chg.replace(';', ',').replace('=', ':'));
         try {
             Class.forName("com.palisade.aawidget.collector.Live").getDeclaredMethod("append", StringBuilder.class, long.class)
                     .invoke(null, sb, now);
