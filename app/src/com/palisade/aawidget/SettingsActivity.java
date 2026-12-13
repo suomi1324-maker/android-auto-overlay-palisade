@@ -672,6 +672,21 @@ public class SettingsActivity extends Activity {
                 + (full > 0 ? full + " km (최대치)" : "아직 없음"));
     }
 
+    /** 1.0.3: 시트 열선·통풍 값 찾기용 원래 값 (열선·통풍을 켜고 끄면서 이 줄이 바뀌는지 봅니다). */
+    static String seatRaw(VehicleState s) {
+        StringBuilder sb = new StringBuilder("시트·공조 원값:");
+        String[] keys = {"drvSeat", "astSeat", "seatEvDr", "seatEvAs", "seatWarmUsm",
+                "vr5", "vr6", "vr7", "vr8", "vr9", "vr10", "vr11", "vr12", "vr13", "vr22", "vr41", "vr42", "vr43"};
+        for (String k : keys) {
+            String v = s.v.get(k);
+            if (v != null) sb.append(' ').append(k).append('=').append(v);
+        }
+        for (java.util.Map.Entry<String, String> e : new java.util.TreeMap<String, String>(s.v).entrySet()) {
+            if (e.getKey().startsWith("dz")) sb.append(' ').append(e.getKey().substring(2)).append('=').append(e.getValue());
+        }
+        return sb.toString();
+    }
+
     static String describe(String line) {
         if (line == null || line.length() == 0) {
             return "수집기에 연결하지 못했습니다. NEMESIS 매니저에서 'Palisade 안드로이드 오토 위젯' 서비스가 켜져 있는지 확인하세요.";
@@ -686,6 +701,7 @@ public class SettingsActivity extends Activity {
         sb.append(s.obdStatus()).append('\n');
         sb.append("드라이브 모드 원값: 험로 ").append(s.v.get("terrain")).append(" · 현재 ").append(s.v.get("dmCur"))
                 .append(" · 종류 ").append(s.v.get("dmType")).append(" · 알림 ").append(s.v.get("dmBcm")).append('\n');
+        sb.append(seatRaw(s)).append('\n');
         sb.append("경고: ").append(s.warnings().isEmpty() ? "없음" : OverlayService.join(s.warnings())).append('\n');
         sb.append("원본: ").append(line);
         return sb.toString();
