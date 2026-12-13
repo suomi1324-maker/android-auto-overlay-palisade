@@ -68,7 +68,7 @@ final class NaviLive {
         try {
             p = Runtime.getRuntime().exec(new String[]{"/system/bin/logcat", "-v", "time", "ClusterService:D",
                     // 1.0.3: 곡 정보 (순정 블루투스·라디오 화면과 계기판 미디어 줄이 남기는 로그)
-                    "SplitScreen:D", "SplitScreenViewBTAudio:D", "BTA_BT_PLAYER_MANAGER:D", "*:S"});
+                    "SplitScreen:D", "SplitScreenViewBTAudio:D", "BTA_BT_PLAYER_MANAGER:D", "AAProjection:I", "CarPlay_:I", "*:S"});
             current = p;
             p.getOutputStream().close();
             BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), "UTF-8"));
@@ -116,6 +116,8 @@ final class NaviLive {
     static final java.util.regex.Pattern BT_UI = java.util.regex.Pattern.compile("Artist name\\.\\. ?(.*?)song name\\.\\. ?(.*?)play status");
     static final java.util.regex.Pattern BT_MGR = java.util.regex.Pattern.compile("title name: ?(.*?) artist name: ?(.*)$");
     static final java.util.regex.Pattern SPLIT = java.util.regex.Pattern.compile("songName : ?(.*?) , ArtistName : ?(.*?), CurrentTime");
+    static final java.util.regex.Pattern AA = java.util.regex.Pattern.compile("setMusicInfo \\[title: ?(.*?)\\s+artist: ?(.*?)\\s+album:");
+    static final java.util.regex.Pattern AA_JSON = java.util.regex.Pattern.compile("writeSongInfo\\(\\).*?songTitle : ?(.*?), artist : ?(.*?), album");
     static final java.util.regex.Pattern CLUSTER = java.util.regex.Pattern.compile("(?:update|restore)ClusterInfo\\(?\\)?::mode = ?(.*?), ?(?:seconds|track) = ?\\d+, ?title = ?(.*?)(?:, user input.*)?$");
 
     /**
@@ -132,6 +134,10 @@ final class NaviLive {
                 setMedia(m.group(2), m.group(1), "BT");
             } else if (line.contains("BTA_BT_PLAYER_MANAGER") && (m = BT_MGR.matcher(line)).find()) {
                 setMedia(m.group(1), m.group(2), "BT");
+            } else if (line.contains("setMusicInfo") && (m = AA.matcher(line)).find()) {
+                setMedia(m.group(1), m.group(2), "AA"); // 안드로이드 오토 (실차 로그 2026-12-13)
+            } else if (line.contains("writeSongInfo") && (m = AA_JSON.matcher(line)).find()) {
+                setMedia(m.group(1), m.group(2), "AA");
             } else if (line.contains("onConnectivityStatusUpdate") && (m = SPLIT.matcher(line)).find()) {
                 setMedia(m.group(1), m.group(2), null);
             } else if (line.contains("ClusterInfo") && line.contains("title =") && (m = CLUSTER.matcher(line)).find()) {
@@ -157,7 +163,7 @@ final class NaviLive {
     static String clean(String x) {
         if (x == null) return null;
         x = x.replace(';', ',').replace('=', ':').replace('\n', ' ').trim();
-        if (x.length() == 0 || x.equalsIgnoreCase("null") || x.equalsIgnoreCase("unknown")) return null;
+        if (x.length() == 0 || x.equals("FFFF") || x.equalsIgnoreCase("null") || x.equalsIgnoreCase("unknown")) return null;
         return x.length() > 80 ? x.substring(0, 80) : x;
     }
 
