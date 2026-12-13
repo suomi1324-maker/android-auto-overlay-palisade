@@ -94,6 +94,22 @@ public class Main {
             {"rlSeat", BCM, "getRLSeatHeatState"},
             {"rrSeatOpt", BCM, "getRRSeatHeatOption"},
             {"rrSeat", BCM, "getRRSeatHeatState"},
+            // 1.0.3: 순정 공조 음성 조회 getVRClimateStatus(번호). BCM 시트 조회가 이 차에서 늘 0 이라
+            // 시트 열선·통풍이 어느 번호에 있는지 찾으려고 읽습니다 (조회만). 2026-12-07 조사에서 값이 있던 번호들.
+            {"vr5", "com.hkmc.micom.datc", "getVRClimateStatus", "int:5"},
+            {"vr6", "com.hkmc.micom.datc", "getVRClimateStatus", "int:6"},
+            {"vr7", "com.hkmc.micom.datc", "getVRClimateStatus", "int:7"},
+            {"vr8", "com.hkmc.micom.datc", "getVRClimateStatus", "int:8"},
+            {"vr9", "com.hkmc.micom.datc", "getVRClimateStatus", "int:9"},
+            {"vr10", "com.hkmc.micom.datc", "getVRClimateStatus", "int:10"},
+            {"vr11", "com.hkmc.micom.datc", "getVRClimateStatus", "int:11"},
+            {"vr12", "com.hkmc.micom.datc", "getVRClimateStatus", "int:12"},
+            {"vr13", "com.hkmc.micom.datc", "getVRClimateStatus", "int:13"},
+            {"vr22", "com.hkmc.micom.datc", "getVRClimateStatus", "int:22"},
+            {"vr41", "com.hkmc.micom.datc", "getVRClimateStatus", "int:41"},
+            {"vr42", "com.hkmc.micom.datc", "getVRClimateStatus", "int:42"},
+            {"vr43", "com.hkmc.micom.datc", "getVRClimateStatus", "int:43"},
+            {"seatWarmUsm", "com.hkmc.micom.usm", "getConvenience_SeatWarmer"},
             // 아래 둘은 누적거리처럼 (byte) 0 을 넘기는 조회 메서드. 이 차에서 값이 나오는지 미확인.
             {"startOdo", HSCAN, "getStartOdometer", "byte0"},   // 시동 걸 때 누적거리 → 이번 주행 거리
             {"curEco", HSCAN, "getCurrentFuelEconomy", "byte0"},// 연비 (km/L)
@@ -116,6 +132,7 @@ public class Main {
     static class Read {
         String key, service, method;
         boolean byteArg; // 인자로 (byte) 0 하나를 넘기는 조회 메서드
+        Integer intArg;  // 인자로 int 하나를 넘기는 조회 메서드 (번호로 고르는 조회)
         String field;    // 돌려받은 객체에서 이 필드만 씁니다
         Method m;
         Object target;
@@ -124,12 +141,83 @@ public class Main {
     }
 
     static final List<Read> reads = new ArrayList<Read>();
+
+    /**
+     * 1.0.3 시트 열선·통풍 값 찾기: 순정 공조 조회 getVRClimateStatus(0~63)·getClimateInfo(0~63) 을 2초마다 읽고,
+     * 처음 읽은 값과 달라진 번호만 "chg" 로 내보냅니다 (조회만). 열선·통풍을 켜면 어느 번호가 바뀌는지 보입니다.
+     */
+    static final List<Read> scan = new ArrayList<Read>();
+    static final Map<String, String> scanBase = new HashMap<String, String>();
+    static volatile String scanChg = "";
+
+    static void scanLoop() {
+        while (true) {
+            try {
+                Thread.sleep(2000);
+                if (parked || scan.isEmpty()) {
+                    if (parked) {
+                        scanBase.clear();
+                        scanChg = "";
+                    }
+                    continue;
+                }
+                StringBuilder sb = new StringBuilder();
+                for (Read r : new ArrayList<Read>(scan)) {
+                    if (r.m == null || r.dead) continue;
+                    pollRead(r);
+                    if (r.value == null) continue;
+                    String b = scanBase.get(r.key);
+                    if (b == null) {
+                        scanBase.put(r.key, r.value);
+                    } else if (!b.equals(r.value)) {
+                        if (sb.length() > 0) sb.append('|');
+                        sb.append(r.key).append(' ').append(b).append('>').append(r.value);
+                    }
+                }
+                scanChg = sb.toString();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
     static volatile String latest = "";
     static volatile long lastClient = 0;
     /** 시동이 꺼져 손을 뗀 상태 (park). */
     static volatile boolean parked;
     static final long PARK_AFTER_MS = 10000L;
     static final long PARK_POLL_MS = 10000L;
+    /** 위젯이 읽는 동안의 조회 주기 (1.0.3: 1초 → 0.5초, 사용자 요청). */
+    static final long ACTIVE_POLL_MS = 500L;
+    /** 1.0.3: 빨리 바뀌는 값만 0.2초마다 읽습니다. 나머지는 세 번에 한 번 (0.6초). */
+    static final long FAST_POLL_MS = 200L;
+    static final java.util.Set<String> FAST = new java.util.HashSet<String>(java.util.Arrays.asList(
+            "speed", "pgsP", "pgsR", "pgsN", "park", "accel", "steer", "longAcc"));
+
+    static void pollFast() {
+        for (Read r : reads) if (FAST.contains(r.key)) pollRead(r);
+    }
+    /** 드라이브 모드 마지막 정상 값 (getIndividualDriveMode 가 가끔 15·빈 값을 줘서 표시가 깜빡이던 것, 1.0.3). */
+    static String lastDm, lastTerrain;
+
+    static void holdDriveMode() {
+        for (Read r : reads) {
+            if (r.key.equals("dmCur")) {
+                if (okMode(r.value)) lastDm = r.value;
+                else if (lastDm != null) r.value = lastDm;
+            } else if (r.key.equals("terrain")) {
+                if (okMode(r.value)) lastTerrain = r.value;
+                else if (lastTerrain != null) r.value = lastTerrain;
+            }
+        }
+    }
+
+    static boolean okMode(String v) {
+        try {
+            int x = Integer.parseInt(v.trim());
+            return x >= 0 && x < 15;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
     static ExecutorService worker = newWorker();
 
     static ExecutorService newWorker() {
@@ -173,6 +261,13 @@ public class Main {
             }, "aawidget-events");
             ev.setDaemon(true);
             ev.start();
+            Thread sc = new Thread(new Runnable() {
+                public void run() {
+                    scanLoop();
+                }
+            }, "aawidget-climatescan");
+            sc.setDaemon(true);
+            sc.start();
             Thread ob = new Thread(new Runnable() {
                 public void run() {
                     serveObdCheck();
@@ -232,8 +327,11 @@ public class Main {
                     Thread.sleep(PARK_POLL_MS);
                     continue;
                 }
-                if (tick % 60 == 0) bind(); // 순정 서비스가 재시작됐을 때 다시 붙습니다.
-                pollOnce();
+                if (tick % 300 == 0) bind(); // 순정 서비스가 재시작됐을 때 다시 붙습니다 (0.2초 × 300 = 1분).
+                // 1.0.3: 속도·기어·페달·조향은 0.2초마다, 나머지는 0.6초마다 (사용자 요청)
+                if (tick % 3 == 0) pollOnce();
+                else pollFast();
+                holdDriveMode();
                 if (offNow()) {
                     if (offSince == 0) offSince = now;
                     if (now - offSince >= PARK_AFTER_MS) {
@@ -248,7 +346,7 @@ public class Main {
                 tick++;
                 // 상태 창이 30초 넘게 안 읽으면(안드로이드 오토를 안 쓰는 중) 천천히 읽습니다.
                 boolean idle = System.currentTimeMillis() - lastClient > 30000L;
-                Thread.sleep(idle ? 5000 : 1000);
+                Thread.sleep(idle ? 5000 : FAST_POLL_MS);
             }
         } catch (Throwable t) {
             System.err.println("aawidget: " + t);
@@ -286,10 +384,25 @@ public class Main {
                 x.method = r[2];
                 x.byteArg = r.length > 3 && "byte0".equals(r[3]);
                 x.field = r.length > 3 && r[3].startsWith("field:") ? r[3].substring(6) : null;
+                x.intArg = r.length > 3 && r[3].startsWith("int:") ? Integer.valueOf(r[3].substring(4)) : null;
                 reads.add(x);
             }
         }
-        for (Read r : reads) {
+        if (scan.isEmpty()) {
+            for (int i = 0; i < 64; i++) {
+                for (String[] g : new String[][]{{"vr", "getVRClimateStatus"}, {"ci", "getClimateInfo"}}) {
+                    Read x = new Read();
+                    x.key = g[0] + i;
+                    x.service = "com.hkmc.micom.datc";
+                    x.method = g[1];
+                    x.intArg = i;
+                    scan.add(x);
+                }
+            }
+        }
+        List<Read> all = new ArrayList<Read>(reads);
+        all.addAll(scan);
+        for (Read r : all) {
             if (r.m != null && r.target != null) continue;
             try {
                 if (!proxies.containsKey(r.service)) {
@@ -310,7 +423,8 @@ public class Main {
                 Object proxy = proxies.get(r.service);
                 Class<?> iface = ifaces.get(r.service);
                 if (proxy == null || iface == null) continue;
-                Method m = r.byteArg ? iface.getMethod(r.method, byte.class) : iface.getMethod(r.method);
+                Method m = r.byteArg ? iface.getMethod(r.method, byte.class)
+                        : r.intArg != null ? iface.getMethod(r.method, int.class) : iface.getMethod(r.method);
                 r.m = m;
                 r.target = proxy;
                 r.dead = false;
@@ -340,6 +454,8 @@ public class Main {
      */
     static void park() {
         parked = true;
+        lastDm = null;
+        lastTerrain = null;
         System.err.println("aawidget: ignition off, parking");
         String[] parts = {"Live", "NaviLive", "ObdLive"};
         for (String c : parts) {
@@ -382,7 +498,8 @@ public class Main {
         }
         Future<Object> f = worker.submit(new Callable<Object>() {
             public Object call() throws Exception {
-                return r.byteArg ? r.m.invoke(r.target, (byte) 0) : r.m.invoke(r.target);
+                return r.byteArg ? r.m.invoke(r.target, (byte) 0)
+                        : r.intArg != null ? r.m.invoke(r.target, r.intArg) : r.m.invoke(r.target);
             }
         });
         try {
@@ -418,6 +535,8 @@ public class Main {
             String v = r.value.replace(';', ',').replace('=', ':').replace('\n', ' ');
             sb.append(';').append(r.key).append('=').append(v);
         }
+        String chg = scanChg;
+        if (chg.length() > 0) sb.append(";chg=").append(chg.replace(';', ',').replace('=', ':'));
         try {
             Class.forName("com.palisade.aawidget.collector.Live").getDeclaredMethod("append", StringBuilder.class, long.class)
                     .invoke(null, sb, now);
@@ -700,20 +819,23 @@ public class Main {
     }
 
     static final String MEDIA_WORDS = "(?i).*(media|metadata|title|artist|album|playback|playstate|nowplaying|track|song|"
-            + "projection|gal|remotecontrol|rcc|a2dp|avrcp|music).*";
+            + "projection|gal|remotecontrol|rcc|a2dp|avrcp|music|"
+            // 1.0.3: 순정 블루투스·라디오와 카플레이 곡 정보도 찾습니다.
+            + "hkmc|daudio|carplay|iap|bluetooth|btaudio|radio|tuner|rds|psname|clusterservice|id3).*";
 
     static String mediaDiag() {
         StringBuilder sb = new StringBuilder();
         String stamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new java.util.Date());
         sb.append("Palisade AA 상태 창 미디어 진단 ").append(VERSION).append(' ').append(stamp).append('\n');
-        sb.append("안드로이드 오토에서 음악을 재생하는 중에 저장해야 쓸모가 있습니다.\n");
+        sb.append("음악(블루투스·라디오·안드로이드 오토·카플레이)을 재생하는 중에 저장해야 쓸모가 있습니다.\n");
         section(sb, "service list", run("service", "list"), null, 400);
         section(sb, "dumpsys audio", run("dumpsys", "audio"), null, 600);
         section(sb, "dumpsys notification", run("dumpsys", "notification"), null, 800);
         section(sb, "dumpsys media.player (앞부분)", run("dumpsys", "media.player"), null, 200);
         section(sb, "dumpsys activity services projection", run("dumpsys", "activity", "services", "com.google.android.projection"), null, 300);
         section(sb, "dumpsys activity broadcasts (미디어 관련 줄)", run("dumpsys", "activity", "broadcasts"), MEDIA_WORDS, 400);
-        section(sb, "logcat (미디어 관련 줄, 최근)", run("logcat", "-d", "-v", "time"), MEDIA_WORDS, 1500);
+        section(sb, "logcat (미디어 관련 줄, 최근)", run("logcat", "-d", "-v", "time"), MEDIA_WORDS, 3000);
+        section(sb, "logcat events (최근)", run("logcat", "-d", "-b", "events", "-v", "time"), MEDIA_WORDS, 300);
         String text = sb.toString();
         String saved = null;
         for (String d : new String[]{"/storage/usb0", "/storage/usb1", "/storage/usb2", "/mnt/usb0", "/storage/sdcard0"}) {
@@ -746,7 +868,7 @@ public class Main {
     }
 
     /** 위치·식별번호가 섞인 줄은 뺍니다. */
-    static final String PRIVATE = "(?i).*(latitude|longitude|gps|location|imei|iccid|imsi|msisdn|serial|vin\\b|phone).*";
+    static final String PRIVATE = "(?i).*(latitude|longitude|gps|location|imei|iccid|imsi|msisdn|serial|vin\\b|phone|cona|lat=|lon=|lng|coord|address|number).*";
 
     static void section(StringBuilder sb, String name, String out, String keep, int maxLines) {
         sb.append("\n==== ").append(name).append(" ====\n");

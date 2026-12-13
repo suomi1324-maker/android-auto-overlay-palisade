@@ -297,13 +297,7 @@ public final class VehicleState {
         if (tread != null && tread != 0) w.add("타이어 점검");
         Integer oil = i("engOil");
         if (oil != null && oil != 0) w.add("엔진오일 경고");
-        int open = 0;
-        for (String k : new String[]{"wFl", "wFr", "wRl", "wRr"}) {
-            Integer x = i(k);
-            if (x != null && x == 1) open++;
-        }
-        if (open > 0) w.add("창문 " + open + "개 열림");
-        // 선루프 열림은 경고에서 뺐습니다 (사용자 요청 2026-12-03).
+        // 창문 열림 (사용자 요청 2026-12-12)·선루프 열림 (2026-12-03) 은 경고에서 뺐습니다.
         return w;
     }
 
@@ -311,8 +305,12 @@ public final class VehicleState {
      * 줄을 고를 수 있는 값 {키, 설정 화면 이름, 큰 칸 아래 이름, 처음 설치했을 때 줄}.
      * 줄: 1 = 큰 글씨 줄, 2 = 둘째 줄, 3 = 셋째 줄, 0 = 끔. 같은 줄 안에서는 이 목록 순서대로 나옵니다.
      */
+    /** 지금 재생 중인 곡 "제목 - 가수" (위젯이 곡 정보 알림에서 넣어 줌, 1.0.3). */
+    public static volatile String nowPlaying;
+
     public static final String[][] VALUES = {
             {"range", "주행가능거리", "주행가능", "1"}, {"fuel", "연료", "연료(추정)", "1"},
+            {"media", "곡 정보 (제목 - 가수)", "곡", "0"},
             {"outside", "에어컨 설정 온도", "에어컨 설정", "1"}, {"battery", "12V 배터리", "12V 배터리", "1"},
             {"gear", "기어 P·R·N·D", "기어", "2"}, {"drive", "속도", "속도", "2"},
             {"ambient", "외기온", "외기", "2"}, {"coolant", "냉각수 온도", "냉각수", "2"}, {"rpm", "엔진 회전수", "회전수", "2"},
@@ -339,9 +337,21 @@ public final class VehicleState {
             {"dpfReq", "매연 재생요청 횟수 (OBD)", "재생요청", "0"}, {"dpfCnt", "DPF 재생 횟수 (OBD)", "DPF 재생", "0"},
             {"dpfFuel", "재생 후 연료 사용 (OBD)", "재생 후 연료", "0"}, {"ureaLvl", "요소수 잔량 (OBD)", "요소수", "3"},
             // 1.0.2 추가 OBD 값
-            {"batAmp", "12V 배터리 전류 (OBD, 시험)", "배터리 전류", "0"}, {"batVolt", "12V 배터리 전압 (OBD 센서)", "배터리 전압", "0"},
+            {"batAmp", "12V 배터리 전류 (OBD, 시험)", "배터리 전류", "0"},
+            {"batCharge", "12V 충전·방전 전류 (OBD)", "충전 전류", "0"},
+            // 1.0.3: 읽고 있던 나머지 OBD 값도 모두 항목으로
+            {"obdSpeed", "차속 (OBD)", "OBD 차속", "0"}, {"obdRpm", "엔진 회전수 (OBD)", "OBD 회전수", "0"},
+            {"baro", "대기압 (OBD)", "대기압", "0"}, {"map", "흡기 압력 절대값 (OBD)", "흡기 압력", "0"},
+            {"regen", "DPF 재생 상태 (OBD)", "DPF 재생", "0"}, {"obdGearNo", "변속 단수 (OBD)", "단수", "0"}, {"batVolt", "12V 배터리 전압 (OBD 센서)", "배터리 전압", "0"},
             {"injTiming", "연료 분사 시기 (OBD)", "분사 시기", "0"}, {"demandTq", "운전자 요구 토크 (OBD)", "요구 토크", "0"},
             {"egrErr", "EGR 오차 (OBD)", "EGR 오차", "0"}, {"clrDist", "고장코드 지운 뒤 거리 (OBD)", "지운 뒤", "0"},
+            // 1.0.3 추가 OBD 값 (OBDb 정의, 실차 캡처 값과 맞춤)
+            {"soot", "DPF 매연 포집량 (OBD)", "매연", "0"}, {"sulfur", "DPF 황 누적량 g (OBD)", "황 누적", "0"},
+            {"exhFlow", "배기가스 체적 유량 (OBD)", "배기 유량", "0"}, {"dpfLastKm", "마지막 DPF 재생 때 주행거리 (OBD)", "마지막 재생", "0"},
+            {"fuelL", "연료량 리터 (OBD 계기판)", "연료량", "0"}, {"clusterV", "계기판 전압 (OBD)", "계기판 전압", "0"},
+            {"oilTemp", "엔진오일 온도 (OBD, 시험)", "엔진오일", "0"},
+            {"lights", "전조등 상향·하향 (OBD)", "전조등", "0"},
+            {"climate", "공조 상태 (풍량·방향·AUTO·A/C)", "공조", "0"}, {"fanLevel", "공조 풍량", "풍량", "0"},
     };
 
     /** 켜고 끄기만 하는 항목 {키, 설정 화면 이름, 처음 설치했을 때 켜짐/꺼짐} */
@@ -378,6 +388,7 @@ public final class VehicleState {
         if ("rpm".equals(key)) return rpm();
         if ("epb".equals(key)) return epbOn() ? "주차브레이크" : null;
         if ("driveMode".equals(key)) return driveMode();
+        if ("media".equals(key)) return nowPlaying;
         if ("seats".equals(key)) return seats();
         if ("camera".equals(key)) return camera();
         if ("odo".equals(key)) return odometer() == null ? null : "누적 " + odometer();
@@ -544,6 +555,18 @@ public final class VehicleState {
         }
         if ("crankTq".equals(key)) return within(d("obdCrankTq"), 0, 600, "크랭크 토크 ", " Nm", true);
         if ("batSoh".equals(key)) return within(d("obdBatSoh"), 0, 100, "배터리 수명 ", "%", true);
+        if ("batCharge".equals(key)) return batCharge();
+        if ("obdSpeed".equals(key)) return within(d("obdSpeed"), 0, 255, "OBD 차속 ", " km/h", true);
+        if ("obdRpm".equals(key)) return within(d("obdRpm"), 0, 8000, "OBD ", " rpm", true);
+        if ("baro".equals(key)) return within(d("obdBaro"), 50, 120, "대기압 ", " kPa", true);
+        if ("map".equals(key)) return within(d("obdMap"), 0, 400, "흡기 압력 ", " kPa", true);
+        if ("regen".equals(key)) return d("obdRegen") == null && d("obdDpf") == null ? null : (dpfRegen() ? "DPF 재생 중" : "DPF 재생 안 함");
+        if ("obdGearNo".equals(key)) {
+            Integer g = i("obdGearX");
+            if (g == null) g = i("obdEcuGear");
+            if (g == null) g = i("obdGear");
+            return g != null && g >= 1 && g <= 10 ? g + "단" : null;
+        }
         if ("batAmp".equals(key)) return within(d("obdBatA"), 0, 25.5, "배터리 전류 ", " A", false);
         if ("batVolt".equals(key)) return within(d("obdBatV"), 6, 18.75, "배터리 전압 ", " V", false);
         if ("injTiming".equals(key)) return within(d("obdInjT"), -60, 60, "분사 시기 ", "°", false);
@@ -557,7 +580,88 @@ public final class VehicleState {
         if ("dpfReq".equals(key)) return within(d("obdDpfReq"), 0, 255, "매연 재생요청 ", "", true);
         if ("dpfCnt".equals(key)) return within(d("obdDpfCnt"), 0, 255, "DPF 재생 ", "회", true);
         if ("dpfFuel".equals(key)) return within(d("obdDpfFuel"), 0, 320, "재생 후 연료 ", " L", true);
+        if ("soot".equals(key)) return within(d("obdSoot"), 0, 99, "매연 ", " g", false);
+        if ("sulfur".equals(key)) { // ECU 값은 mg. 그램으로 소수 셋째 자리까지 ("황 누적 0.101 g")
+            Double x = d("obdSulfur");
+            return x == null || x < 0 || x > 9999 ? null : String.format(Locale.US, "황 누적 %.3f g", x / 1000.0);
+        }
+        if ("exhFlow".equals(key)) return within(d("obdExhFlow"), 0, 2000, "배기 유량 ", "", true);
+        if ("dpfLastKm".equals(key)) return within(d("obdDpfLastKm"), 0, 4294967, "마지막 재생 ", " km", true);
+        if ("fuelL".equals(key)) return within(d("obdFuelL"), 0, 127, "연료량 ", " L", false);
+        if ("clusterV".equals(key)) return within(d("obdClusterV"), 5, 18, "계기판 전압 ", " V", false);
+        if ("climate".equals(key)) return climate();
+        if ("fanLevel".equals(key)) {
+            Integer f = i("datcFan");
+            return f == null || f < 0 || f > 20 ? null : f == 0 ? "풍량 꺼짐" : "풍량 " + f;
+        }
+        if ("lights".equals(key)) { // IBU 22 BC09: 상향등이 켜져 있으면 상향, 아니면 하향/꺼짐
+            Integer hi = i("obdHiBeam"), lo = i("obdLoBeam");
+            if (hi == null && lo == null) return null;
+            return hi != null && hi == 1 ? "상향등" : lo != null && lo == 1 ? "전조등 켜짐" : "전조등 꺼짐";
+        }
+        if ("oilTemp".equals(key)) return within(d("obdOilT"), -40, 150, "엔진오일 ", "°", true);
         return null;
+    }
+
+    /**
+     * 공조 상태 (헤드유닛 공조 알림 DatcStatus, 1.0.3). 예: "AUTO · A/C · 풍량 2 · 발 · 외기 · 23°".
+     * 방향(mDrMode)·흡기(mIntake) 숫자가 무엇인지는 실차에서 맞춰 본 뒤 이름으로 바꿉니다.
+     */
+    public String climate() {
+        Integer fan = i("datcFan"), mode = i("datcMode"), auto = i("datcAuto"), ac = i("datcAc"), in = i("datcIntake");
+        Double t = d("datcDrT");
+        if (fan == null && mode == null && auto == null) return null;
+        java.util.List<String> p = new java.util.ArrayList<String>();
+        if (auto != null && auto == 1) p.add("AUTO");
+        if (ac != null && ac == 1) p.add("A/C");
+        if (fan != null && fan >= 0 && fan <= 20) p.add(fan == 0 ? "풍량 꺼짐" : "풍량 " + fan);
+        String mn = mode == null ? null : modeName(mode);
+        if (mn != null) p.add(mn);
+        String inn = in == null ? null : intakeName(in);
+        if (inn != null) p.add(inn);
+        if (t != null && t >= 10 && t <= 35) p.add(trim(t) + "°");
+        p.addAll(seatHeat());
+        if (p.isEmpty()) return null;
+        StringBuilder b = new StringBuilder();
+        for (String x : p) b.append(b.length() > 0 ? " · " : "").append(x);
+        return b.toString();
+    }
+
+    /** 켜진 좌석 열선·통풍 (공조 팝업용, 1.0.3). 예: [운전석 열선2, 조수석 통풍1]. */
+    public java.util.List<String> seatHeat() {
+        String[][] seats = {{"drvSeat", "drvSeatOpt", "운전석"}, {"astSeat", "astSeatOpt", "조수석"},
+                {"rlSeat", "rlSeatOpt", "뒷좌석 왼쪽"}, {"rrSeat", "rrSeatOpt", "뒷좌석 오른쪽"}};
+        java.util.List<String> p = new java.util.ArrayList<String>();
+        for (String[] x : seats) {
+            String v = seat(i(x[0]), i(x[1]));
+            if (v != null) p.add(x[2] + " " + v);
+        }
+        return p;
+    }
+
+    /** "충전 12.3 A" / "방전 3.1 A" (OBD 22 ED27 부호 있는 전류, 1.0.3). + = 충전으로 봅니다 (실차 확인 전). */
+    public String batCharge() {
+        Double a = d("obdBatI");
+        if (a == null || a < -300 || a > 300) return null;
+        if (Math.abs(a) < 0.05) return "충전 전류 0 A";
+        return (a > 0 ? "충전 " : "방전 ") + trim(Math.round(Math.abs(a) * 10) / 10.0) + " A";
+    }
+
+    /** 바람 방향 이름 (DatcStatus.mDrMode 추정: 1 얼굴, 2 얼굴·발, 3 발, 4 발·앞유리, 5 앞유리). */
+    static String modeName(int mode) {
+        switch (mode) {
+            case 1: return "얼굴";
+            case 2: return "얼굴·발";
+            case 3: return "발";
+            case 4: return "발·앞유리";
+            case 5: return "앞유리";
+            default: return null;
+        }
+    }
+
+    /** 내기·외기 (DatcStatus.mIntake 추정: 1 외기, 2 내기). */
+    static String intakeName(int raw) {
+        return raw == 1 ? "외기" : raw == 2 ? "내기" : null;
     }
 
     static String within(Double x, double lo, double hi, String label, String unit, boolean round) {

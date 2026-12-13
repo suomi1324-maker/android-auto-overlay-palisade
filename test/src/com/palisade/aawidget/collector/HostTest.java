@@ -29,7 +29,24 @@ public class HostTest {
         eq("24.5°", s.acTemp(), "에어컨 설정 온도 (getTemperatureC)");
         eq("67%", s.battery(), "12V");
         eq("D · 92 km/h · 운전석 열선2\n누적 48,214 km", s.detailLine(), "둘째 줄 (한 줄에 3개)");
-        eq("[창문 1개 열림]", s.warnings(), "경고 (창문 3=값 없음은 무시)");
+        eq("[]", s.warnings(), "경고 (창문 열림은 경고 아님, 1.0.3)");
+        {
+            VehicleState c = VehicleState.parse("v=1;datcFan=2;datcMode=3;datcAuto=0;datcAc=1;datcIntake=1;datcDrT=23.0;obdHiBeam=0;obdLoBeam=1");
+            eq("A/C · 풍량 2 · 발 · 외기 · 23°", c.climate(), "공조 상태 (1.0.3)");
+            eq("[운전석 열선2, 조수석 통풍1]", VehicleState.parse("v=1;datcFan=2;drvSeat=7;astSeat=3;rlSeat=2").seatHeat().toString(), "공조 팝업 시트 (1.0.3)");
+            eq("A/C · 풍량 2 · 발 · 외기 · 23° · 운전석 열선2", VehicleState.parse("v=1;datcFan=2;datcMode=3;datcAc=1;datcIntake=1;datcDrT=23.0;drvSeat=7").climate(), "공조 + 시트 (1.0.3)");
+            eq("전조등 켜짐", c.small("lights", 0), "전조등 (1.0.3)");
+            NaviLive.media("12-13 15:09:27.110 D/SplitScreenViewBTAudio( 1162): onBtAudioStatusUpdate ...Artist name.. Amelia Moore, ASTNsong name.. next doorplay status.. 1tune key.. falsedevice name.. Phone", 0);
+            eq("next door / Amelia Moore, ASTN", NaviLive.mTitle + " / " + NaviLive.mArtist, "블루투스 곡 정보 (실차 로그)");
+            NaviLive.media("12-13 15:08:44.030 D/SplitScreen( 1162): [ SplitScreenViewConnectivity[APP] ] onConnectivityStatusUpdate songName : 107.7MHz SBS 파워FM , ArtistName : 두시탈출 컬투쇼 14:00~16:00, CurrentTime : 93, previousO", 0);
+            eq("107.7MHz SBS 파워FM / 두시탈출 컬투쇼 14:00~16:00", NaviLive.mTitle + " / " + NaviLive.mArtist, "라디오 곡 정보 (실차 로그)");
+            NaviLive.media("12-13 15:21:20.380 I/AAProjection( 1069): e : setMusicInfo [title: 89.1MHz KBS CoolFM\tartist: FFFF\talbum: FFFF]", 0);
+            eq("89.1MHz KBS CoolFM / null", NaviLive.mTitle + " / " + NaviLive.mArtist, "안드로이드 오토 곡 정보 (실차 로그)");
+            NaviLive.media("12-13 15:21:11.410 I/AAProjection( 1069): JsonVCRM : writeSongInfo() userType : 2, songTitle : 89.7MHz WBS 원음방송, artist : 心쿵! 2시 14:00~16:00, album : FFFF", 0);
+            eq("89.7MHz WBS 원음방송 / 心쿵! 2시 14:00~16:00", NaviLive.mTitle + " / " + NaviLive.mArtist, "안드로이드 오토 곡 정보 2 (실차 로그)");
+            NaviLive.mTitle = null;
+            NaviLive.mArtist = null;
+        }
 
         // 실차 주차 기록(0.1.5) 값
         VehicleState p = VehicleState.parse("v=0.1.0;t=" + System.currentTimeMillis()
@@ -78,6 +95,8 @@ public class HostTest {
         eq("65094", ObdParse.decode("31", new int[]{0xFE, 0x46}), "고장코드 지운 뒤 거리 (실차 FE46)");
         eq("요구 토크 -6%", VehicleState.parse("t=1;obdDemTq=-6").small("demandTq", 0), "요구 토크 글자");
         eq("배터리 전류 3.2 A", VehicleState.parse("t=1;obdBatA=3.2").small("batAmp", 0), "배터리 전류 글자");
+        eq("충전 12.3 A", VehicleState.parse("t=1;obdBatI=12.3").small("batCharge", 0), "충전 전류 (1.0.3)");
+        eq("방전 3.1 A", VehicleState.parse("t=1;obdBatI=-3.1").small("batCharge", 0), "방전 전류 (1.0.3)");
         System.out.println(fail == 0 ? "ALL PASS" : fail + " FAILED");
         System.exit(fail == 0 ? 0 : 1);
     }
