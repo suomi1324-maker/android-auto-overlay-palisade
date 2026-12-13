@@ -427,11 +427,11 @@ public class SettingsActivity extends Activity {
         Button mb = button("미디어 진단 저장");
         mb.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                mdInfo.setText("저장 중…");
+                mdInfo.setText("저장 중… (1~2분)");
                 final String app = "앱이 받은 곡 정보: " + MediaListener.debug();
                 new Thread(new Runnable() {
                     public void run() {
-                        final String r = request(47821, 60000);
+                        final String r = request(47821, 240000);
                         runOnUiThread(new Runnable() {
                             public void run() {
                                 mdInfo.setText(r + "\n" + app);
