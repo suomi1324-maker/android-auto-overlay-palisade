@@ -40,6 +40,10 @@ public class HostTest {
             eq("next door / Amelia Moore, ASTN", NaviLive.mTitle + " / " + NaviLive.mArtist, "블루투스 곡 정보 (실차 로그)");
             NaviLive.media("12-13 15:08:44.030 D/SplitScreen( 1162): [ SplitScreenViewConnectivity[APP] ] onConnectivityStatusUpdate songName : 107.7MHz SBS 파워FM , ArtistName : 두시탈출 컬투쇼 14:00~16:00, CurrentTime : 93, previousO", 0);
             eq("107.7MHz SBS 파워FM / 두시탈출 컬투쇼 14:00~16:00", NaviLive.mTitle + " / " + NaviLive.mArtist, "라디오 곡 정보 (실차 로그)");
+            NaviLive.media("12-13 15:21:20.380 I/AAProjection( 1069): e : setMusicInfo [title: 89.1MHz KBS CoolFM\tartist: FFFF\talbum: FFFF]", 0);
+            eq("89.1MHz KBS CoolFM / null", NaviLive.mTitle + " / " + NaviLive.mArtist, "안드로이드 오토 곡 정보 (실차 로그)");
+            NaviLive.media("12-13 15:21:11.410 I/AAProjection( 1069): JsonVCRM : writeSongInfo() userType : 2, songTitle : 89.7MHz WBS 원음방송, artist : 心쿵! 2시 14:00~16:00, album : FFFF", 0);
+            eq("89.7MHz WBS 원음방송 / 心쿵! 2시 14:00~16:00", NaviLive.mTitle + " / " + NaviLive.mArtist, "안드로이드 오토 곡 정보 2 (실차 로그)");
             NaviLive.mTitle = null;
             NaviLive.mArtist = null;
         }
