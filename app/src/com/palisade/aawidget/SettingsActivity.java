@@ -888,6 +888,25 @@ public class SettingsActivity extends Activity {
         });
         itemBox.addView(allOff, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
+        // 1.0.3: 읽고 있는 OBD 값을 한 번에 모두 셋째 줄에 켭니다 (이미 켠 항목의 줄은 그대로).
+        Button allObd = button("OBD 값 모두 켜기");
+        allObd.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                SharedPreferences.Editor e = prefs.edit();
+                int n = 0;
+                for (String[] it : VehicleState.VALUES) {
+                    if (!it[1].contains("(OBD")) continue;
+                    if (OverlayService.lineOf(prefs, it[0]) > 0) continue;
+                    e.putInt(OverlayService.K_LINE_PREFIX + it[0], 3);
+                    n++;
+                }
+                e.commit();
+                changed();
+                android.widget.Toast.makeText(SettingsActivity.this, I18n.t("OBD 값 ") + n + I18n.t("개를 셋째 줄에 켰어요"), android.widget.Toast.LENGTH_SHORT).show();
+            }
+        });
+        itemBox.addView(allObd, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
         itemBox.addView(label("표시 설정"));
         // 켜고 끄기만 하는 항목은 3개씩
         LinearLayout r = null;
@@ -1485,10 +1504,10 @@ public class SettingsActivity extends Activity {
     static final String[] CATS = {"기본 차량", "주행", "OBD 엔진", "타이어 · 배터리", "DPF · 요소수"};
     static final String[][] CAT_KEYS = {
             {"range", "fuel", "outside", "battery", "ambient", "coolant", "odo", "seats", "epb", "belts", "climate", "fanLevel", "media"},
-            {"gear", "drive", "rpm", "driveMode", "trip", "runTime", "driveTime", "idleTime", "eco", "accel", "steer", "longAcc", "lights"},
-            {"boost", "fuelRate", "intake", "instEco", "load", "throttle", "maf", "rail", "egr", "ecuVolt", "torque", "crankTq", "fuelTemp", "atfTemp", "egt", "oilTemp", "exhFlow"},
-            {"tpms", "tireTemp", "batSoh", "batSoc", "batTemp", "batCharge", "clusterV", "fuelL"},
-            {"dpf", "dpfDist", "dpfDp", "dpfReq", "dpfCnt", "dpfFuel", "ureaLvl", "soot", "sulfur", "dpfLastKm"},
+            {"gear", "drive", "rpm", "driveMode", "trip", "runTime", "driveTime", "idleTime", "eco", "accel", "steer", "longAcc", "lights", "camera", "obdSpeed", "obdRpm", "obdGearNo"},
+            {"boost", "fuelRate", "intake", "instEco", "load", "throttle", "maf", "rail", "egr", "ecuVolt", "torque", "crankTq", "fuelTemp", "atfTemp", "egt", "oilTemp", "exhFlow", "baro", "map", "injTiming", "demandTq", "egrErr", "clrDist"},
+            {"tpms", "tireTemp", "batSoh", "batSoc", "batTemp", "batCharge", "batAmp", "batVolt", "clusterV", "fuelL"},
+            {"dpf", "dpfDist", "dpfDp", "dpfReq", "dpfCnt", "dpfFuel", "ureaLvl", "soot", "sulfur", "dpfLastKm", "regen"},
     };
 
     /** 분류별 값 목록 (마지막은 "기타"). */

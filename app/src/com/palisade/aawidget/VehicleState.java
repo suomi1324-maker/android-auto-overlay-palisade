@@ -338,7 +338,11 @@ public final class VehicleState {
             {"dpfFuel", "재생 후 연료 사용 (OBD)", "재생 후 연료", "0"}, {"ureaLvl", "요소수 잔량 (OBD)", "요소수", "3"},
             // 1.0.2 추가 OBD 값
             {"batAmp", "12V 배터리 전류 (OBD, 시험)", "배터리 전류", "0"},
-            {"batCharge", "12V 충전·방전 전류 (OBD)", "충전 전류", "0"}, {"batVolt", "12V 배터리 전압 (OBD 센서)", "배터리 전압", "0"},
+            {"batCharge", "12V 충전·방전 전류 (OBD)", "충전 전류", "0"},
+            // 1.0.3: 읽고 있던 나머지 OBD 값도 모두 항목으로
+            {"obdSpeed", "차속 (OBD)", "OBD 차속", "0"}, {"obdRpm", "엔진 회전수 (OBD)", "OBD 회전수", "0"},
+            {"baro", "대기압 (OBD)", "대기압", "0"}, {"map", "흡기 압력 절대값 (OBD)", "흡기 압력", "0"},
+            {"regen", "DPF 재생 상태 (OBD)", "DPF 재생", "0"}, {"obdGearNo", "변속 단수 (OBD)", "단수", "0"}, {"batVolt", "12V 배터리 전압 (OBD 센서)", "배터리 전압", "0"},
             {"injTiming", "연료 분사 시기 (OBD)", "분사 시기", "0"}, {"demandTq", "운전자 요구 토크 (OBD)", "요구 토크", "0"},
             {"egrErr", "EGR 오차 (OBD)", "EGR 오차", "0"}, {"clrDist", "고장코드 지운 뒤 거리 (OBD)", "지운 뒤", "0"},
             // 1.0.3 추가 OBD 값 (OBDb 정의, 실차 캡처 값과 맞춤)
@@ -552,6 +556,17 @@ public final class VehicleState {
         if ("crankTq".equals(key)) return within(d("obdCrankTq"), 0, 600, "크랭크 토크 ", " Nm", true);
         if ("batSoh".equals(key)) return within(d("obdBatSoh"), 0, 100, "배터리 수명 ", "%", true);
         if ("batCharge".equals(key)) return batCharge();
+        if ("obdSpeed".equals(key)) return within(d("obdSpeed"), 0, 255, "OBD 차속 ", " km/h", true);
+        if ("obdRpm".equals(key)) return within(d("obdRpm"), 0, 8000, "OBD ", " rpm", true);
+        if ("baro".equals(key)) return within(d("obdBaro"), 50, 120, "대기압 ", " kPa", true);
+        if ("map".equals(key)) return within(d("obdMap"), 0, 400, "흡기 압력 ", " kPa", true);
+        if ("regen".equals(key)) return d("obdRegen") == null && d("obdDpf") == null ? null : (dpfRegen() ? "DPF 재생 중" : "DPF 재생 안 함");
+        if ("obdGearNo".equals(key)) {
+            Integer g = i("obdGearX");
+            if (g == null) g = i("obdEcuGear");
+            if (g == null) g = i("obdGear");
+            return g != null && g >= 1 && g <= 10 ? g + "단" : null;
+        }
         if ("batAmp".equals(key)) return within(d("obdBatA"), 0, 25.5, "배터리 전류 ", " A", false);
         if ("batVolt".equals(key)) return within(d("obdBatV"), 6, 18.75, "배터리 전압 ", " V", false);
         if ("injTiming".equals(key)) return within(d("obdInjT"), -60, 60, "분사 시기 ", "°", false);
