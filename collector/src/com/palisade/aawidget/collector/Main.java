@@ -94,6 +94,22 @@ public class Main {
             {"rlSeat", BCM, "getRLSeatHeatState"},
             {"rrSeatOpt", BCM, "getRRSeatHeatOption"},
             {"rrSeat", BCM, "getRRSeatHeatState"},
+            // 1.0.3: 순정 공조 음성 조회 getVRClimateStatus(번호). BCM 시트 조회가 이 차에서 늘 0 이라
+            // 시트 열선·통풍이 어느 번호에 있는지 찾으려고 읽습니다 (조회만). 2026-12-07 조사에서 값이 있던 번호들.
+            {"vr5", "com.hkmc.micom.datc", "getVRClimateStatus", "int:5"},
+            {"vr6", "com.hkmc.micom.datc", "getVRClimateStatus", "int:6"},
+            {"vr7", "com.hkmc.micom.datc", "getVRClimateStatus", "int:7"},
+            {"vr8", "com.hkmc.micom.datc", "getVRClimateStatus", "int:8"},
+            {"vr9", "com.hkmc.micom.datc", "getVRClimateStatus", "int:9"},
+            {"vr10", "com.hkmc.micom.datc", "getVRClimateStatus", "int:10"},
+            {"vr11", "com.hkmc.micom.datc", "getVRClimateStatus", "int:11"},
+            {"vr12", "com.hkmc.micom.datc", "getVRClimateStatus", "int:12"},
+            {"vr13", "com.hkmc.micom.datc", "getVRClimateStatus", "int:13"},
+            {"vr22", "com.hkmc.micom.datc", "getVRClimateStatus", "int:22"},
+            {"vr41", "com.hkmc.micom.datc", "getVRClimateStatus", "int:41"},
+            {"vr42", "com.hkmc.micom.datc", "getVRClimateStatus", "int:42"},
+            {"vr43", "com.hkmc.micom.datc", "getVRClimateStatus", "int:43"},
+            {"seatWarmUsm", "com.hkmc.micom.usm", "getConvenience_SeatWarmer"},
             // 아래 둘은 누적거리처럼 (byte) 0 을 넘기는 조회 메서드. 이 차에서 값이 나오는지 미확인.
             {"startOdo", HSCAN, "getStartOdometer", "byte0"},   // 시동 걸 때 누적거리 → 이번 주행 거리
             {"curEco", HSCAN, "getCurrentFuelEconomy", "byte0"},// 연비 (km/L)
@@ -116,6 +132,7 @@ public class Main {
     static class Read {
         String key, service, method;
         boolean byteArg; // 인자로 (byte) 0 하나를 넘기는 조회 메서드
+        Integer intArg;  // 인자로 int 하나를 넘기는 조회 메서드 (번호로 고르는 조회)
         String field;    // 돌려받은 객체에서 이 필드만 씁니다
         Method m;
         Object target;
@@ -286,6 +303,7 @@ public class Main {
                 x.method = r[2];
                 x.byteArg = r.length > 3 && "byte0".equals(r[3]);
                 x.field = r.length > 3 && r[3].startsWith("field:") ? r[3].substring(6) : null;
+                x.intArg = r.length > 3 && r[3].startsWith("int:") ? Integer.valueOf(r[3].substring(4)) : null;
                 reads.add(x);
             }
         }
@@ -310,7 +328,8 @@ public class Main {
                 Object proxy = proxies.get(r.service);
                 Class<?> iface = ifaces.get(r.service);
                 if (proxy == null || iface == null) continue;
-                Method m = r.byteArg ? iface.getMethod(r.method, byte.class) : iface.getMethod(r.method);
+                Method m = r.byteArg ? iface.getMethod(r.method, byte.class)
+                        : r.intArg != null ? iface.getMethod(r.method, int.class) : iface.getMethod(r.method);
                 r.m = m;
                 r.target = proxy;
                 r.dead = false;
@@ -382,7 +401,8 @@ public class Main {
         }
         Future<Object> f = worker.submit(new Callable<Object>() {
             public Object call() throws Exception {
-                return r.byteArg ? r.m.invoke(r.target, (byte) 0) : r.m.invoke(r.target);
+                return r.byteArg ? r.m.invoke(r.target, (byte) 0)
+                        : r.intArg != null ? r.m.invoke(r.target, r.intArg) : r.m.invoke(r.target);
             }
         });
         try {

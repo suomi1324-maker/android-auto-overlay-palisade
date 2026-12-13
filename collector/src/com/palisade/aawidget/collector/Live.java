@@ -34,7 +34,10 @@ final class Live {
                     // 1.0.3: 공조 상태도 (풍량·바람 방향·AUTO·A/C·내외기·운전석 설정 온도). 바뀔 때만 옵니다.
                     "mAmbientTempC:ambient,mMainBlowerLevel:datcFan,mDrMode:datcMode,mAuto:datcAuto,mAcOnOff:datcAc,mIntake:datcIntake,mDrTempC:datcDrT", ""},
             // 드라이브 모드가 바뀔 때 오는 알림 (int 하나). 계기판 조사 0.1.1 에서 주차 중 -1 이 한 번 왔습니다.
-            {"com.hkmc.micom.bcm", "registerBCMListener", "onDriveModeChanged", "int:dmBcm", ""},
+            // 1.0.3: 같은 BCM 알림에서 좌석 열선 알림도 받습니다 (원래 값, 뜻은 실차 확인 전). int 알림은 쉼표로 여러 개.
+            {"com.hkmc.micom.bcm", "registerBCMListener",
+                    "onDriveModeChanged,onDrvSeatHeaterStatusChanged,onAstSeatHeaterStatusChanged,onRLSeatHeaterStatusChanged,onRRSeatHeaterStatusChanged",
+                    "int:dmBcm,seatEvDr,seatEvAs,seatEvRl,seatEvRr", ""},
             // 경고등 상태 (1.0.2, 디지털 계기판용): 1 = 꺼짐, 2 = 켜짐 (HSMILContant.MILStatus). 바뀔 때만 옵니다.
             {Main.HSCAN, "addMILStatusListener", "onNotiMILStatus",
                     "mABSStatus:milAbs,mACUStatus:milAirbag,mECSStatus:milEcs,mEMSStatus:milEngine,mEPBStatus:milEpb,"
@@ -152,17 +155,31 @@ final class Live {
         final Class<?> iface;
         final String[] w;
         int code = -1;
+        /** int 알림: 트랜잭션 번호 → {알림 함수, 출력 키} */
+        final Map<Integer, String[]> ints = new HashMap<Integer, String[]>();
 
         Rec(Class<?> iface, Class<?> stub, String[] w) {
             this.iface = iface;
             this.w = w;
             this.descriptor = iface.getName();
             attachInterface(null, descriptor); // 4.4: 없으면 Stub.asInterface 에서 NPE
-            try {
-                Field f = stub.getDeclaredField("TRANSACTION_" + w[2]);
-                f.setAccessible(true);
-                code = f.getInt(null);
-            } catch (Throwable ignored) {
+            if (w[3].startsWith("int:")) {
+                String[] names = w[2].split(","), keys = w[3].substring(4).split(",");
+                for (int i = 0; i < names.length && i < keys.length; i++) {
+                    try {
+                        Field f = stub.getDeclaredField("TRANSACTION_" + names[i]);
+                        f.setAccessible(true);
+                        ints.put(f.getInt(null), new String[]{names[i], keys[i]});
+                    } catch (Throwable ignored) {
+                    }
+                }
+            } else {
+                try {
+                    Field f = stub.getDeclaredField("TRANSACTION_" + w[2]);
+                    f.setAccessible(true);
+                    code = f.getInt(null);
+                } catch (Throwable ignored) {
+                }
             }
         }
 
@@ -173,7 +190,17 @@ final class Live {
                 return true;
             }
             try {
-                if (c == code) {
+                String[] ik = ints.get(c);
+                if (ik != null) {
+                    data.enforceInterface(descriptor);
+                    Method m = null;
+                    for (Method x : iface.getMethods()) if (x.getName().equals(ik[0])) m = x;
+                    Class<?>[] pt = m == null ? null : m.getParameterTypes();
+                    if (pt != null && pt.length == 1 && pt[0] == int.class) {
+                        values.put(ik[1], String.valueOf(data.readInt()));
+                        times.put(ik[1], System.currentTimeMillis());
+                    }
+                } else if (c == code) {
                     data.enforceInterface(descriptor);
                     Method m = null;
                     for (Method x : iface.getMethods()) if (x.getName().equals(w[2])) m = x;
@@ -201,6 +228,23 @@ final class Live {
                 celsius = unit == null || "0".equals(String.valueOf(unit)); // °F 면 온도는 버립니다
             }
             long now = System.currentTimeMillis();
+            // 1.0.3: 공조 알림에 시트·핸들 열선·통풍 칸이 있으면 원래 값을 같이 남깁니다 (dz + 필드 이름).
+            if ("com.hkmc.micom.datc".equals(w[0])) {
+                for (Class<?> k = o.getClass(); k != null && k != Object.class; k = k.getSuperclass()) {
+                    for (Field f : k.getDeclaredFields()) {
+                        if (!f.getName().matches("(?i).*(seat|heat|vent|cool|warm|strg|whl|hpt).*")) continue;
+                        if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                        try {
+                            f.setAccessible(true);
+                            Object v = f.get(o);
+                            if (v == null || v.getClass().isArray()) continue;
+                            values.put("dz" + f.getName(), String.valueOf(v));
+                            times.put("dz" + f.getName(), now);
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                }
+            }
             for (String pair : w[3].split(",")) {
                 String[] fk = pair.split(":");
                 if (!celsius && fk[0].toLowerCase().contains("temp")) continue;
@@ -228,7 +272,7 @@ final class Live {
     static void append(StringBuilder sb, long now) {
         for (Map.Entry<String, String> e : values.entrySet()) {
             Long t = times.get(e.getKey());
-            if (!"ambient".equals(e.getKey()) && !"dmBcm".equals(e.getKey()) && !e.getKey().startsWith("mil") && !e.getKey().startsWith("datc")
+            if (!"ambient".equals(e.getKey()) && !"dmBcm".equals(e.getKey()) && !e.getKey().startsWith("mil") && !e.getKey().startsWith("datc") && !e.getKey().startsWith("dz") && !e.getKey().startsWith("seatEv")
                     && (t == null || now - t > 20000L)) continue;
             sb.append(';').append(e.getKey()).append('=').append(e.getValue().replace(';', ',').replace('=', ':'));
         }
