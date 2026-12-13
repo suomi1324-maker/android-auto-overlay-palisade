@@ -194,7 +194,7 @@ public class OverlayService extends Service {
                 step();
             } catch (Throwable ignored) {
             }
-            h.postDelayed(this, 500L); // 1.0.3: 1초 → 0.5초 (수집기도 0.5초마다 읽음)
+            h.postDelayed(this, 250L); // 1.0.3: 1초 → 0.25초 (수집기는 속도·기어를 0.2초마다 읽음)
         }
     };
 

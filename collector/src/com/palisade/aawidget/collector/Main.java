@@ -187,6 +187,14 @@ public class Main {
     static final long PARK_POLL_MS = 10000L;
     /** 위젯이 읽는 동안의 조회 주기 (1.0.3: 1초 → 0.5초, 사용자 요청). */
     static final long ACTIVE_POLL_MS = 500L;
+    /** 1.0.3: 빨리 바뀌는 값만 0.2초마다 읽습니다. 나머지는 세 번에 한 번 (0.6초). */
+    static final long FAST_POLL_MS = 200L;
+    static final java.util.Set<String> FAST = new java.util.HashSet<String>(java.util.Arrays.asList(
+            "speed", "pgsP", "pgsR", "pgsN", "park", "accel", "steer", "longAcc"));
+
+    static void pollFast() {
+        for (Read r : reads) if (FAST.contains(r.key)) pollRead(r);
+    }
     /** 드라이브 모드 마지막 정상 값 (getIndividualDriveMode 가 가끔 15·빈 값을 줘서 표시가 깜빡이던 것, 1.0.3). */
     static String lastDm, lastTerrain;
 
@@ -319,8 +327,10 @@ public class Main {
                     Thread.sleep(PARK_POLL_MS);
                     continue;
                 }
-                if (tick % 120 == 0) bind(); // 순정 서비스가 재시작됐을 때 다시 붙습니다 (0.5초 × 120 = 1분).
-                pollOnce();
+                if (tick % 300 == 0) bind(); // 순정 서비스가 재시작됐을 때 다시 붙습니다 (0.2초 × 300 = 1분).
+                // 1.0.3: 속도·기어·페달·조향은 0.2초마다, 나머지는 0.6초마다 (사용자 요청)
+                if (tick % 3 == 0) pollOnce();
+                else pollFast();
                 holdDriveMode();
                 if (offNow()) {
                     if (offSince == 0) offSince = now;
@@ -336,7 +346,7 @@ public class Main {
                 tick++;
                 // 상태 창이 30초 넘게 안 읽으면(안드로이드 오토를 안 쓰는 중) 천천히 읽습니다.
                 boolean idle = System.currentTimeMillis() - lastClient > 30000L;
-                Thread.sleep(idle ? 5000 : ACTIVE_POLL_MS);
+                Thread.sleep(idle ? 5000 : FAST_POLL_MS);
             }
         } catch (Throwable t) {
             System.err.println("aawidget: " + t);
