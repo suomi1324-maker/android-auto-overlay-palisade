@@ -147,6 +147,31 @@ public class Main {
     static volatile boolean parked;
     static final long PARK_AFTER_MS = 10000L;
     static final long PARK_POLL_MS = 10000L;
+    /** 위젯이 읽는 동안의 조회 주기 (1.0.3: 1초 → 0.5초, 사용자 요청). */
+    static final long ACTIVE_POLL_MS = 500L;
+    /** 드라이브 모드 마지막 정상 값 (getIndividualDriveMode 가 가끔 15·빈 값을 줘서 표시가 깜빡이던 것, 1.0.3). */
+    static String lastDm, lastTerrain;
+
+    static void holdDriveMode() {
+        for (Read r : reads) {
+            if (r.key.equals("dmCur")) {
+                if (okMode(r.value)) lastDm = r.value;
+                else if (lastDm != null) r.value = lastDm;
+            } else if (r.key.equals("terrain")) {
+                if (okMode(r.value)) lastTerrain = r.value;
+                else if (lastTerrain != null) r.value = lastTerrain;
+            }
+        }
+    }
+
+    static boolean okMode(String v) {
+        try {
+            int x = Integer.parseInt(v.trim());
+            return x >= 0 && x < 15;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
     static ExecutorService worker = newWorker();
 
     static ExecutorService newWorker() {
@@ -249,8 +274,9 @@ public class Main {
                     Thread.sleep(PARK_POLL_MS);
                     continue;
                 }
-                if (tick % 60 == 0) bind(); // 순정 서비스가 재시작됐을 때 다시 붙습니다.
+                if (tick % 120 == 0) bind(); // 순정 서비스가 재시작됐을 때 다시 붙습니다 (0.5초 × 120 = 1분).
                 pollOnce();
+                holdDriveMode();
                 if (offNow()) {
                     if (offSince == 0) offSince = now;
                     if (now - offSince >= PARK_AFTER_MS) {
@@ -265,7 +291,7 @@ public class Main {
                 tick++;
                 // 상태 창이 30초 넘게 안 읽으면(안드로이드 오토를 안 쓰는 중) 천천히 읽습니다.
                 boolean idle = System.currentTimeMillis() - lastClient > 30000L;
-                Thread.sleep(idle ? 5000 : 1000);
+                Thread.sleep(idle ? 5000 : ACTIVE_POLL_MS);
             }
         } catch (Throwable t) {
             System.err.println("aawidget: " + t);
@@ -359,6 +385,8 @@ public class Main {
      */
     static void park() {
         parked = true;
+        lastDm = null;
+        lastTerrain = null;
         System.err.println("aawidget: ignition off, parking");
         String[] parts = {"Live", "NaviLive", "ObdLive"};
         for (String c : parts) {
