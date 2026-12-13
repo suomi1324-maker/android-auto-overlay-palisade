@@ -1408,7 +1408,8 @@ public class OverlayService extends Service {
         String src = s == null ? null : s.v.get("mediaSrc");
         String art = s == null ? null : s.v.get("mediaArt");
         boolean wantArt = prefs.getBoolean(K_MEDIA_ART, true);
-        String key = np + "|" + src + "|" + (wantArt ? art : "") + "|" + sec + "|" + miniStyle(prefs, MEDIA_POP_N, MS_SIZE);
+        String key = np + "|" + src + "|" + (wantArt ? art : "") + "|" + sec + "|" + miniStyle(prefs, MEDIA_POP_N, MS_SIZE)
+                + "|" + prefs.getInt(K_MEDIA_STYLE, 0);
         String old = lastMedia;
         lastMedia = np;
         if (!on || !shown || np == null) {
@@ -1480,7 +1481,61 @@ public class OverlayService extends Service {
         return 0xFFA78BFA;
     }
 
-    /** 카드: 왼쪽 앨범아트(없으면 음표 그림), 오른쪽 출처·제목·가수. 만질 수 없는 창이라 아래 화면 터치를 막지 않습니다. */
+    public static final String K_MEDIA_STYLE = "mediaStyle"; // 0 유리 알약, 1 앨범 색 카드, 2 한 줄 배너
+    public static final String[] MEDIA_STYLES = {"유리 알약", "앨범 색 카드", "한 줄 배너"};
+
+    /** 정사각형으로 자르고 모서리를 둥글게 (radius 가 side/2 면 동그라미). */
+    static android.graphics.Bitmap roundArt(android.graphics.Bitmap src, int side, float radius) {
+        android.graphics.Bitmap out = android.graphics.Bitmap.createBitmap(side, side, android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas c = new android.graphics.Canvas(out);
+        android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.FILTER_BITMAP_FLAG);
+        int w = src.getWidth(), h = src.getHeight(), m = Math.min(w, h);
+        android.graphics.Rect from = new android.graphics.Rect((w - m) / 2, (h - m) / 2, (w - m) / 2 + m, (h - m) / 2 + m);
+        android.graphics.RectF to = new android.graphics.RectF(0, 0, side, side);
+        c.drawRoundRect(to, radius, radius, p);
+        p.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_IN));
+        c.drawBitmap(src, from, to, p);
+        return out;
+    }
+
+    /** 앨범아트 두 곳(왼쪽 위·오른쪽 아래)의 평균색을 어둡게 해서 배경 그라데이션으로. */
+    static int[] artColors(android.graphics.Bitmap b, int fallback) {
+        if (b == null) return new int[]{dim(fallback, 0.55f), 0xFF1E1B4B};
+        android.graphics.Bitmap t = android.graphics.Bitmap.createScaledBitmap(b, 2, 2, true);
+        return new int[]{dim(t.getPixel(0, 0), 0.6f), dim(t.getPixel(1, 1), 0.4f)};
+    }
+
+    static int dim(int c, float f) {
+        return 0xFF000000 | (Math.round(Color.red(c) * f) << 16) | (Math.round(Color.green(c) * f) << 8) | Math.round(Color.blue(c) * f);
+    }
+
+    /** 앨범아트 칸: 그림이 있으면 둥글린 그림, 없으면 출처 색 그라데이션 위에 음표. */
+    private View coverView(android.graphics.Bitmap b, int side, float radius, int accent, float k) {
+        if (b != null) {
+            android.widget.ImageView iv = new android.widget.ImageView(this);
+            iv.setImageBitmap(roundArt(b, side, radius));
+            return iv;
+        }
+        TextView note = new TextView(this);
+        note.setText("♪");
+        note.setTextColor(0xFFFFFFFF);
+        note.setGravity(Gravity.CENTER);
+        note.setTextSize(TypedValue.COMPLEX_UNIT_PX, Math.round(side * 0.5f));
+        GradientDrawable nb = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{accent, 0xFF4338CA});
+        nb.setCornerRadius(radius);
+        note.setBackgroundDrawable(nb);
+        return note;
+    }
+
+    private TextView ellipsized(String s, float size, int color, boolean bold, float k) {
+        TextView t = acText(s, size, color);
+        if (!bold) t.setTypeface(Typeface.DEFAULT);
+        t.setMaxWidth(Math.round(620 * k));
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        return t;
+    }
+
+    /** 곡 정보 팝업 (디자인 3가지 중 설정값). 만질 수 없는 창이라 아래 화면 터치를 막지 않습니다. */
     private void addMediaView(String np, String src, String art, String key) {
         try {
             DisplayMetrics dm = getResources().getDisplayMetrics();
@@ -1498,69 +1553,98 @@ public class OverlayService extends Service {
                 title = np.substring(0, dash);
                 artist = np.substring(dash + 3);
             }
+            boolean hasArtist = artist != null && artist.length() > 0;
             int accent = srcColor(src);
+            boolean wantArt = prefs.getBoolean(K_MEDIA_ART, true);
+            android.graphics.Bitmap b = wantArt ? loadArt(art) : null;
+            int style = prefs.getInt(K_MEDIA_STYLE, 0);
             LinearLayout card = new LinearLayout(this);
             card.setOrientation(LinearLayout.HORIZONTAL);
             card.setGravity(Gravity.CENTER_VERTICAL);
-            GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xF21E1B4B, 0xF20F172A});
-            bg.setCornerRadius(Math.round(30 * k));
-            bg.setStroke(Math.max(1, Math.round(2 * k)), (accent & 0x00FFFFFF) | 0x66000000);
-            card.setBackgroundDrawable(bg);
-            int pad = Math.round(16 * k);
-            card.setPadding(pad, pad, Math.round(34 * k), pad);
-            int side = Math.round(112 * k);
-            boolean wantArt = prefs.getBoolean(K_MEDIA_ART, true);
-            if (wantArt) {
-                android.graphics.Bitmap b = loadArt(art);
-                View cover;
-                if (b != null) {
-                    android.widget.ImageView iv = new android.widget.ImageView(this);
-                    iv.setImageBitmap(b);
-                    iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
-                    cover = iv;
-                } else {
-                    // 앨범아트가 없으면 출처 색 그라데이션 위에 음표
-                    TextView note = new TextView(this);
-                    note.setText("♪");
-                    note.setTextColor(0xFFFFFFFF);
-                    note.setGravity(Gravity.CENTER);
-                    note.setTextSize(TypedValue.COMPLEX_UNIT_PX, Math.round(60 * k));
-                    GradientDrawable nb = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{accent, 0xFF4338CA});
-                    nb.setCornerRadius(Math.round(20 * k));
-                    note.setBackgroundDrawable(nb);
-                    cover = note;
-                }
-                LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(side, side);
-                cp.rightMargin = Math.round(22 * k);
-                card.addView(cover, cp);
-            } else {
-                // 앨범아트를 끄면 왼쪽에 출처 색 막대
-                View bar = new View(this);
-                GradientDrawable bb = new GradientDrawable();
-                bb.setColor(accent);
-                bb.setCornerRadius(Math.round(4 * k));
-                bar.setBackgroundDrawable(bb);
-                LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(Math.round(8 * k), Math.round(84 * k));
-                bp.leftMargin = Math.round(8 * k);
-                bp.rightMargin = Math.round(22 * k);
-                card.addView(bar, bp);
-            }
             LinearLayout col = new LinearLayout(this);
             col.setOrientation(LinearLayout.VERTICAL);
-            TextView srcT = acText(srcName(src), 17 * k, accent);
-            col.addView(srcT);
-            TextView tt = acText(title, 34 * k, 0xFFFFFFFF);
-            tt.setMaxWidth(Math.round(620 * k));
-            tt.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            col.addView(tt);
-            if (artist != null && artist.length() > 0) {
-                TextView at = acText(artist, 24 * k, 0xFFCBD5E1);
-                at.setTypeface(Typeface.DEFAULT);
-                at.setMaxWidth(Math.round(620 * k));
-                at.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                col.addView(at);
+            if (style == 1) {
+                // 2. 앨범 색 카드: 앨범아트 색 그라데이션 배경, 큰 그림·큰 제목
+                GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, artColors(b, accent));
+                bg.setCornerRadius(Math.round(32 * k));
+                card.setBackgroundDrawable(bg);
+                int pad = Math.round(28 * k);
+                card.setPadding(pad, pad, Math.round(48 * k), pad);
+                if (wantArt) {
+                    int side = Math.round(160 * k);
+                    LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(side, side);
+                    cp.rightMargin = Math.round(30 * k);
+                    card.addView(coverView(b, side, 22 * k, accent, k), cp);
+                }
+                TextView st = acText(srcName(src), 18 * k, 0xD9FFFFFF);
+                st.setTypeface(Typeface.DEFAULT);
+                col.addView(st);
+                col.addView(ellipsized(title, 44 * k, 0xFFFFFFFF, true, k));
+                if (hasArtist) col.addView(ellipsized(artist, 26 * k, 0xE6FFFFFF, false, k));
+                card.addView(col);
+            } else if (style == 2) {
+                // 3. 한 줄 배너: 얇게, 왼쪽 앨범아트, ♪ 제목 · 가수, 출처 칩
+                GradientDrawable bg = new GradientDrawable();
+                bg.setColor(0xF20B1220);
+                bg.setCornerRadius(Math.round(18 * k));
+                bg.setStroke(Math.max(1, Math.round(2 * k)), (accent & 0x00FFFFFF) | 0x66000000);
+                card.setBackgroundDrawable(bg);
+                card.setPadding(0, 0, Math.round(28 * k), 0);
+                int side = Math.round(88 * k);
+                if (wantArt) card.addView(coverView(b, side, 18 * k, accent, k), new LinearLayout.LayoutParams(side, side));
+                else card.setPadding(Math.round(28 * k), Math.round(22 * k), Math.round(28 * k), Math.round(22 * k));
+                LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                gap.leftMargin = Math.round(18 * k);
+                card.addView(acText("♪", 30 * k, accent), gap);
+                card.addView(ellipsized(title, 30 * k, 0xFFFFFFFF, true, k), gap);
+                if (hasArtist) {
+                    card.addView(acText("·", 30 * k, 0xFF475569), gap);
+                    card.addView(ellipsized(artist, 28 * k, 0xFF94A3B8, false, k), gap);
+                }
+                TextView chip = acText(src == null ? "♫" : src, 16 * k, 0xFF0B1220);
+                GradientDrawable cb = new GradientDrawable();
+                cb.setColor(accent);
+                cb.setCornerRadius(Math.round(8 * k));
+                chip.setBackgroundDrawable(cb);
+                chip.setPadding(Math.round(10 * k), Math.round(3 * k), Math.round(10 * k), Math.round(3 * k));
+                card.addView(chip, gap);
+            } else {
+                // 1. 유리 알약: 반투명, 동그란 앨범아트, 재생 막대
+                GradientDrawable bg = new GradientDrawable();
+                bg.setColor(0xCC1E293B);
+                bg.setCornerRadius(Math.round(80 * k));
+                bg.setStroke(Math.max(1, Math.round(2 * k)), 0x40FFFFFF);
+                card.setBackgroundDrawable(bg);
+                int pad = Math.round(12 * k);
+                card.setPadding(pad, pad, Math.round(40 * k), pad);
+                if (wantArt) {
+                    int side = Math.round(84 * k);
+                    LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(side, side);
+                    cp.rightMargin = Math.round(22 * k);
+                    card.addView(coverView(b, side, side / 2f, accent, k), cp);
+                } else {
+                    card.setPadding(Math.round(40 * k), Math.round(18 * k), Math.round(40 * k), Math.round(18 * k));
+                }
+                col.addView(ellipsized(title, 32 * k, 0xFFFFFFFF, true, k));
+                if (hasArtist) col.addView(ellipsized(artist, 24 * k, 0xFFE2E8F0, false, k));
+                card.addView(col);
+                LinearLayout eq = new LinearLayout(this);
+                eq.setGravity(Gravity.BOTTOM);
+                int[] hs = {14, 30, 20, 34};
+                for (int x : hs) {
+                    View bar = new View(this);
+                    GradientDrawable bb = new GradientDrawable();
+                    bb.setColor(accent);
+                    bb.setCornerRadius(Math.round(3 * k));
+                    bar.setBackgroundDrawable(bb);
+                    LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(Math.round(6 * k), Math.round(x * k));
+                    bp.leftMargin = Math.round(5 * k);
+                    eq.addView(bar, bp);
+                }
+                LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, Math.round(34 * k));
+                ep.leftMargin = Math.round(18 * k);
+                card.addView(eq, ep);
             }
-            card.addView(col);
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
                     WindowManager.LayoutParams.WRAP_CONTENT,
                     WindowManager.LayoutParams.WRAP_CONTENT,
