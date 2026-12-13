@@ -1002,6 +1002,79 @@ public class SettingsActivity extends Activity {
         acRow.addView(aPlus, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.5f));
         itemBox.addView(acRow, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
+        // 미디어 팝업 (1.0.3): 곡이 바뀌면 위 가운데에. 시간(초)·고정·앨범아트·크기.
+        itemBox.addView(label("미디어 팝업 (곡이 바뀌면 위 가운데)"));
+        LinearLayout mdRow = row();
+        mdRow.setGravity(Gravity.CENTER_VERTICAL);
+        final boolean mdOn = prefs.getBoolean(OverlayService.K_MEDIA_POP, true);
+        Button mdBt = choice(mdOn ? "팝업 켜짐" : "팝업 꺼짐", mdOn);
+        mdBt.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                prefs.edit().putBoolean(OverlayService.K_MEDIA_POP, !mdOn).commit();
+                changed();
+            }
+        });
+        mdRow.addView(mdBt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.4f));
+        Button mMinus = button("−");
+        mMinus.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                stepMiniSize(OverlayService.MEDIA_POP_N, -OverlayService.MINI_SIZE_STEP);
+            }
+        });
+        TextView msz = new I18n.Text(this);
+        msz.setText("크기 " + OverlayService.miniStyle(prefs, OverlayService.MEDIA_POP_N, OverlayService.MS_SIZE) + "%");
+        msz.setTextColor(Color.WHITE);
+        msz.setGravity(Gravity.CENTER);
+        msz.setTextSize(TypedValue.COMPLEX_UNIT_PX, 24);
+        Button mPlus = button("+");
+        mPlus.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                stepMiniSize(OverlayService.MEDIA_POP_N, OverlayService.MINI_SIZE_STEP);
+            }
+        });
+        mdRow.addView(mMinus, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.5f));
+        mdRow.addView(msz, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        mdRow.addView(mPlus, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.5f));
+        itemBox.addView(mdRow, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout mdRow2 = row();
+        mdRow2.setGravity(Gravity.CENTER_VERTICAL);
+        final int mdSec = prefs.getInt(OverlayService.K_MEDIA_SEC, OverlayService.MEDIA_SEC_DEFAULT);
+        Button sMinus = button("−");
+        sMinus.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                // 1초씩 줄이다 0 이 되면 "고정"
+                prefs.edit().putInt(OverlayService.K_MEDIA_SEC, Math.max(0, mdSec - 1)).commit();
+                changed();
+            }
+        });
+        TextView ssec = new I18n.Text(this);
+        ssec.setText(mdSec == 0 ? "고정 (계속 표시)" : mdSec + "초 표시");
+        ssec.setTextColor(Color.WHITE);
+        ssec.setGravity(Gravity.CENTER);
+        ssec.setTextSize(TypedValue.COMPLEX_UNIT_PX, 24);
+        Button sPlus = button("+");
+        sPlus.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                prefs.edit().putInt(OverlayService.K_MEDIA_SEC, Math.min(OverlayService.MEDIA_SEC_MAX, mdSec + 1)).commit();
+                changed();
+            }
+        });
+        final boolean artOn = prefs.getBoolean(OverlayService.K_MEDIA_ART, true);
+        Button artBt = choice(artOn ? "앨범아트 켜짐" : "앨범아트 꺼짐", artOn);
+        artBt.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                prefs.edit().putBoolean(OverlayService.K_MEDIA_ART, !artOn).commit();
+                changed();
+            }
+        });
+        mdRow2.addView(sMinus, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.5f));
+        mdRow2.addView(ssec, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        mdRow2.addView(sPlus, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.5f));
+        mdRow2.addView(artBt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.4f));
+        itemBox.addView(mdRow2, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        itemBox.addView(small("앨범아트는 블루투스 음악만 나와요 (안드로이드 오토·라디오는 헤드유닛이 그림을 파일로 남기지 않아 음표 그림)."));
         // 작은 창 4개: 창마다 값 4개까지 (1개 = 크게, 2개 = 가로, 3~4개 = 2×2). 모두 없음이면 창을 띄우지 않습니다.
         itemBox.addView(label("작은 창 4개 (창마다 값 4개까지, 겹쳐도 됨 · 끌어서 옮김)"));
         for (int m = 1; m <= OverlayService.MINI_COUNT; m++) {
