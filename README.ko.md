@@ -10,6 +10,8 @@
 
 ![구간단속·단속 카메라 표시 (순정 내비)](docs/camera.png)
 
+![미디어 팝업 디자인 3가지](docs/media.png)
+
 ![디지털 계기판 테마 (숨기기·원클릭 복귀)](docs/cluster.png)
 
 ![항목마다 표시줄 고르기](docs/lines.png)

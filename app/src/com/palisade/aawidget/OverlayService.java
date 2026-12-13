@@ -194,7 +194,7 @@ public class OverlayService extends Service {
                 step();
             } catch (Throwable ignored) {
             }
-            h.postDelayed(this, 1000L);
+            h.postDelayed(this, 250L); // 1.0.3: 1초 → 0.25초 (수집기는 속도·기어를 0.2초마다 읽음)
         }
     };
 
@@ -213,9 +213,25 @@ public class OverlayService extends Service {
             return;
         }
         fetchAsync();
+        VehicleState.nowPlaying = nowPlaying(state);
         if (!shown) addWindow();
         if (shown) syncMinis();
         render();
+        syncCamPop();
+        checkClimate();
+        checkMedia();
+    }
+
+    /**
+     * 곡 정보 "제목 - 가수" (1.0.3): 헤드유닛 미디어 연결(RemoteController)이 있으면 그것, 없으면 수집기가
+     * 순정 블루투스·라디오 화면 로그에서 읽은 값, 그것도 없으면 안드로이드 오토·카플레이 알림.
+     */
+    static String nowPlaying(VehicleState s) {
+        String rt = MediaListener.title;
+        if (rt != null && rt.trim().length() > 0) return MediaListener.nowPlaying();
+        String t = s == null ? null : s.v.get("mediaT"), a = s == null ? null : s.v.get("mediaA");
+        if (t != null && t.trim().length() > 0) return a == null || a.trim().length() == 0 ? t.trim() : t.trim() + " - " + a.trim();
+        return MediaListener.nowPlaying();
     }
 
     private String lastNoted = "";
@@ -1305,6 +1321,501 @@ public class OverlayService extends Service {
         else t.setShadowLayer(0, 0, 0, 0);
     }
 
+    // ------------------------------------------------------------ 단속 카메라 팝업 (1.0.3)
+    public static final String K_CAM_POP = "camPopup"; // 단속 카메라·구간단속을 따로 뜨는 팝업으로 (기본 켬)
+    /** 팝업 위치·크기는 작은 창 9번 자리 이름(mini9_x, mini9_y, mini9_size)에 저장합니다. */
+    public static final int CAM_POP_N = 9;
+    private final Mini camMini = new Mini(CAM_POP_N);
+    private CameraPopView camView;
+
+    boolean camPopOn() {
+        return prefs.getBoolean(K_CAM_POP, true);
+    }
+
+    /** 단속 카메라 앞이거나 구간단속 안일 때만 팝업을 띄웁니다. 디지털 계기판 테마는 자기 칸이 있어 띄우지 않습니다. */
+    private void syncCamPop() {
+        VehicleState s = state;
+        boolean want = shown && camPopOn() && !Theme.get(prefs.getInt(K_THEME, 0)).fullScreen
+                && s != null && s.camera() != null;
+        String key = miniStyle(prefs, CAM_POP_N, MS_SIZE) + "|" + prefs.getInt(K_ALPHA, 80) + "|" + prefs.getInt(K_SIZE, 100);
+        if (camView != null && (!want || !key.equals(camMini.keys))) removeCamPop();
+        if (!want) return;
+        try {
+            if (camView == null) {
+                float sz = Math.max(MINI_SIZE_MIN, Math.min(MINI_SIZE_MAX, miniStyle(prefs, CAM_POP_N, MS_SIZE))) / 100f;
+                camView = new CameraPopView(this, scale() * sz, Math.max(0, Math.min(100, prefs.getInt(K_ALPHA, 80))));
+                camView.set(s);
+                WindowManager.LayoutParams lp = params();
+                lp.gravity = Gravity.TOP | Gravity.LEFT;
+                int x = prefs.getInt(camMini.pre + "x", -1), y = prefs.getInt(camMini.pre + "y", -1);
+                lp.x = x >= 0 ? x : px(24);
+                lp.y = y >= 0 ? y : px(220);
+                lp.width = camView.wantW();
+                lp.height = camView.wantH();
+                lp.setTitle("PalisadeAaWidgetCamera");
+                wm.addView(camView, lp);
+                camMini.view = camView;
+                camMini.lp = lp;
+                camMini.keys = key;
+                attachDrag(camView, camMini);
+                camView.setOnLongClickListener(new View.OnLongClickListener() {
+                    public boolean onLongClick(View v) {
+                        Intent i = new Intent(OverlayService.this, SettingsActivity.class);
+                        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(i);
+                        return true;
+                    }
+                });
+            } else if (camView.set(s)) { // 카메라 ↔ 구간: 창 높이가 바뀜
+                camMini.lp.height = camView.wantH();
+                wm.updateViewLayout(camView, camMini.lp);
+            }
+        } catch (Throwable t) {
+            removeCamPop();
+        }
+    }
+
+    // ------------------------------------------------------------ 미디어 팝업 (1.0.3)
+    public static final String K_MEDIA_POP = "mediaPopup";   // 곡이 바뀌면 위 가운데에 (기본 켬)
+    public static final String K_MEDIA_SEC = "mediaPopSec";  // 보이는 시간 초, 0 = 고정 (기본 5)
+    public static final String K_MEDIA_ART = "mediaArtOn";   // 앨범아트 (기본 켬)
+    public static final int MEDIA_POP_N = 11;               // 크기는 mini11_size
+    public static final int MEDIA_SEC_DEFAULT = 5, MEDIA_SEC_MAX = 60;
+    static final String ART_FILE = "/data/local/tmp/palisade-aawidget/media-art.jpg";
+    private String lastMedia, mediaShownKey;
+    private View mediaView;
+    private android.graphics.Bitmap artBmp;
+    private String artSeq;
+    private final Runnable hideMedia = new Runnable() {
+        public void run() {
+            if (mediaView != null) {
+                try {
+                    wm.removeView(mediaView);
+                } catch (Throwable ignored) {
+                }
+                mediaView = null;
+                mediaShownKey = null;
+            }
+        }
+    };
+
+    /** 곡이 바뀌면 팝업을 띄웁니다. 고정(0초)이면 곡이 있는 동안 계속 둡니다. */
+    private void checkMedia() {
+        VehicleState s = state;
+        String np = VehicleState.nowPlaying;
+        boolean on = prefs.getBoolean(K_MEDIA_POP, true);
+        int sec = prefs.getInt(K_MEDIA_SEC, MEDIA_SEC_DEFAULT);
+        String src = s == null ? null : s.v.get("mediaSrc");
+        String art = s == null ? null : s.v.get("mediaArt");
+        boolean wantArt = prefs.getBoolean(K_MEDIA_ART, true);
+        String key = np + "|" + src + "|" + (wantArt ? art : "") + "|" + sec + "|" + miniStyle(prefs, MEDIA_POP_N, MS_SIZE)
+                + "|" + prefs.getInt(K_MEDIA_STYLE, 0);
+        String old = lastMedia;
+        lastMedia = np;
+        if (!on || !shown || np == null) {
+            if (mediaView != null && (!on || np == null || !shown)) {
+                h.removeCallbacks(hideMedia);
+                hideMedia.run();
+            }
+            return;
+        }
+        boolean songChanged = old != null && !old.equals(np);
+        if (sec == 0) {
+            if (!key.equals(mediaShownKey)) showMedia(np, src, wantArt ? art : null, 0, key);
+        } else if (songChanged) {
+            showMedia(np, src, wantArt ? art : null, sec, key);
+        } else if (mediaView != null && !key.equals(mediaShownKey)) {
+            // 앨범아트가 곡보다 늦게 오면 보이는 동안만 다시 그립니다 (시간은 늘리지 않음)
+            showMediaKeep(np, src, wantArt ? art : null, key);
+        }
+    }
+
+    private void showMediaKeep(String np, String src, String art, String key) {
+        View keep = mediaView;
+        if (keep == null) return;
+        try {
+            wm.removeView(keep);
+        } catch (Throwable ignored) {
+        }
+        mediaView = null;
+        addMediaView(np, src, art, key);
+    }
+
+    private void showMedia(String np, String src, String art, int sec, String key) {
+        h.removeCallbacks(hideMedia);
+        hideMedia.run();
+        addMediaView(np, src, art, key);
+        if (sec > 0 && mediaView != null) h.postDelayed(hideMedia, sec * 1000L);
+    }
+
+    private android.graphics.Bitmap loadArt(String seq) {
+        if (seq == null) return null;
+        if (seq.equals(artSeq) && artBmp != null) return artBmp;
+        try {
+            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+            o.inSampleSize = 1;
+            android.graphics.Bitmap b = android.graphics.BitmapFactory.decodeFile(ART_FILE, o);
+            if (b == null) return null;
+            artBmp = b;
+            artSeq = seq;
+            return b;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    static String srcName(String src) {
+        if ("BT".equals(src)) return "BLUETOOTH";
+        if ("AA".equals(src)) return "ANDROID AUTO";
+        if ("CP".equals(src)) return "CARPLAY";
+        if ("RADIO".equals(src)) return "RADIO";
+        if ("USB".equals(src)) return "USB";
+        return "NOW PLAYING";
+    }
+
+    static int srcColor(String src) {
+        if ("BT".equals(src)) return 0xFF60A5FA;
+        if ("AA".equals(src)) return 0xFF34D399;
+        if ("CP".equals(src)) return 0xFFF472B6;
+        if ("RADIO".equals(src)) return 0xFFFBBF24;
+        return 0xFFA78BFA;
+    }
+
+    public static final String K_MEDIA_STYLE = "mediaStyle"; // 0 유리 알약, 1 앨범 색 카드, 2 한 줄 배너
+    public static final String[] MEDIA_STYLES = {"유리 알약", "앨범 색 카드", "한 줄 배너"};
+
+    /** 정사각형으로 자르고 모서리를 둥글게 (radius 가 side/2 면 동그라미). */
+    static android.graphics.Bitmap roundArt(android.graphics.Bitmap src, int side, float radius) {
+        android.graphics.Bitmap out = android.graphics.Bitmap.createBitmap(side, side, android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas c = new android.graphics.Canvas(out);
+        android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.FILTER_BITMAP_FLAG);
+        int w = src.getWidth(), h = src.getHeight(), m = Math.min(w, h);
+        android.graphics.Rect from = new android.graphics.Rect((w - m) / 2, (h - m) / 2, (w - m) / 2 + m, (h - m) / 2 + m);
+        android.graphics.RectF to = new android.graphics.RectF(0, 0, side, side);
+        c.drawRoundRect(to, radius, radius, p);
+        p.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_IN));
+        c.drawBitmap(src, from, to, p);
+        return out;
+    }
+
+    /** 앨범아트 두 곳(왼쪽 위·오른쪽 아래)의 평균색을 어둡게 해서 배경 그라데이션으로. */
+    static int[] artColors(android.graphics.Bitmap b, int fallback) {
+        if (b == null) return new int[]{dim(fallback, 0.55f), 0xFF1E1B4B};
+        android.graphics.Bitmap t = android.graphics.Bitmap.createScaledBitmap(b, 2, 2, true);
+        return new int[]{dim(t.getPixel(0, 0), 0.6f), dim(t.getPixel(1, 1), 0.4f)};
+    }
+
+    static int dim(int c, float f) {
+        return 0xFF000000 | (Math.round(Color.red(c) * f) << 16) | (Math.round(Color.green(c) * f) << 8) | Math.round(Color.blue(c) * f);
+    }
+
+    /** 앨범아트 칸: 그림이 있으면 둥글린 그림, 없으면 출처 색 그라데이션 위에 음표. */
+    private View coverView(android.graphics.Bitmap b, int side, float radius, int accent, float k) {
+        if (b != null) {
+            android.widget.ImageView iv = new android.widget.ImageView(this);
+            iv.setImageBitmap(roundArt(b, side, radius));
+            return iv;
+        }
+        TextView note = new TextView(this);
+        note.setText("♪");
+        note.setTextColor(0xFFFFFFFF);
+        note.setGravity(Gravity.CENTER);
+        note.setTextSize(TypedValue.COMPLEX_UNIT_PX, Math.round(side * 0.5f));
+        GradientDrawable nb = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{accent, 0xFF4338CA});
+        nb.setCornerRadius(radius);
+        note.setBackgroundDrawable(nb);
+        return note;
+    }
+
+    private TextView ellipsized(String s, float size, int color, boolean bold, float k) {
+        TextView t = acText(s, size, color);
+        if (!bold) t.setTypeface(Typeface.DEFAULT);
+        t.setMaxWidth(Math.round(620 * k));
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        return t;
+    }
+
+    /** 곡 정보 팝업 (디자인 3가지 중 설정값). 만질 수 없는 창이라 아래 화면 터치를 막지 않습니다. */
+    private void addMediaView(String np, String src, String art, String key) {
+        try {
+            DisplayMetrics dm = getResources().getDisplayMetrics();
+            float k = Math.max(dm.widthPixels, dm.heightPixels) / 1920f
+                    * Math.max(MINI_SIZE_MIN, Math.min(MINI_SIZE_MAX, miniStyle(prefs, MEDIA_POP_N, MS_SIZE))) / 100f;
+            String title = np, artist = null;
+            int dash = np.indexOf(" - ");
+            VehicleState s = state;
+            String t0 = s == null ? null : s.v.get("mediaT");
+            if (t0 != null && np.startsWith(t0.trim())) {
+                title = t0.trim();
+                String a0 = s.v.get("mediaA");
+                artist = a0 == null ? null : a0.trim();
+            } else if (dash > 0) {
+                title = np.substring(0, dash);
+                artist = np.substring(dash + 3);
+            }
+            boolean hasArtist = artist != null && artist.length() > 0;
+            int accent = srcColor(src);
+            boolean wantArt = prefs.getBoolean(K_MEDIA_ART, true);
+            android.graphics.Bitmap b = wantArt ? loadArt(art) : null;
+            int style = prefs.getInt(K_MEDIA_STYLE, 0);
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.HORIZONTAL);
+            card.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
+            if (style == 1) {
+                // 2. 앨범 색 카드: 앨범아트 색 그라데이션 배경, 큰 그림·큰 제목
+                GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, artColors(b, accent));
+                bg.setCornerRadius(Math.round(32 * k));
+                card.setBackgroundDrawable(bg);
+                int pad = Math.round(28 * k);
+                card.setPadding(pad, pad, Math.round(48 * k), pad);
+                if (wantArt) {
+                    int side = Math.round(160 * k);
+                    LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(side, side);
+                    cp.rightMargin = Math.round(30 * k);
+                    card.addView(coverView(b, side, 22 * k, accent, k), cp);
+                }
+                TextView st = acText(srcName(src), 18 * k, 0xD9FFFFFF);
+                st.setTypeface(Typeface.DEFAULT);
+                col.addView(st);
+                col.addView(ellipsized(title, 44 * k, 0xFFFFFFFF, true, k));
+                if (hasArtist) col.addView(ellipsized(artist, 26 * k, 0xE6FFFFFF, false, k));
+                card.addView(col);
+            } else if (style == 2) {
+                // 3. 한 줄 배너: 얇게, 왼쪽 앨범아트, ♪ 제목 · 가수, 출처 칩
+                GradientDrawable bg = new GradientDrawable();
+                bg.setColor(0xF20B1220);
+                bg.setCornerRadius(Math.round(18 * k));
+                bg.setStroke(Math.max(1, Math.round(2 * k)), (accent & 0x00FFFFFF) | 0x66000000);
+                card.setBackgroundDrawable(bg);
+                card.setPadding(0, 0, Math.round(28 * k), 0);
+                int side = Math.round(88 * k);
+                if (wantArt) card.addView(coverView(b, side, 18 * k, accent, k), new LinearLayout.LayoutParams(side, side));
+                else card.setPadding(Math.round(28 * k), Math.round(22 * k), Math.round(28 * k), Math.round(22 * k));
+                LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                gap.leftMargin = Math.round(18 * k);
+                card.addView(acText("♪", 30 * k, accent), gap);
+                card.addView(ellipsized(title, 30 * k, 0xFFFFFFFF, true, k), gap);
+                if (hasArtist) {
+                    card.addView(acText("·", 30 * k, 0xFF475569), gap);
+                    card.addView(ellipsized(artist, 28 * k, 0xFF94A3B8, false, k), gap);
+                }
+                TextView chip = acText(src == null ? "♫" : src, 16 * k, 0xFF0B1220);
+                GradientDrawable cb = new GradientDrawable();
+                cb.setColor(accent);
+                cb.setCornerRadius(Math.round(8 * k));
+                chip.setBackgroundDrawable(cb);
+                chip.setPadding(Math.round(10 * k), Math.round(3 * k), Math.round(10 * k), Math.round(3 * k));
+                card.addView(chip, gap);
+            } else {
+                // 1. 유리 알약: 반투명, 동그란 앨범아트, 재생 막대
+                GradientDrawable bg = new GradientDrawable();
+                bg.setColor(0xCC1E293B);
+                bg.setCornerRadius(Math.round(80 * k));
+                bg.setStroke(Math.max(1, Math.round(2 * k)), 0x40FFFFFF);
+                card.setBackgroundDrawable(bg);
+                int pad = Math.round(12 * k);
+                card.setPadding(pad, pad, Math.round(40 * k), pad);
+                if (wantArt) {
+                    int side = Math.round(84 * k);
+                    LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(side, side);
+                    cp.rightMargin = Math.round(22 * k);
+                    card.addView(coverView(b, side, side / 2f, accent, k), cp);
+                } else {
+                    card.setPadding(Math.round(40 * k), Math.round(18 * k), Math.round(40 * k), Math.round(18 * k));
+                }
+                col.addView(ellipsized(title, 32 * k, 0xFFFFFFFF, true, k));
+                if (hasArtist) col.addView(ellipsized(artist, 24 * k, 0xFFE2E8F0, false, k));
+                card.addView(col);
+                LinearLayout eq = new LinearLayout(this);
+                eq.setGravity(Gravity.BOTTOM);
+                int[] hs = {14, 30, 20, 34};
+                for (int x : hs) {
+                    View bar = new View(this);
+                    GradientDrawable bb = new GradientDrawable();
+                    bb.setColor(accent);
+                    bb.setCornerRadius(Math.round(3 * k));
+                    bar.setBackgroundDrawable(bb);
+                    LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(Math.round(6 * k), Math.round(x * k));
+                    bp.leftMargin = Math.round(5 * k);
+                    eq.addView(bar, bp);
+                }
+                LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, Math.round(34 * k));
+                ep.leftMargin = Math.round(18 * k);
+                card.addView(eq, ep);
+            }
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.TYPE_SYSTEM_ALERT,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT);
+            lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            lp.y = Math.round(28 * k);
+            lp.setTitle("PalisadeAaWidgetMedia");
+            wm.addView(card, lp);
+            mediaView = card;
+            mediaShownKey = key;
+        } catch (Throwable ignored) {
+            mediaView = null;
+        }
+    }
+
+    // ------------------------------------------------------------ 공조 팝업 (1.0.3)
+    public static final String K_AC_POP = "acPopup"; // 풍량·방향·AUTO·A/C 가 바뀌면 아래 가운데에 4초 (기본 켬)
+    private String lastClimate;
+    private View acView;
+    private final Runnable hideAc = new Runnable() {
+        public void run() {
+            if (acView != null) {
+                try {
+                    wm.removeView(acView);
+                } catch (Throwable ignored) {
+                }
+                acView = null;
+            }
+        }
+    };
+
+    /** 공조 상태가 바뀌면 팝업을 띄웁니다. 처음 받은 값(화면이 막 뜬 때)에는 띄우지 않습니다. */
+    private void checkClimate() {
+        VehicleState s = state;
+        String c = s == null ? null : s.climate();
+        if (c == null) return;
+        String old = lastClimate;
+        lastClimate = c;
+        if (old == null || old.equals(c) || !shown || !prefs.getBoolean(K_AC_POP, true)) return;
+        showClimate(s);
+    }
+
+    private void showClimate(VehicleState s) {
+        h.removeCallbacks(hideAc);
+        hideAc.run();
+        try {
+            DisplayMetrics dm = getResources().getDisplayMetrics();
+            float k = Math.max(dm.widthPixels, dm.heightPixels) / 1920f
+                    * Math.max(MINI_SIZE_MIN, Math.min(MINI_SIZE_MAX, miniStyle(prefs, AC_POP_N, MS_SIZE))) / 100f;
+            LinearLayout v = new LinearLayout(this);
+            v.setOrientation(LinearLayout.HORIZONTAL);
+            v.setGravity(Gravity.CENTER_VERTICAL);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(0xE60F172A);
+            bg.setCornerRadius(Math.round(28 * k));
+            bg.setStroke(Math.max(1, Math.round(2 * k)), 0x9938BDF8);
+            v.setBackgroundDrawable(bg);
+            v.setPadding(Math.round(30 * k), Math.round(14 * k), Math.round(30 * k), Math.round(14 * k));
+            Integer fan = s.i("datcFan"), auto = s.i("datcAuto"), ac = s.i("datcAc"), mode = s.i("datcMode"), in = s.i("datcIntake");
+            Double t = s.d("datcDrT");
+            if (t != null && t >= 10 && t <= 35) v.addView(acText(VehicleState.trim(t) + "°", 44 * k, 0xFFFFFFFF), acGap(k));
+            // 풍량: 8칸 막대 (켜진 칸은 하늘색)
+            if (fan != null && fan >= 0 && fan <= 20) {
+                LinearLayout col = new LinearLayout(this);
+                col.setOrientation(LinearLayout.VERTICAL);
+                col.setGravity(Gravity.CENTER_HORIZONTAL);
+                LinearLayout bars = new LinearLayout(this);
+                bars.setGravity(Gravity.BOTTOM);
+                int max = Math.max(8, fan);
+                for (int i = 1; i <= max; i++) {
+                    View b = new View(this);
+                    GradientDrawable bd = new GradientDrawable();
+                    bd.setColor(i <= fan ? 0xFF38BDF8 : 0x33FFFFFF);
+                    bd.setCornerRadius(Math.round(3 * k));
+                    b.setBackgroundDrawable(bd);
+                    LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(Math.round(12 * k), Math.round((14 + i * 4) * k));
+                    bp.leftMargin = Math.round(3 * k);
+                    bars.addView(b, bp);
+                }
+                col.addView(bars);
+                col.addView(acText(fan == 0 ? "풍량 꺼짐" : "풍량 " + fan, 18 * k, 0xB3FFFFFF));
+                v.addView(col, acGap(k));
+            }
+            // 바람 방향: 앉은 사람 + 화살표, 아래에 이름
+            if (mode != null && ClimateIcons.knownMode(mode)) {
+                LinearLayout col = new LinearLayout(this);
+                col.setOrientation(LinearLayout.VERTICAL);
+                col.setGravity(Gravity.CENTER_HORIZONTAL);
+                col.addView(new ClimateIcons.Mode(this, mode, k * 0.8f));
+                col.addView(acText(I18n.t(VehicleState.modeName(mode)), 18 * k, 0xB3FFFFFF));
+                v.addView(col, acGap(k));
+            }
+            // 내기·외기: 차 + 화살표, 아래에 이름
+            int kind = in == null ? 0 : ClimateIcons.intake(in);
+            if (kind != 0) {
+                LinearLayout col = new LinearLayout(this);
+                col.setOrientation(LinearLayout.VERTICAL);
+                col.setGravity(Gravity.CENTER_HORIZONTAL);
+                col.addView(new ClimateIcons.Intake(this, kind, k * 0.8f));
+                col.addView(acText(I18n.t(kind == 2 ? "내기" : "외기"), 20 * k, 0xFFFFFFFF));
+                v.addView(col, acGap(k));
+            }
+            // 시트 열선(주황)·통풍(하늘색)
+            for (String sh : s.seatHeat()) {
+                TextView chip = acChip(I18n.t(sh), k);
+                if (sh.contains("열선")) ((GradientDrawable) chip.getBackground()).setColor(0xFFFB923C);
+                v.addView(chip, acGap(k));
+            }
+            if (auto != null && auto == 1) v.addView(acChip("AUTO", k), acGap(k));
+            if (ac != null && ac == 1) v.addView(acChip("A/C", k), acGap(k));
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.TYPE_SYSTEM_ALERT,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT);
+            lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+            lp.y = Math.round(40 * k);
+            lp.setTitle("PalisadeAaWidgetClimate");
+            wm.addView(v, lp);
+            acView = v;
+            h.postDelayed(hideAc, 4000);
+        } catch (Throwable ignored) {
+            acView = null;
+        }
+    }
+
+    /** 공조 팝업 크기는 작은 창 10번 자리 이름(mini10_size)에 저장합니다. */
+    public static final int AC_POP_N = 10;
+
+    private TextView acText(String s, float size, int color) {
+        TextView t = new I18n.Text(this);
+        t.setText(s);
+        t.setTextColor(color);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_PX, Math.round(size));
+        t.setSingleLine(true);
+        int slack = Math.max(2, Math.round(size * 0.1f));
+        t.setPadding(slack, 0, slack, 0);
+        return t;
+    }
+
+    private TextView acChip(String s, float k) {
+        TextView t = acText(s, 22 * k, 0xFF0F172A);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFF38BDF8);
+        bg.setCornerRadius(Math.round(10 * k));
+        t.setBackgroundDrawable(bg);
+        t.setPadding(Math.round(12 * k), Math.round(4 * k), Math.round(12 * k), Math.round(4 * k));
+        return t;
+    }
+
+    private LinearLayout.LayoutParams acGap(float k) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        p.leftMargin = Math.round(14 * k);
+        p.rightMargin = Math.round(14 * k);
+        p.gravity = Gravity.CENTER_VERTICAL;
+        return p;
+    }
+
+    private void removeCamPop() {
+        removeMini(camMini);
+        camView = null;
+    }
+
     private void removeMini(Mini m) {
         if (m.view != null) {
             try {
@@ -1366,6 +1877,10 @@ public class OverlayService extends Service {
     private void removeWindow() {
         h.removeCallbacks(hideAlert);
         hideAlert.run();
+        h.removeCallbacks(hideAc);
+        hideAc.run();
+        h.removeCallbacks(hideMedia);
+        hideMedia.run();
         if (!shown || root == null) {
             shown = false;
             if (clusterRight != null) {
@@ -1376,6 +1891,7 @@ public class OverlayService extends Service {
                 clusterRight = null;
             }
             for (Mini m : minis) removeMini(m);
+            removeCamPop();
             return;
         }
         try {
@@ -1394,6 +1910,7 @@ public class OverlayService extends Service {
         clusterRight = null;
         restoreBtn = null;
         for (Mini m : minis) removeMini(m);
+        removeCamPop();
     }
 
     private void render() {
@@ -1408,11 +1925,11 @@ public class OverlayService extends Service {
             for (int i = 0; i < cluster.grid.length; i++) cluster.grid[i] = ClusterView.cell(prefs, i);
             if (clusterRight != null) {
                 for (int i = 0; i < clusterRight.grid.length; i++) clusterRight.grid[i] = ClusterView.cell(prefs, i);
-                clusterRight.set(s, full, MediaListener.nowPlaying(), s.warnings());
+                clusterRight.set(s, full, VehicleState.nowPlaying, s.warnings());
             }
             java.util.Set<String> hid = hiddenItems(prefs);
             List<String> w = hid.contains("warn") ? new java.util.ArrayList<String>() : s.warnings();
-            cluster.set(s, full, MediaListener.nowPlaying(), w);
+            cluster.set(s, full, VehicleState.nowPlaying, w);
             renderMinis(s, full, false, hid);
             return;
         }
@@ -1448,6 +1965,7 @@ public class OverlayService extends Service {
         int pages = pageCount(prefs), page = curPage(prefs);
         for (String[] it : VehicleState.VALUES) {
             if (pages > 1 && pageOf(prefs, it[0]) != page) continue;
+            if ("camera".equals(it[0]) && camPopOn()) continue; // 단속 팝업을 켜면 큰 위젯에는 안 그림
             int ln = lineOf(prefs, it[0]);
             (ln == 1 ? l1 : ln == 2 ? l2 : ln == 3 ? l3 : new java.util.ArrayList<String>()).add(it[0]);
         }

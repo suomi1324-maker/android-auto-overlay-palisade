@@ -10,6 +10,8 @@ Shows your car's status as a small widget on top of Android Auto.
 
 ![Section control and speed camera (stock navi)](docs/camera.png)
 
+![Media popup: three designs](docs/media.png)
+
 ![Digital cluster theme (hide and one-tap restore)](docs/cluster.png)
 
 ![Choosing the line for each item](docs/lines.png)

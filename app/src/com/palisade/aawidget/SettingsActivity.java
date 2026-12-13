@@ -420,6 +420,29 @@ public class SettingsActivity extends Activity {
         });
         p.addView(cb);
 
+        p.addView(label("미디어 진단 (1.0.3)"));
+        p.addView(small("곡 제목·가수가 안 나올 때: 블루투스·라디오·안드로이드 오토·카플레이 중 하나로 음악을 틀어 둔 채 누르세요. 소스마다 한 번씩. USB palisade-aawidget 폴더에 저장합니다. 위치·전화번호가 든 줄은 빼고 저장합니다."));
+        final TextView mdInfo = small("");
+        p.addView(mdInfo);
+        Button mb = button("미디어 진단 저장");
+        mb.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                mdInfo.setText("저장 중… (1~2분)");
+                final String app = "앱이 받은 곡 정보: " + MediaListener.debug();
+                new Thread(new Runnable() {
+                    public void run() {
+                        final String r = request(47821, 240000);
+                        runOnUiThread(new Runnable() {
+                            public void run() {
+                                mdInfo.setText(r + "\n" + app);
+                            }
+                        });
+                    }
+                }).start();
+            }
+        });
+        p.addView(mb);
+
         p.addView(label("음성 안내"));
         p.addView(small("DPF 재생이 시작되면 한 번 읽어 줍니다: \"" + OverlayService.DPF_SPEECH + "\""));
         java.io.File vf = OverlayService.voiceFile("dpf");
@@ -672,6 +695,23 @@ public class SettingsActivity extends Activity {
                 + (full > 0 ? full + " km (최대치)" : "아직 없음"));
     }
 
+    /** 1.0.3: 시트 열선·통풍 값 찾기용 원래 값 (열선·통풍을 켜고 끄면서 이 줄이 바뀌는지 봅니다). */
+    static String seatRaw(VehicleState s) {
+        StringBuilder sb = new StringBuilder("시트·공조 원값:");
+        String[] keys = {"drvSeat", "astSeat", "seatEvDr", "seatEvAs", "seatWarmUsm",
+                "vr5", "vr6", "vr7", "vr8", "vr9", "vr10", "vr11", "vr12", "vr13", "vr22", "vr41", "vr42", "vr43"};
+        for (String k : keys) {
+            String v = s.v.get(k);
+            if (v != null) sb.append(' ').append(k).append('=').append(v);
+        }
+        for (java.util.Map.Entry<String, String> e : new java.util.TreeMap<String, String>(s.v).entrySet()) {
+            if (e.getKey().startsWith("dz")) sb.append(' ').append(e.getKey().substring(2)).append('=').append(e.getValue());
+        }
+        String chg = s.v.get("chg");
+        sb.append("\n공조 조회 중 바뀐 번호: ").append(chg == null ? "아직 없음" : chg.replace("|", ", "));
+        return sb.toString();
+    }
+
     static String describe(String line) {
         if (line == null || line.length() == 0) {
             return "수집기에 연결하지 못했습니다. NEMESIS 매니저에서 'Palisade 안드로이드 오토 위젯' 서비스가 켜져 있는지 확인하세요.";
@@ -686,6 +726,7 @@ public class SettingsActivity extends Activity {
         sb.append(s.obdStatus()).append('\n');
         sb.append("드라이브 모드 원값: 험로 ").append(s.v.get("terrain")).append(" · 현재 ").append(s.v.get("dmCur"))
                 .append(" · 종류 ").append(s.v.get("dmType")).append(" · 알림 ").append(s.v.get("dmBcm")).append('\n');
+        sb.append(seatRaw(s)).append('\n');
         sb.append("경고: ").append(s.warnings().isEmpty() ? "없음" : OverlayService.join(s.warnings())).append('\n');
         sb.append("원본: ").append(line);
         return sb.toString();
@@ -847,6 +888,25 @@ public class SettingsActivity extends Activity {
         });
         itemBox.addView(allOff, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
+        // 1.0.3: 읽고 있는 OBD 값을 한 번에 모두 셋째 줄에 켭니다 (이미 켠 항목의 줄은 그대로).
+        Button allObd = button("OBD 값 모두 켜기");
+        allObd.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                SharedPreferences.Editor e = prefs.edit();
+                int n = 0;
+                for (String[] it : VehicleState.VALUES) {
+                    if (!it[1].contains("(OBD")) continue;
+                    if (OverlayService.lineOf(prefs, it[0]) > 0) continue;
+                    e.putInt(OverlayService.K_LINE_PREFIX + it[0], 3);
+                    n++;
+                }
+                e.commit();
+                changed();
+                android.widget.Toast.makeText(SettingsActivity.this, I18n.t("OBD 값 ") + n + I18n.t("개를 셋째 줄에 켰어요"), android.widget.Toast.LENGTH_SHORT).show();
+            }
+        });
+        itemBox.addView(allObd, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
         itemBox.addView(label("표시 설정"));
         // 켜고 끄기만 하는 항목은 3개씩
         LinearLayout r = null;
@@ -872,6 +932,164 @@ public class SettingsActivity extends Activity {
         for (int k = n % 3; k > 0 && k < 3; k++) {
             r.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
         }
+        // 단속 카메라 팝업 (1.0.3): 단속 카메라 앞이나 구간단속 안에서만 따로 뜨는 창. 켜면 큰 위젯 칸에는 안 그림.
+        itemBox.addView(label("단속 카메라 팝업 (순정 내비 · 카메라 앞·구간 안에서만 뜸 · 끌어서 옮김)"));
+        LinearLayout camRow = row();
+        camRow.setGravity(Gravity.CENTER_VERTICAL);
+        final boolean camOn = prefs.getBoolean(OverlayService.K_CAM_POP, true);
+        Button camBt = choice(camOn ? "팝업 켜짐" : "팝업 꺼짐 (위젯 칸에 표시)", camOn);
+        camBt.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                prefs.edit().putBoolean(OverlayService.K_CAM_POP, !camOn).commit();
+                changed();
+            }
+        });
+        camRow.addView(camBt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.4f));
+        Button cMinus = button("−");
+        cMinus.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                stepMiniSize(OverlayService.CAM_POP_N, -OverlayService.MINI_SIZE_STEP);
+            }
+        });
+        TextView csz = new I18n.Text(this);
+        csz.setText("크기 " + OverlayService.miniStyle(prefs, OverlayService.CAM_POP_N, OverlayService.MS_SIZE) + "%");
+        csz.setTextColor(Color.WHITE);
+        csz.setGravity(Gravity.CENTER);
+        csz.setTextSize(TypedValue.COMPLEX_UNIT_PX, 24);
+        Button cPlus = button("+");
+        cPlus.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                stepMiniSize(OverlayService.CAM_POP_N, OverlayService.MINI_SIZE_STEP);
+            }
+        });
+        camRow.addView(cMinus, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.5f));
+        camRow.addView(csz, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        camRow.addView(cPlus, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.5f));
+        itemBox.addView(camRow, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        // 공조 팝업 (1.0.3): 풍량·방향·AUTO·A/C 가 바뀌면 아래 가운데에 4초 동안.
+        itemBox.addView(label("공조 팝업 (풍량·방향·AUTO·A/C 가 바뀌면 4초)"));
+        LinearLayout acRow = row();
+        acRow.setGravity(Gravity.CENTER_VERTICAL);
+        final boolean acOn = prefs.getBoolean(OverlayService.K_AC_POP, true);
+        Button acBt = choice(acOn ? "팝업 켜짐" : "팝업 꺼짐", acOn);
+        acBt.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                prefs.edit().putBoolean(OverlayService.K_AC_POP, !acOn).commit();
+                changed();
+            }
+        });
+        acRow.addView(acBt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.4f));
+        Button aMinus = button("−");
+        aMinus.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                stepMiniSize(OverlayService.AC_POP_N, -OverlayService.MINI_SIZE_STEP);
+            }
+        });
+        TextView asz = new I18n.Text(this);
+        asz.setText("크기 " + OverlayService.miniStyle(prefs, OverlayService.AC_POP_N, OverlayService.MS_SIZE) + "%");
+        asz.setTextColor(Color.WHITE);
+        asz.setGravity(Gravity.CENTER);
+        asz.setTextSize(TypedValue.COMPLEX_UNIT_PX, 24);
+        Button aPlus = button("+");
+        aPlus.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                stepMiniSize(OverlayService.AC_POP_N, OverlayService.MINI_SIZE_STEP);
+            }
+        });
+        acRow.addView(aMinus, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.5f));
+        acRow.addView(asz, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        acRow.addView(aPlus, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.5f));
+        itemBox.addView(acRow, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        // 미디어 팝업 (1.0.3): 곡이 바뀌면 위 가운데에. 시간(초)·고정·앨범아트·크기.
+        itemBox.addView(label("미디어 팝업 (곡이 바뀌면 위 가운데)"));
+        LinearLayout mdRow = row();
+        mdRow.setGravity(Gravity.CENTER_VERTICAL);
+        final boolean mdOn = prefs.getBoolean(OverlayService.K_MEDIA_POP, true);
+        Button mdBt = choice(mdOn ? "팝업 켜짐" : "팝업 꺼짐", mdOn);
+        mdBt.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                prefs.edit().putBoolean(OverlayService.K_MEDIA_POP, !mdOn).commit();
+                changed();
+            }
+        });
+        mdRow.addView(mdBt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.4f));
+        Button mMinus = button("−");
+        mMinus.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                stepMiniSize(OverlayService.MEDIA_POP_N, -OverlayService.MINI_SIZE_STEP);
+            }
+        });
+        TextView msz = new I18n.Text(this);
+        msz.setText("크기 " + OverlayService.miniStyle(prefs, OverlayService.MEDIA_POP_N, OverlayService.MS_SIZE) + "%");
+        msz.setTextColor(Color.WHITE);
+        msz.setGravity(Gravity.CENTER);
+        msz.setTextSize(TypedValue.COMPLEX_UNIT_PX, 24);
+        Button mPlus = button("+");
+        mPlus.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                stepMiniSize(OverlayService.MEDIA_POP_N, OverlayService.MINI_SIZE_STEP);
+            }
+        });
+        mdRow.addView(mMinus, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.5f));
+        mdRow.addView(msz, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        mdRow.addView(mPlus, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.5f));
+        itemBox.addView(mdRow, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout mdRow2 = row();
+        mdRow2.setGravity(Gravity.CENTER_VERTICAL);
+        final int mdSec = prefs.getInt(OverlayService.K_MEDIA_SEC, OverlayService.MEDIA_SEC_DEFAULT);
+        Button sMinus = button("−");
+        sMinus.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                // 1초씩 줄이다 0 이 되면 "고정"
+                prefs.edit().putInt(OverlayService.K_MEDIA_SEC, Math.max(0, mdSec - 1)).commit();
+                changed();
+            }
+        });
+        TextView ssec = new I18n.Text(this);
+        ssec.setText(mdSec == 0 ? "고정 (계속 표시)" : mdSec + "초 표시");
+        ssec.setTextColor(Color.WHITE);
+        ssec.setGravity(Gravity.CENTER);
+        ssec.setTextSize(TypedValue.COMPLEX_UNIT_PX, 24);
+        Button sPlus = button("+");
+        sPlus.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                prefs.edit().putInt(OverlayService.K_MEDIA_SEC, Math.min(OverlayService.MEDIA_SEC_MAX, mdSec + 1)).commit();
+                changed();
+            }
+        });
+        final boolean artOn = prefs.getBoolean(OverlayService.K_MEDIA_ART, true);
+        Button artBt = choice(artOn ? "앨범아트 켜짐" : "앨범아트 꺼짐", artOn);
+        artBt.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                prefs.edit().putBoolean(OverlayService.K_MEDIA_ART, !artOn).commit();
+                changed();
+            }
+        });
+        mdRow2.addView(sMinus, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.5f));
+        mdRow2.addView(ssec, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        mdRow2.addView(sPlus, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.5f));
+        mdRow2.addView(artBt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.4f));
+        itemBox.addView(mdRow2, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout mdRow3 = row();
+        final int mdStyle = prefs.getInt(OverlayService.K_MEDIA_STYLE, 0);
+        for (int i = 0; i < OverlayService.MEDIA_STYLES.length; i++) {
+            final int st = i;
+            Button sb = choice((i + 1) + ". " + OverlayService.MEDIA_STYLES[i], i == mdStyle);
+            sb.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    prefs.edit().putInt(OverlayService.K_MEDIA_STYLE, st).commit();
+                    changed();
+                }
+            });
+            mdRow3.addView(sb, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        itemBox.addView(mdRow3, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        itemBox.addView(small("앨범아트는 블루투스 음악만 나와요 (안드로이드 오토·라디오는 헤드유닛이 그림을 파일로 남기지 않아 음표 그림)."));
         // 작은 창 4개: 창마다 값 4개까지 (1개 = 크게, 2개 = 가로, 3~4개 = 2×2). 모두 없음이면 창을 띄우지 않습니다.
         itemBox.addView(label("작은 창 4개 (창마다 값 4개까지, 겹쳐도 됨 · 끌어서 옮김)"));
         for (int m = 1; m <= OverlayService.MINI_COUNT; m++) {
@@ -1373,11 +1591,11 @@ public class SettingsActivity extends Activity {
     /** "+ 항목 추가" 창의 분류. 여기에 없는 값은 "기타" 에 나옵니다. */
     static final String[] CATS = {"기본 차량", "주행", "OBD 엔진", "타이어 · 배터리", "DPF · 요소수"};
     static final String[][] CAT_KEYS = {
-            {"range", "fuel", "outside", "battery", "ambient", "coolant", "odo", "seats", "epb", "belts"},
-            {"gear", "drive", "rpm", "driveMode", "trip", "runTime", "driveTime", "idleTime", "eco", "accel", "steer", "longAcc"},
-            {"boost", "fuelRate", "intake", "instEco", "load", "throttle", "maf", "rail", "egr", "ecuVolt", "torque", "crankTq", "fuelTemp", "atfTemp", "egt"},
-            {"tpms", "tireTemp", "batSoh", "batSoc", "batTemp"},
-            {"dpf", "dpfDist", "dpfDp", "dpfReq", "dpfCnt", "dpfFuel", "ureaLvl"},
+            {"range", "fuel", "outside", "battery", "ambient", "coolant", "odo", "seats", "epb", "belts", "climate", "fanLevel", "media"},
+            {"gear", "drive", "rpm", "driveMode", "trip", "runTime", "driveTime", "idleTime", "eco", "accel", "steer", "longAcc", "lights", "camera", "obdSpeed", "obdRpm", "obdGearNo"},
+            {"boost", "fuelRate", "intake", "instEco", "load", "throttle", "maf", "rail", "egr", "ecuVolt", "torque", "crankTq", "fuelTemp", "atfTemp", "egt", "oilTemp", "exhFlow", "baro", "map", "injTiming", "demandTq", "egrErr", "clrDist"},
+            {"tpms", "tireTemp", "batSoh", "batSoc", "batTemp", "batCharge", "batAmp", "batVolt", "clusterV", "fuelL"},
+            {"dpf", "dpfDist", "dpfDp", "dpfReq", "dpfCnt", "dpfFuel", "ureaLvl", "soot", "sulfur", "dpfLastKm", "regen"},
     };
 
     /** 분류별 값 목록 (마지막은 "기타"). */

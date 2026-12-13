@@ -22,9 +22,9 @@ public final class HostTest {
 
     public static void main(String[] a) throws Exception {
         System.out.println("== 허용 목록");
-        String[] good = { "ATZ", "ATE0", "ATH1", "ATSP0", "ATRV", "ATDPN", "AT@1", "ATAT1", "0100", "01 0c", "0120", "0900", "03", "07", "0A", "ATSH7E0", "22ED01", "22ED03", "22ED05", "ATLP" };
+        String[] good = { "ATZ", "ATE0", "ATH1", "ATSP0", "ATRV", "ATDPN", "AT@1", "ATAT1", "0100", "01 0c", "0120", "0900", "03", "07", "0A", "ATSH7E0", "22ED01", "22ED03", "22ED05", "ATLP", "22ED07", "22ED29", "22ED94", "22E0F1", "ATSH7C6", "22B002", "ATSH770", "22BC09" };
         String[] bad = { "04", "0902", "0904", "14", "0400", "ATMA", "ATSH7E2", "22ED04", "ATSP6", "ATCRA7E8", "ATPP", "ATLP0", "STDI",
-                         "0100\r04", "2E0101", "3101", "1003", "22F190", "", "AT", "01", "010C1", "ATBRD23" };
+                         "0100\r04", "2E0101", "3101", "1003", "22F190", "", "AT", "01", "010C1", "ATBRD23", "ATSH7C7", "22B003", "2EB002", "22BC0A", "2EBC09" };
         for (String g : good) check(Guard.allowed(g.replace(" ", "").toUpperCase()), "허용: " + g);
         for (String b : bad) check(!Guard.allowed(b), "거부: " + b.replace("\r", "\\r"));
         try { Guard.check("04"); check(false, "04 는 예외"); } catch (SecurityException e) { check(true, "04 는 일반 허용 목록에서 SecurityException"); }
