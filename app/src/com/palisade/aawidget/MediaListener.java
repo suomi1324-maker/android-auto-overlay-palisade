@@ -53,7 +53,22 @@ public class MediaListener extends NotificationListenerService implements Remote
     static volatile String aaTitle, aaText;
 
     static boolean isAaPackage(String p) {
-        return p != null && (p.startsWith("com.google.android.projection") || p.startsWith("com.google.android.gms.car"));
+        return p != null && (p.startsWith("com.google.android.projection") || p.startsWith("com.google.android.gms.car")
+                // 1.0.3: 카플레이(폰 프로젝션)와 순정 미디어 앱 알림도 곡 정보 후보로 봅니다.
+                || p.startsWith("com.daudio.app.phoneprojection") || (p.startsWith("com.hkmc") && p.matches("(?i).*(media|music|bt|bluetooth|radio|audio).*")));
+    }
+
+    static volatile String lastPkg;
+
+    /** 진단용: 지금 가진 곡 정보 출처와 값. */
+    static String debug() {
+        return "연결 " + connected + " · 상태 " + playState + " · 제목 " + title + " · 가수 " + artist
+                + " · 알림(" + lastPkg + ") " + aaTitle + " / " + aaText;
+    }
+
+    /** 연결 안내 같은 곡이 아닌 알림 문구는 버립니다. */
+    static boolean notSong(String t) {
+        return t == null || t.matches("(?i).*(android auto|carplay|카플레이|안드로이드 오토|연결|connected|projection).*");
     }
 
     @Override
@@ -63,7 +78,9 @@ public class MediaListener extends NotificationListenerService implements Remote
             android.os.Bundle ex = sbn.getNotification().extras;
             if (ex == null) return;
             CharSequence t = ex.getCharSequence("android.title"), x = ex.getCharSequence("android.text");
-            aaTitle = t == null ? null : t.toString();
+            if (t == null || notSong(t.toString())) return;
+            lastPkg = sbn.getPackageName();
+            aaTitle = t.toString();
             aaText = x == null ? null : x.toString();
         } catch (Throwable ignored) {
         }
