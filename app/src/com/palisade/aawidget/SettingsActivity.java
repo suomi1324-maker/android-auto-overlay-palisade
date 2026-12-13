@@ -1487,7 +1487,7 @@ public class SettingsActivity extends Activity {
             {"range", "fuel", "outside", "battery", "ambient", "coolant", "odo", "seats", "epb", "belts", "climate", "fanLevel", "media"},
             {"gear", "drive", "rpm", "driveMode", "trip", "runTime", "driveTime", "idleTime", "eco", "accel", "steer", "longAcc", "lights"},
             {"boost", "fuelRate", "intake", "instEco", "load", "throttle", "maf", "rail", "egr", "ecuVolt", "torque", "crankTq", "fuelTemp", "atfTemp", "egt", "oilTemp", "exhFlow"},
-            {"tpms", "tireTemp", "batSoh", "batSoc", "batTemp", "clusterV", "fuelL"},
+            {"tpms", "tireTemp", "batSoh", "batSoc", "batTemp", "batCharge", "clusterV", "fuelL"},
             {"dpf", "dpfDist", "dpfDp", "dpfReq", "dpfCnt", "dpfFuel", "ureaLvl", "soot", "sulfur", "dpfLastKm"},
     };
 

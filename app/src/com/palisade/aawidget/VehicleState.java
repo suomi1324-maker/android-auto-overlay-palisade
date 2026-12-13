@@ -337,7 +337,8 @@ public final class VehicleState {
             {"dpfReq", "매연 재생요청 횟수 (OBD)", "재생요청", "0"}, {"dpfCnt", "DPF 재생 횟수 (OBD)", "DPF 재생", "0"},
             {"dpfFuel", "재생 후 연료 사용 (OBD)", "재생 후 연료", "0"}, {"ureaLvl", "요소수 잔량 (OBD)", "요소수", "3"},
             // 1.0.2 추가 OBD 값
-            {"batAmp", "12V 배터리 전류 (OBD, 시험)", "배터리 전류", "0"}, {"batVolt", "12V 배터리 전압 (OBD 센서)", "배터리 전압", "0"},
+            {"batAmp", "12V 배터리 전류 (OBD, 시험)", "배터리 전류", "0"},
+            {"batCharge", "12V 충전·방전 전류 (OBD)", "충전 전류", "0"}, {"batVolt", "12V 배터리 전압 (OBD 센서)", "배터리 전압", "0"},
             {"injTiming", "연료 분사 시기 (OBD)", "분사 시기", "0"}, {"demandTq", "운전자 요구 토크 (OBD)", "요구 토크", "0"},
             {"egrErr", "EGR 오차 (OBD)", "EGR 오차", "0"}, {"clrDist", "고장코드 지운 뒤 거리 (OBD)", "지운 뒤", "0"},
             // 1.0.3 추가 OBD 값 (OBDb 정의, 실차 캡처 값과 맞춤)
@@ -550,6 +551,7 @@ public final class VehicleState {
         }
         if ("crankTq".equals(key)) return within(d("obdCrankTq"), 0, 600, "크랭크 토크 ", " Nm", true);
         if ("batSoh".equals(key)) return within(d("obdBatSoh"), 0, 100, "배터리 수명 ", "%", true);
+        if ("batCharge".equals(key)) return batCharge();
         if ("batAmp".equals(key)) return within(d("obdBatA"), 0, 25.5, "배터리 전류 ", " A", false);
         if ("batVolt".equals(key)) return within(d("obdBatV"), 6, 18.75, "배터리 전압 ", " V", false);
         if ("injTiming".equals(key)) return within(d("obdInjT"), -60, 60, "분사 시기 ", "°", false);
@@ -620,6 +622,14 @@ public final class VehicleState {
             if (v != null) p.add(x[2] + " " + v);
         }
         return p;
+    }
+
+    /** "충전 12.3 A" / "방전 3.1 A" (OBD 22 ED27 부호 있는 전류, 1.0.3). + = 충전으로 봅니다 (실차 확인 전). */
+    public String batCharge() {
+        Double a = d("obdBatI");
+        if (a == null || a < -300 || a > 300) return null;
+        if (Math.abs(a) < 0.05) return "충전 전류 0 A";
+        return (a > 0 ? "충전 " : "방전 ") + trim(Math.round(Math.abs(a) * 10) / 10.0) + " A";
     }
 
     /** 바람 방향 이름 (DatcStatus.mDrMode 추정: 1 얼굴, 2 얼굴·발, 3 발, 4 발·앞유리, 5 앞유리). */

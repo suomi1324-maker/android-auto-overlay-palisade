@@ -424,6 +424,13 @@ public final class Live {
             put("obdBatSoc", String.valueOf(soc), now);
             if (t >= 0) put("obdBatT", String.format(Locale.US, "%.1f", t / 2.0 - 40), now);
             if (cur >= 0) put("obdBatA", String.format(Locale.US, "%.1f", cur / 10.0), now);
+            // 1.0.3: 부호 있는 배터리 전류 (bix 256, 16비트, ×0.1 A, OBDb "Battery current") 와 충전 플래그 (bix 183).
+            int ci = ObdParse.bits(b, 256, 16, off), chg = ObdParse.bits(b, 183, 1, off);
+            if (ci >= 0) {
+                if (ci >= 32768) ci -= 65536;
+                put("obdBatI", String.format(Locale.US, "%.1f", ci / 10.0), now);
+            }
+            if (chg >= 0) put("obdBatChg", String.valueOf(chg), now);
             if (v >= 0) put("obdBatV", String.format(Locale.US, "%.2f", v * 12.75 / 255 + 6), now);
         } catch (Throwable ignored) {
         }
