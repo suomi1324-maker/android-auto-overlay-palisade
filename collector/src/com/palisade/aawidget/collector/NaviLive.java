@@ -59,6 +59,7 @@ final class NaviLive {
         limit = 0;
         mTitle = null;
         mArtist = null;
+        artOn = false;
         distM = -1;
         avg = 0;
     }
@@ -68,7 +69,8 @@ final class NaviLive {
         try {
             p = Runtime.getRuntime().exec(new String[]{"/system/bin/logcat", "-v", "time", "ClusterService:D",
                     // 1.0.3: 곡 정보 (순정 블루투스·라디오 화면과 계기판 미디어 줄이 남기는 로그)
-                    "SplitScreen:D", "SplitScreenViewBTAudio:D", "BTA_BT_PLAYER_MANAGER:D", "AAProjection:I", "CarPlay_:I", "*:S"});
+                    "SplitScreen:D", "SplitScreenViewBTAudio:D", "BTA_BT_PLAYER_MANAGER:D", "AAProjection:I", "CarPlay_:I",
+                    "AvrcpControllerService:D", "*:S"});
             current = p;
             p.getOutputStream().close();
             BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), "UTF-8"));
@@ -113,6 +115,11 @@ final class NaviLive {
     // ------------------------------------------------------------ 곡 정보 (1.0.3)
 
     static volatile String mTitle, mArtist, mSrc;
+    /** 블루투스 앨범아트를 복사해 둔 파일과 바뀔 때마다 늘어나는 번호 (위젯이 다시 읽을 때 씀). */
+    static final String ART_FILE = "/data/local/tmp/palisade-aawidget/media-art.jpg";
+    static volatile int artSeq;
+    static volatile boolean artOn;
+    static final java.util.regex.Pattern ART = java.util.regex.Pattern.compile("CoverArt mLastAlbumArtPath \\S+ path (/mnt/bt_cover_art/\\d+/\\d+\\.jpg)");
     static final java.util.regex.Pattern BT_UI = java.util.regex.Pattern.compile("Artist name\\.\\. ?(.*?)song name\\.\\. ?(.*?)play status");
     static final java.util.regex.Pattern BT_MGR = java.util.regex.Pattern.compile("title name: ?(.*?) artist name: ?(.*)$");
     static final java.util.regex.Pattern SPLIT = java.util.regex.Pattern.compile("songName : ?(.*?) , ArtistName : ?(.*?), CurrentTime");
@@ -130,7 +137,9 @@ final class NaviLive {
     static void media(String line, long now) {
         try {
             java.util.regex.Matcher m;
-            if (line.contains("onBtAudioStatusUpdate") && (m = BT_UI.matcher(line)).find()) {
+            if (line.contains("CoverArt mLastAlbumArtPath") && (m = ART.matcher(line)).find()) {
+                copyArt(m.group(1));
+            } else if (line.contains("onBtAudioStatusUpdate") && (m = BT_UI.matcher(line)).find()) {
                 setMedia(m.group(2), m.group(1), "BT");
             } else if (line.contains("BTA_BT_PLAYER_MANAGER") && (m = BT_MGR.matcher(line)).find()) {
                 setMedia(m.group(1), m.group(2), "BT");
@@ -139,10 +148,11 @@ final class NaviLive {
             } else if (line.contains("writeSongInfo") && (m = AA_JSON.matcher(line)).find()) {
                 setMedia(m.group(1), m.group(2), "AA");
             } else if (line.contains("onConnectivityStatusUpdate") && (m = SPLIT.matcher(line)).find()) {
-                setMedia(m.group(1), m.group(2), null);
+                setMedia(m.group(1), m.group(2), "AA"); // 프로젝션(안드로이드 오토·카플레이) 오른쪽 화면
             } else if (line.contains("ClusterInfo") && line.contains("title =") && (m = CLUSTER.matcher(line)).find()) {
                 String t = clean(m.group(2));
-                mSrc = clean(m.group(1));
+                mSrc = srcOf(clean(m.group(1)));
+                if (!"BT".equals(mSrc)) artOn = false;
                 if (t != null && !t.equals(mTitle)) {
                     mTitle = t;
                     mArtist = null; // 계기판 줄에는 가수가 없습니다. 다른 줄이 곧 채웁니다.
@@ -152,9 +162,46 @@ final class NaviLive {
         }
     }
 
+    /** 계기판 모드 이름 → BT / AA / CP / RADIO / USB. */
+    static String srcOf(String mode) {
+        if (mode == null) return null;
+        String u = mode.toUpperCase(java.util.Locale.US);
+        if (u.contains("BLUETOOTH")) return "BT";
+        if (u.contains("GPM") || u.contains("ANDROID")) return "AA";
+        if (u.contains("DIPO") || u.contains("CARPLAY")) return "CP";
+        if (u.contains("FM") || u.contains("AM") || u.contains("RADIO") || u.contains("DMB")) return "RADIO";
+        if (u.contains("USB")) return "USB";
+        return u.length() > 12 ? u.substring(0, 12) : u;
+    }
+
+    /** 블루투스 앨범아트(/mnt/bt_cover_art/..jpg)를 위젯이 읽을 수 있는 곳에 복사합니다. 1 MB 넘으면 버립니다. */
+    static void copyArt(String path) {
+        try {
+            java.io.File f = new java.io.File(path);
+            if (!f.isFile() || f.length() > 1024 * 1024) return;
+            java.io.File out = new java.io.File(ART_FILE);
+            java.io.File tmp = new java.io.File(ART_FILE + ".tmp");
+            java.io.FileInputStream in = new java.io.FileInputStream(f);
+            java.io.FileOutputStream o = new java.io.FileOutputStream(tmp);
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
+            in.close();
+            o.close();
+            tmp.setReadable(true, false);
+            if (tmp.renameTo(out)) {
+                out.setReadable(true, false);
+                artSeq++;
+                artOn = true;
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     static void setMedia(String t, String a, String src) {
         t = clean(t);
         if (t == null) return;
+        if (src != null && !"BT".equals(src)) artOn = false;
         mTitle = t;
         mArtist = clean(a);
         if (src != null) mSrc = src;
@@ -172,6 +219,8 @@ final class NaviLive {
         String mt = mTitle, ma = mArtist;
         if (mt != null) sb.append(";mediaT=").append(mt);
         if (mt != null && ma != null) sb.append(";mediaA=").append(ma);
+        if (mt != null && mSrc != null) sb.append(";mediaSrc=").append(mSrc);
+        if (mt != null && artOn) sb.append(";mediaArt=").append(artSeq);
         boolean inSection = avg > 0 && now - avgAt < FRESH;
         boolean distFresh = distM >= 0 && now - distAt < FRESH;
         // The limit frame only comes on change; it stays valid while distances or the average keep coming.

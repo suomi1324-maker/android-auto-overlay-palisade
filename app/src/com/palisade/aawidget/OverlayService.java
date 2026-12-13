@@ -219,6 +219,7 @@ public class OverlayService extends Service {
         render();
         syncCamPop();
         checkClimate();
+        checkMedia();
     }
 
     /**
@@ -1374,6 +1375,211 @@ public class OverlayService extends Service {
         }
     }
 
+    // ------------------------------------------------------------ 미디어 팝업 (1.0.3)
+    public static final String K_MEDIA_POP = "mediaPopup";   // 곡이 바뀌면 위 가운데에 (기본 켬)
+    public static final String K_MEDIA_SEC = "mediaPopSec";  // 보이는 시간 초, 0 = 고정 (기본 5)
+    public static final String K_MEDIA_ART = "mediaArtOn";   // 앨범아트 (기본 켬)
+    public static final int MEDIA_POP_N = 11;               // 크기는 mini11_size
+    public static final int MEDIA_SEC_DEFAULT = 5, MEDIA_SEC_MAX = 60;
+    static final String ART_FILE = "/data/local/tmp/palisade-aawidget/media-art.jpg";
+    private String lastMedia, mediaShownKey;
+    private View mediaView;
+    private android.graphics.Bitmap artBmp;
+    private String artSeq;
+    private final Runnable hideMedia = new Runnable() {
+        public void run() {
+            if (mediaView != null) {
+                try {
+                    wm.removeView(mediaView);
+                } catch (Throwable ignored) {
+                }
+                mediaView = null;
+                mediaShownKey = null;
+            }
+        }
+    };
+
+    /** 곡이 바뀌면 팝업을 띄웁니다. 고정(0초)이면 곡이 있는 동안 계속 둡니다. */
+    private void checkMedia() {
+        VehicleState s = state;
+        String np = VehicleState.nowPlaying;
+        boolean on = prefs.getBoolean(K_MEDIA_POP, true);
+        int sec = prefs.getInt(K_MEDIA_SEC, MEDIA_SEC_DEFAULT);
+        String src = s == null ? null : s.v.get("mediaSrc");
+        String art = s == null ? null : s.v.get("mediaArt");
+        boolean wantArt = prefs.getBoolean(K_MEDIA_ART, true);
+        String key = np + "|" + src + "|" + (wantArt ? art : "") + "|" + sec + "|" + miniStyle(prefs, MEDIA_POP_N, MS_SIZE);
+        String old = lastMedia;
+        lastMedia = np;
+        if (!on || !shown || np == null) {
+            if (mediaView != null && (!on || np == null || !shown)) {
+                h.removeCallbacks(hideMedia);
+                hideMedia.run();
+            }
+            return;
+        }
+        boolean songChanged = old != null && !old.equals(np);
+        if (sec == 0) {
+            if (!key.equals(mediaShownKey)) showMedia(np, src, wantArt ? art : null, 0, key);
+        } else if (songChanged) {
+            showMedia(np, src, wantArt ? art : null, sec, key);
+        } else if (mediaView != null && !key.equals(mediaShownKey)) {
+            // 앨범아트가 곡보다 늦게 오면 보이는 동안만 다시 그립니다 (시간은 늘리지 않음)
+            showMediaKeep(np, src, wantArt ? art : null, key);
+        }
+    }
+
+    private void showMediaKeep(String np, String src, String art, String key) {
+        View keep = mediaView;
+        if (keep == null) return;
+        try {
+            wm.removeView(keep);
+        } catch (Throwable ignored) {
+        }
+        mediaView = null;
+        addMediaView(np, src, art, key);
+    }
+
+    private void showMedia(String np, String src, String art, int sec, String key) {
+        h.removeCallbacks(hideMedia);
+        hideMedia.run();
+        addMediaView(np, src, art, key);
+        if (sec > 0 && mediaView != null) h.postDelayed(hideMedia, sec * 1000L);
+    }
+
+    private android.graphics.Bitmap loadArt(String seq) {
+        if (seq == null) return null;
+        if (seq.equals(artSeq) && artBmp != null) return artBmp;
+        try {
+            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+            o.inSampleSize = 1;
+            android.graphics.Bitmap b = android.graphics.BitmapFactory.decodeFile(ART_FILE, o);
+            if (b == null) return null;
+            artBmp = b;
+            artSeq = seq;
+            return b;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    static String srcName(String src) {
+        if ("BT".equals(src)) return "BLUETOOTH";
+        if ("AA".equals(src)) return "ANDROID AUTO";
+        if ("CP".equals(src)) return "CARPLAY";
+        if ("RADIO".equals(src)) return "RADIO";
+        if ("USB".equals(src)) return "USB";
+        return "NOW PLAYING";
+    }
+
+    static int srcColor(String src) {
+        if ("BT".equals(src)) return 0xFF60A5FA;
+        if ("AA".equals(src)) return 0xFF34D399;
+        if ("CP".equals(src)) return 0xFFF472B6;
+        if ("RADIO".equals(src)) return 0xFFFBBF24;
+        return 0xFFA78BFA;
+    }
+
+    /** 카드: 왼쪽 앨범아트(없으면 음표 그림), 오른쪽 출처·제목·가수. 만질 수 없는 창이라 아래 화면 터치를 막지 않습니다. */
+    private void addMediaView(String np, String src, String art, String key) {
+        try {
+            DisplayMetrics dm = getResources().getDisplayMetrics();
+            float k = Math.max(dm.widthPixels, dm.heightPixels) / 1920f
+                    * Math.max(MINI_SIZE_MIN, Math.min(MINI_SIZE_MAX, miniStyle(prefs, MEDIA_POP_N, MS_SIZE))) / 100f;
+            String title = np, artist = null;
+            int dash = np.indexOf(" - ");
+            VehicleState s = state;
+            String t0 = s == null ? null : s.v.get("mediaT");
+            if (t0 != null && np.startsWith(t0.trim())) {
+                title = t0.trim();
+                String a0 = s.v.get("mediaA");
+                artist = a0 == null ? null : a0.trim();
+            } else if (dash > 0) {
+                title = np.substring(0, dash);
+                artist = np.substring(dash + 3);
+            }
+            int accent = srcColor(src);
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.HORIZONTAL);
+            card.setGravity(Gravity.CENTER_VERTICAL);
+            GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xF21E1B4B, 0xF20F172A});
+            bg.setCornerRadius(Math.round(30 * k));
+            bg.setStroke(Math.max(1, Math.round(2 * k)), (accent & 0x00FFFFFF) | 0x66000000);
+            card.setBackgroundDrawable(bg);
+            int pad = Math.round(16 * k);
+            card.setPadding(pad, pad, Math.round(34 * k), pad);
+            int side = Math.round(112 * k);
+            boolean wantArt = prefs.getBoolean(K_MEDIA_ART, true);
+            if (wantArt) {
+                android.graphics.Bitmap b = loadArt(art);
+                View cover;
+                if (b != null) {
+                    android.widget.ImageView iv = new android.widget.ImageView(this);
+                    iv.setImageBitmap(b);
+                    iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+                    cover = iv;
+                } else {
+                    // 앨범아트가 없으면 출처 색 그라데이션 위에 음표
+                    TextView note = new TextView(this);
+                    note.setText("♪");
+                    note.setTextColor(0xFFFFFFFF);
+                    note.setGravity(Gravity.CENTER);
+                    note.setTextSize(TypedValue.COMPLEX_UNIT_PX, Math.round(60 * k));
+                    GradientDrawable nb = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{accent, 0xFF4338CA});
+                    nb.setCornerRadius(Math.round(20 * k));
+                    note.setBackgroundDrawable(nb);
+                    cover = note;
+                }
+                LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(side, side);
+                cp.rightMargin = Math.round(22 * k);
+                card.addView(cover, cp);
+            } else {
+                // 앨범아트를 끄면 왼쪽에 출처 색 막대
+                View bar = new View(this);
+                GradientDrawable bb = new GradientDrawable();
+                bb.setColor(accent);
+                bb.setCornerRadius(Math.round(4 * k));
+                bar.setBackgroundDrawable(bb);
+                LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(Math.round(8 * k), Math.round(84 * k));
+                bp.leftMargin = Math.round(8 * k);
+                bp.rightMargin = Math.round(22 * k);
+                card.addView(bar, bp);
+            }
+            LinearLayout col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
+            TextView srcT = acText(srcName(src), 17 * k, accent);
+            col.addView(srcT);
+            TextView tt = acText(title, 34 * k, 0xFFFFFFFF);
+            tt.setMaxWidth(Math.round(620 * k));
+            tt.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            col.addView(tt);
+            if (artist != null && artist.length() > 0) {
+                TextView at = acText(artist, 24 * k, 0xFFCBD5E1);
+                at.setTypeface(Typeface.DEFAULT);
+                at.setMaxWidth(Math.round(620 * k));
+                at.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                col.addView(at);
+            }
+            card.addView(col);
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.TYPE_SYSTEM_ALERT,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT);
+            lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            lp.y = Math.round(28 * k);
+            lp.setTitle("PalisadeAaWidgetMedia");
+            wm.addView(card, lp);
+            mediaView = card;
+            mediaShownKey = key;
+        } catch (Throwable ignored) {
+            mediaView = null;
+        }
+    }
+
     // ------------------------------------------------------------ 공조 팝업 (1.0.3)
     public static final String K_AC_POP = "acPopup"; // 풍량·방향·AUTO·A/C 가 바뀌면 아래 가운데에 4초 (기본 켬)
     private String lastClimate;
@@ -1589,6 +1795,8 @@ public class OverlayService extends Service {
         hideAlert.run();
         h.removeCallbacks(hideAc);
         hideAc.run();
+        h.removeCallbacks(hideMedia);
+        hideMedia.run();
         if (!shown || root == null) {
             shown = false;
             if (clusterRight != null) {
