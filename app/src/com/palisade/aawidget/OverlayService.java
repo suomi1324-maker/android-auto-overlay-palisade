@@ -213,12 +213,24 @@ public class OverlayService extends Service {
             return;
         }
         fetchAsync();
-        VehicleState.nowPlaying = MediaListener.nowPlaying();
+        VehicleState.nowPlaying = nowPlaying(state);
         if (!shown) addWindow();
         if (shown) syncMinis();
         render();
         syncCamPop();
         checkClimate();
+    }
+
+    /**
+     * 곡 정보 "제목 - 가수" (1.0.3): 헤드유닛 미디어 연결(RemoteController)이 있으면 그것, 없으면 수집기가
+     * 순정 블루투스·라디오 화면 로그에서 읽은 값, 그것도 없으면 안드로이드 오토·카플레이 알림.
+     */
+    static String nowPlaying(VehicleState s) {
+        String rt = MediaListener.title;
+        if (rt != null && rt.trim().length() > 0) return MediaListener.nowPlaying();
+        String t = s == null ? null : s.v.get("mediaT"), a = s == null ? null : s.v.get("mediaA");
+        if (t != null && t.trim().length() > 0) return a == null || a.trim().length() == 0 ? t.trim() : t.trim() + " - " + a.trim();
+        return MediaListener.nowPlaying();
     }
 
     private String lastNoted = "";
@@ -1621,11 +1633,11 @@ public class OverlayService extends Service {
             for (int i = 0; i < cluster.grid.length; i++) cluster.grid[i] = ClusterView.cell(prefs, i);
             if (clusterRight != null) {
                 for (int i = 0; i < clusterRight.grid.length; i++) clusterRight.grid[i] = ClusterView.cell(prefs, i);
-                clusterRight.set(s, full, MediaListener.nowPlaying(), s.warnings());
+                clusterRight.set(s, full, VehicleState.nowPlaying, s.warnings());
             }
             java.util.Set<String> hid = hiddenItems(prefs);
             List<String> w = hid.contains("warn") ? new java.util.ArrayList<String>() : s.warnings();
-            cluster.set(s, full, MediaListener.nowPlaying(), w);
+            cluster.set(s, full, VehicleState.nowPlaying, w);
             renderMinis(s, full, false, hid);
             return;
         }

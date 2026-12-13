@@ -36,6 +36,10 @@ public class HostTest {
             eq("[운전석 열선2, 조수석 통풍1]", VehicleState.parse("v=1;datcFan=2;drvSeat=7;astSeat=3;rlSeat=2").seatHeat().toString(), "공조 팝업 시트 (1.0.3)");
             eq("A/C · 풍량 2 · 발 · 외기 · 23° · 운전석 열선2", VehicleState.parse("v=1;datcFan=2;datcMode=3;datcAc=1;datcIntake=1;datcDrT=23.0;drvSeat=7").climate(), "공조 + 시트 (1.0.3)");
             eq("전조등 켜짐", c.small("lights", 0), "전조등 (1.0.3)");
+            NaviLive.media("12-13 15:09:27.110 D/SplitScreenViewBTAudio( 1162): onBtAudioStatusUpdate ...Artist name.. Amelia Moore, ASTNsong name.. next doorplay status.. 1tune key.. falsedevice name.. Phone", 0);
+            eq("next door / Amelia Moore, ASTN", NaviLive.mTitle + " / " + NaviLive.mArtist, "블루투스 곡 정보 (실차 로그)");
+            NaviLive.media("12-13 15:08:44.030 D/SplitScreen( 1162): [ SplitScreenViewConnectivity[APP] ] onConnectivityStatusUpdate songName : 107.7MHz SBS 파워FM , ArtistName : 두시탈출 컬투쇼 14:00~16:00, CurrentTime : 93, previousO", 0);
+            eq("107.7MHz SBS 파워FM / 두시탈출 컬투쇼 14:00~16:00", NaviLive.mTitle + " / " + NaviLive.mArtist, "라디오 곡 정보 (실차 로그)");
         }
 
         // 실차 주차 기록(0.1.5) 값

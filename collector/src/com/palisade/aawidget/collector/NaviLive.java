@@ -57,6 +57,8 @@ final class NaviLive {
         Process p = current;
         if (p != null) p.destroy();
         limit = 0;
+        mTitle = null;
+        mArtist = null;
         distM = -1;
         avg = 0;
     }
@@ -64,7 +66,9 @@ final class NaviLive {
     static void follow() {
         Process p = null;
         try {
-            p = Runtime.getRuntime().exec(new String[]{"/system/bin/logcat", "-v", "time", "ClusterService:D", "*:S"});
+            p = Runtime.getRuntime().exec(new String[]{"/system/bin/logcat", "-v", "time", "ClusterService:D",
+                    // 1.0.3: 곡 정보 (순정 블루투스·라디오 화면과 계기판 미디어 줄이 남기는 로그)
+                    "SplitScreen:D", "SplitScreenViewBTAudio:D", "BTA_BT_PLAYER_MANAGER:D", "*:S"});
             current = p;
             p.getOutputStream().close();
             BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), "UTF-8"));
@@ -79,6 +83,7 @@ final class NaviLive {
 
     /** One logcat line ("12-07 18:17:43.630 D/ClusterService(  682): NaviCluster...."). Old lines from the buffer are skipped. */
     static void feed(String line, long now) {
+        media(line, now);
         int k = line.indexOf("NaviCluster.");
         if (k < 0) return;
         if (!recent(logTime(line, now), now)) return;
@@ -105,8 +110,62 @@ final class NaviLive {
         }
     }
 
+    // ------------------------------------------------------------ 곡 정보 (1.0.3)
+
+    static volatile String mTitle, mArtist, mSrc;
+    static final java.util.regex.Pattern BT_UI = java.util.regex.Pattern.compile("Artist name\\.\\. ?(.*?)song name\\.\\. ?(.*?)play status");
+    static final java.util.regex.Pattern BT_MGR = java.util.regex.Pattern.compile("title name: ?(.*?) artist name: ?(.*)$");
+    static final java.util.regex.Pattern SPLIT = java.util.regex.Pattern.compile("songName : ?(.*?) , ArtistName : ?(.*?), CurrentTime");
+    static final java.util.regex.Pattern CLUSTER = java.util.regex.Pattern.compile("(?:update|restore)ClusterInfo\\(?\\)?::mode = ?(.*?), ?(?:seconds|track) = ?\\d+, ?title = ?(.*?)(?:, user input.*)?$");
+
+    /**
+     * 순정 화면이 남기는 곡 정보 줄에서 제목·가수만 꺼냅니다. 기기 이름 같은 다른 칸은 버립니다.
+     *   SplitScreenViewBTAudio: "onBtAudioStatusUpdate ...Artist name.. A song name.. T play status.."  (블루투스)
+     *   BTA_BT_PLAYER_MANAGER : "title name: T artist name: A"                                          (블루투스)
+     *   SplitScreen           : "onConnectivityStatusUpdate songName : T , ArtistName : A, CurrentTime"   (라디오 등)
+     *   ClusterService        : "updateClusterInfo::mode = M,seconds = 0, title = T, ..."                 (계기판, 제목만)
+     */
+    static void media(String line, long now) {
+        try {
+            java.util.regex.Matcher m;
+            if (line.contains("onBtAudioStatusUpdate") && (m = BT_UI.matcher(line)).find()) {
+                setMedia(m.group(2), m.group(1), "BT");
+            } else if (line.contains("BTA_BT_PLAYER_MANAGER") && (m = BT_MGR.matcher(line)).find()) {
+                setMedia(m.group(1), m.group(2), "BT");
+            } else if (line.contains("onConnectivityStatusUpdate") && (m = SPLIT.matcher(line)).find()) {
+                setMedia(m.group(1), m.group(2), null);
+            } else if (line.contains("ClusterInfo") && line.contains("title =") && (m = CLUSTER.matcher(line)).find()) {
+                String t = clean(m.group(2));
+                mSrc = clean(m.group(1));
+                if (t != null && !t.equals(mTitle)) {
+                    mTitle = t;
+                    mArtist = null; // 계기판 줄에는 가수가 없습니다. 다른 줄이 곧 채웁니다.
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    static void setMedia(String t, String a, String src) {
+        t = clean(t);
+        if (t == null) return;
+        mTitle = t;
+        mArtist = clean(a);
+        if (src != null) mSrc = src;
+    }
+
+    static String clean(String x) {
+        if (x == null) return null;
+        x = x.replace(';', ',').replace('=', ':').replace('\n', ' ').trim();
+        if (x.length() == 0 || x.equalsIgnoreCase("null") || x.equalsIgnoreCase("unknown")) return null;
+        return x.length() > 80 ? x.substring(0, 80) : x;
+    }
+
     /** navLimit / navDist / navAvg while a camera or section is active. */
     static void append(StringBuilder sb, long now) {
+        String mt = mTitle, ma = mArtist;
+        if (mt != null) sb.append(";mediaT=").append(mt);
+        if (mt != null && ma != null) sb.append(";mediaA=").append(ma);
         boolean inSection = avg > 0 && now - avgAt < FRESH;
         boolean distFresh = distM >= 0 && now - distAt < FRESH;
         // The limit frame only comes on change; it stays valid while distances or the average keep coming.
