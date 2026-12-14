@@ -687,6 +687,7 @@ public final class VehicleState {
         if ("nocar".equals(s)) return "OBD: 어댑터는 연결됨, 차량 응답 없음 (시동 꺼짐?)";
         if ("paused".equals(s)) return "OBD: 점검 패키지가 어댑터를 쓰는 중";
         if ("sleep".equals(s)) return "OBD: 어댑터 절전 중 (시동 꺼짐)";
+        if ("disabled".equals(s)) return "OBD: 연결 끔 (설정)";
         if ("off".equals(s)) return "OBD: 설정에서 끔 (widget=no)";
         return "OBD: 어댑터 모름 (USB 의 palisade-obd.conf 에 mac= 를 적어 주세요)";
     }

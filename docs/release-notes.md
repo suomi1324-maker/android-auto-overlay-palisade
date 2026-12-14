@@ -1,4 +1,8 @@
-## Android Auto Overlay for Palisade 1.0.3
+## Android Auto Overlay for Palisade 1.0.4
+
+- New switch, Settings → Advanced → "OBD connection" (OBD 연결): turn the Bluetooth OBD connection off and on. Off drops a running connection right away and starts no new one; OBD values stay empty and the head unit values still show. The choice is kept after a head unit restart.
+
+### 1.0.3
 
 - New OBD value "Headlights" (전조등): high beam, lights on or off, read from the body control unit (IBU 770, 22 BC09, OBDb definition, read-only). Cruise control, lane keeping and downhill brake control states have no known OBD source and are not available.
 - The "window open" warning was removed (user request).

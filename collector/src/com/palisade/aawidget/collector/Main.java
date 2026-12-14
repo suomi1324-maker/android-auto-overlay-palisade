@@ -691,13 +691,25 @@ public class Main {
                         c = s.getInputStream().read();
                     } catch (Throwable ignored) {
                     }
+                    OutputStream out = s.getOutputStream();
+                    // 1.0.4: 'E' / 'D' / 'S' = OBD 연결 켜기 / 끄기 / 지금 상태 ("enabled" / "disabled").
+                    if (c == 'E' || c == 'D' || c == 'S') {
+                        if (c == 'D') {
+                            ObdLive.DISABLED.getParentFile().mkdirs();
+                            new FileOutputStream(ObdLive.DISABLED).close();
+                        } else if (c == 'E') {
+                            ObdLive.DISABLED.delete();
+                        }
+                        out.write((ObdLive.DISABLED.exists() ? "disabled" : "enabled").getBytes("UTF-8"));
+                        out.flush();
+                        continue;
+                    }
                     if (c == '1') {
                         flag.getParentFile().mkdirs();
                         new FileOutputStream(flag).close();
                     } else if (c == '0') {
                         flag.delete();
                     }
-                    OutputStream out = s.getOutputStream();
                     out.write((flag.exists() ? "on" : "off").getBytes("UTF-8"));
                     out.flush();
                 } catch (Throwable ignored) {
