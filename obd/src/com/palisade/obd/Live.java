@@ -36,6 +36,8 @@ public final class Live {
     static final File SLEEP = new File(OBD_STATE, "adapter-sleep");
     /** 설정 → 고급 → 엔진 종류 "가솔린" (1.0.5): 이 파일이 있으면 가솔린 PID 를 읽고 디젤 전용 기록(DPF·요소수 등)은 묻지 않습니다. */
     static final File GAS = new File(OBD_STATE, "gasoline");
+    /** 전기차 (1.0.6): 엔진·변속기 기록을 묻지 않습니다. */
+    static final File EV = new File(OBD_STATE, "ev");
     /** 타이어 공기압을 답한 모듈 헤더 (7A0 BCM, 없으면 770 IBU 를 시험). */
     private String tpmsHdr;
     /** 차가 이만큼 연달아 답하지 않으면(시동 꺼짐) 어댑터에 ATLP 를 보냅니다. */
@@ -219,8 +221,9 @@ public final class Live {
         int slow = 0, cycle = 0, quiet = 0;
         while (!held()) {
             cycle++;
-            boolean gas = GAS.exists();
-            String[] fast = gas ? ObdParse.FAST_GAS : ObdParse.FAST, slowList = gas ? ObdParse.SLOW_GAS : ObdParse.SLOW;
+            boolean ev = EV.exists(), gas = ev || GAS.exists();
+            String[] fast = ev ? ObdParse.FAST_EV : gas ? ObdParse.FAST_GAS : ObdParse.FAST;
+            String[] slowList = ev ? ObdParse.SLOW_EV : gas ? ObdParse.SLOW_GAS : ObdParse.SLOW;
             String[] batch = new String[fast.length + 2];
             System.arraycopy(fast, 0, batch, 0, fast.length);
             for (int k = 0; k < 2; k++) batch[fast.length + k] = slowList[slow++ % slowList.length];
@@ -253,13 +256,13 @@ public final class Live {
             }
             state = "on";
             quiet = 0;
-            if (cycle % 3 == 1) tcu(elm); // 변속기 단수는 세 번에 한 번
+            if (!ev && cycle % 3 == 1) tcu(elm); // 변속기 단수는 세 번에 한 번
             // 가솔린 모드에서는 디젤 엔진 전용 기록(실차 가솔린은 7F 22 31 로 답함)을 묻지 않습니다.
             if (!gas && cycle % 3 == 2) engineGear(elm); // 엔진 쪽 기어 단수도 세 번에 한 번
             if (!gas && cycle % 20 == 2) dpfLog(elm); // DPF 기록은 자주 바뀌지 않아 스무 번에 한 번
             if (cycle % 10 == 5) tpms(elm); // 타이어 공기압은 열 번에 한 번
             if (!gas && cycle % 10 == 8) fuelTemp(elm); // 연료 온도는 천천히 바뀌어 열 번에 한 번
-            if (cycle % 20 == 12) battery(elm); // 배터리 센서는 스무 번에 한 번
+            if (!ev && cycle % 20 == 12) battery(elm); // 배터리 센서는 스무 번에 한 번
             // 1.0.3 추가 (OBDb 정의, 실차 캡처 값과 맞춤 2026-12-12, 읽기 전용)
             if (!gas && cycle % 20 == 7) soot(elm);      // DPF 매연 포집량·황 누적량
             if (!gas && cycle % 10 == 3) exhFlow(elm);   // 배기가스 체적 유량
@@ -413,12 +416,13 @@ public final class Live {
                 }
             }
             if (p == null) return;
-            int off = ObdParse.tpmsOffset(p);
-            if (off == Integer.MIN_VALUE) return;
+            int[][] lay = ObdParse.tpmsLayout(p); // 1.0.6: 옛 배치·새 배치 중 맞는 것
+            if (lay == null) return;
+            int off = ObdParse.tpmsOffsetFor(p, lay);
             long now = System.currentTimeMillis();
             String[] k = {"Fl", "Fr", "Rl", "Rr"};
             for (int i = 0; i < 4; i++) {
-                int pr = ObdParse.bits(p, ObdParse.TPMS_BIX[i][0], 8, off), t = ObdParse.bits(p, ObdParse.TPMS_BIX[i][1], 8, off);
+                int pr = ObdParse.bits(p, lay[i][0], 8, off), t = ObdParse.bits(p, lay[i][1], 8, off);
                 put("obdTp" + k[i], String.format(Locale.US, "%.1f", pr / 5.0), now);
                 put("obdTt" + k[i], String.valueOf(t - 50), now);
             }
@@ -546,7 +550,11 @@ public final class Live {
     private void lights(Elm elm) {
         try {
             int[] b = read22(elm, "770", "BC09", null);
-            int hi = ObdParse.bits(b, 55, 1, 0), lo = ObdParse.bits(b, 63, 1, 0);
+            // 1.0.6: 차종에 따라 한 비트(팰리세이드 bix 55/63) 또는 한 바이트(텔루라이드·스포티지 bix 48/56, ÷12)라서
+            // 그 바이트가 0 이 아니면 켜짐으로 봅니다 (bix 55 는 bix 48 바이트의 맨 아래 비트).
+            int hb = ObdParse.bits(b, 48, 8, 0), lb = ObdParse.bits(b, 56, 8, 0);
+            int hi = hb < 0 ? -1 : ((hb & 1) == 1 || (hb > 0 && hb % 12 == 0)) ? 1 : 0;
+            int lo = lb < 0 ? -1 : ((lb & 1) == 1 || (lb > 0 && lb % 12 == 0)) ? 1 : 0;
             long now = System.currentTimeMillis();
             if (hi >= 0) put("obdHiBeam", String.valueOf(hi), now);
             if (lo >= 0) put("obdLoBeam", String.valueOf(lo), now);

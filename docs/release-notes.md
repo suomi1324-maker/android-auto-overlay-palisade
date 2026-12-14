@@ -1,4 +1,15 @@
-## Android Auto Overlay for Palisade 1.0.5
+## Android Auto Overlay for Palisade 1.0.6
+
+**Car model selection (차종 선택).** Settings → Advanced → "Car model · engine" (차종 · 엔진): pick your Hyundai, Kia or Genesis car with the 5th-generation navigation (Gen5W) and its engine (diesel, gasoline, hybrid, LPG or electric).
+
+설정 → 고급 → "차종 · 엔진"에서 5세대 내비를 쓰는 현대·기아·제네시스 차종(팰리세이드, 싼타페, 쏘렌토, 카니발, 모하비, 투싼, 스포티지, 스타리아, 쏘나타, K5, 그랜저, K7, K8, 아반떼, K3, 코나, 셀토스, 니로, 아이오닉, 벨로스터, 베뉴, 스팅어, 쏘울, 제네시스 G70·G80·G90·GV70·GV80, 기타)과 엔진 종류를 고를 수 있습니다.
+
+- The OBD requests come from the public OBDb definitions of 33 Hyundai, Kia and Genesis models. They use the same request numbers; where they differ the reader now picks the right layout from the answer: the newer tyre pressure layout (5 bytes per wheel, e.g. Palisade 2026+, Santa Fe 2024+, Avante 2021+), headlight state as one bit or one byte (Telluride, Sportage), and the 2025+ gear position in `22 01A4`.
+- Electric cars: engine and transmission values are not requested and are hidden from the item list.
+- Hybrid and LPG are treated like gasoline.
+- Only the Palisade (diesel and gasoline) has been checked in a car; the other models follow the public definitions.
+
+### 1.0.5
 
 **Diesel / gasoline engine switch (디젤/가솔린 엔진 선택).** Settings → Advanced → "Engine type" (엔진 종류): pick diesel or gasoline. Diesel and gasoline Palisades answer different OBD values, so the widget can now be used with both.
 

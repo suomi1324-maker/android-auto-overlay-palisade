@@ -36,6 +36,9 @@ public final class ObdParse {
      * 외기 온도, 연료 레일 압력(절대), 고장코드 지운 뒤 거리.
      */
     public static final String[] FAST_GAS = {"0D", "0C", "0B", "04", "11"};
+    /** 전기차 (1.0.6): 엔진·변속기 PID 가 없어 차속·전압·외기·대기압만 묻습니다. */
+    public static final String[] FAST_EV = {"0D"};
+    public static final String[] SLOW_EV = {"42", "46", "33"};
     public static final String[] SLOW_GAS = {"0F", "42", "3C", "2F", "06", "07", "3D", "33", "0E", "59", "08", "09", "46", "31"};
 
     /** PID → 수집기 출력 키 */
@@ -132,12 +135,28 @@ public final class ObdParse {
 
     /** 22 C00B 바퀴별 (공기압 bix, 온도 bix): 앞왼, 앞오, 뒤왼, 뒤오. OBDb (~2025년식 배치), 실차 09:28 확인. */
     public static final int[][] TPMS_BIX = {{32, 40}, {64, 72}, {128, 136}, {96, 104}};
+    /**
+     * 새 배치 (1.0.6, OBDb: 팰리세이드 2026~, 싼타페 2024~, 아반떼·니로 2021~ 등, 바퀴마다 5바이트):
+     * 앞왼 32/40, 앞오 72/80, 뒤왼 112/120, 뒤오 152/160. 옛 배치에서 값이 그럴듯하지 않으면 이것을 씁니다.
+     */
+    public static final int[][] TPMS_BIX_NEW = {{32, 40}, {72, 80}, {112, 120}, {152, 160}};
+
+    /** 이 응답에 맞는 바퀴 배치 (옛 배치 먼저). 맞는 것이 없으면 null. */
+    public static int[][] tpmsLayout(int[] p) {
+        if (tpmsOffsetFor(p, TPMS_BIX) != Integer.MIN_VALUE) return TPMS_BIX;
+        if (tpmsOffsetFor(p, TPMS_BIX_NEW) != Integer.MIN_VALUE) return TPMS_BIX_NEW;
+        return null;
+    }
 
     /** 공기압 4개가 10~60 psi, 온도가 -40~120°C 인 기준(0 또는 -24). 없으면 Integer.MIN_VALUE */
     public static int tpmsOffset(int[] p) {
+        return tpmsOffsetFor(p, TPMS_BIX);
+    }
+
+    public static int tpmsOffsetFor(int[] p, int[][] bix) {
         for (int off : new int[]{0, -24}) {
             boolean ok = true;
-            for (int[] w : TPMS_BIX) {
+            for (int[] w : bix) {
                 int pr = bits(p, w[0], 8, off), t = bits(p, w[1], 8, off);
                 if (pr < 50 || pr > 300 || t < 10 || t > 170) ok = false;
             }
@@ -185,7 +204,9 @@ public final class ObdParse {
     public static int tcuGear(int[] a4, int off) {
         if (off == Integer.MIN_VALUE) return -1;
         int g = bits(a4, 188, 4, off);
-        return g >= 1 && g <= 8 ? g : -1;
+        if (g >= 1 && g <= 8) return g;
+        g = bits(a4, 216, 8, off); // 1.0.6: 2025~ 아반떼 등 (OBDb GEAR_CUR_2025)
+        return g >= 1 && g <= 10 ? g : -1;
     }
 
     /** 레버 값 → "P" "R" "N" "D" "M". 모르면 null */
