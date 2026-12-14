@@ -1,3 +1,11 @@
+## 5W AA/CarPlay Widget 1.0.9
+
+**Vehicle status API bridge (차량상태 API 브리지).** The widget's read-only vehicle collector now also publishes every value it reads as one JSON file at `/data/local/tmp/nemesis/vstatus.json`, updated live. Other NEMESIS packages (a trip computer, a driving log, a door/park alert, etc.) can read that one file instead of each binding the stock vehicle services on their own — less duplicated root work, better stability. The widget keeps working exactly as before; this only adds the shared file. Nothing is written to the car; values are read-only.
+
+위젯의 읽기 전용 차량 수집기가, 읽은 모든 값을 `/data/local/tmp/nemesis/vstatus.json` 한 파일로도 실시간 발행합니다. 앞으로 만들 다른 NEMESIS 앱(트립컴퓨터·주행기록부·하차 경보 등)이 순정 서비스를 각자 또 읽지 않고 이 파일만 읽으면 됩니다 — 중복 루트 작업이 줄고 더 안정적입니다. 위젯 동작은 그대로이고 공유 파일만 추가됐습니다. 차에는 아무것도 쓰지 않고 값은 읽기만 합니다. 필드 설명은 `docs/vstatus-bridge.md` 를 보세요.
+
+The package id stays `palisade.aawidget`, so 1.0.9 installs over earlier versions and keeps all settings.
+
 ## 5W AA/CarPlay Widget 1.0.8
 
 **Redesigned settings screen (설정 화면 리디자인).** The settings screen is reorganized into a left icon menu with 7 sections — Vehicle · OBD, Widget items, Popups, Small widgets, Look, General, Check · Diagnostics — with each feature in its own card, consistent switches / steppers (− value +) / segmented buttons, and the live preview kept on the right. Nothing about the widget's behaviour changes; only the settings layout is cleaner and more systematic.
