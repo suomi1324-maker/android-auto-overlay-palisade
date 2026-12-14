@@ -2,9 +2,9 @@
 
 **Fix: recirculation and fresh air were swapped (내기·외기 뒤바뀜 수정).** Pressing recirculation showed a "fresh air" popup. The raw intake value is now read as 1 = recirculation, 2 = fresh air (confirmed in the car).
 
-**Passenger temperature and SYNC (동승석 온도·SYNC).** The climate popup now shows the passenger set temperature next to the driver's ("23° | 22°") when they differ, and a SYNC chip when the temperatures are synced. The SYNC reading (`mDual`: 0 = SYNC, 1 = separate) is a best guess until checked in the car.
+**Passenger temperature and SYNC (동승석 온도·SYNC).** The climate popup now shows the passenger set temperature next to the driver's ("23° | 22°") when they differ, and a SYNC chip when the temperatures are synced. SYNC is read from the same field the stock climate app uses (`mSync`: 1 = on); the value meaning is still to be confirmed in the car.
 
-내기순환을 눌렀는데 외기 팝업이 뜨던 문제를 고쳤습니다(원래 값 1 = 내기, 2 = 외기, 실차 확인). 공조 팝업에 동승석 설정 온도(운전석과 다를 때 "23° | 22°")와 SYNC 표시를 추가했습니다. SYNC 판정(mDual: 0 = SYNC, 1 = 따로)은 실차 확인 전 추정입니다.
+내기순환을 눌렀는데 외기 팝업이 뜨던 문제를 고쳤습니다(원래 값 1 = 내기, 2 = 외기, 실차 확인). 공조 팝업에 동승석 설정 온도(운전석과 다를 때 "23° | 22°")와 SYNC 표시를 추가했습니다. SYNC 는 순정 공조 앱이 쓰는 칸(mSync, 1 = 켜짐)으로 읽으며 값의 뜻은 실차 확인 전입니다.
 
 ## 5W AA/CarPlay Widget 1.2.2
 

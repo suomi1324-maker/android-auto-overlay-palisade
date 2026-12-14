@@ -32,8 +32,8 @@ final class Live {
             {Main.HSCAN, "addAdvancedACNListener", "onChangedAdvancedAcn", "engineTemperature_value:coolant,rpm:rpm", "engineTemperature_unit"},
             {"com.hkmc.micom.datc", "registerDATCListener", "onDatcStatus",
                     // 1.0.3: 공조 상태도 (풍량·바람 방향·AUTO·A/C·내외기·운전석 설정 온도). 바뀔 때만 옵니다.
-                    "mAmbientTempC:ambient,mMainBlowerLevel:datcFan,mDrMode:datcMode,mAuto:datcAuto,mAcOnOff:datcAc,mIntake:datcIntake,mDrTempC:datcDrT,mPsTempC:datcPsT,mDual:datcDual", ""},
-                    // 1.2.3: 동승석 설정 온도(mPsTempC)와 SYNC(mDual) 추가.
+                    "mAmbientTempC:ambient,mMainBlowerLevel:datcFan,mDrMode:datcMode,mAuto:datcAuto,mAcOnOff:datcAc,mIntake:datcIntake,mDrTempC:datcDrT,mPsTempC:datcPsT,mSync:datcSync,mDual:datcDual", ""},
+                    // 1.2.3: 동승석 설정 온도(mPsTempC)와 SYNC(mSync, 순정 공조 앱이 쓰는 칸) 추가.
             // 드라이브 모드가 바뀔 때 오는 알림 (int 하나). 계기판 조사 0.1.1 에서 주차 중 -1 이 한 번 왔습니다.
             // 1.0.3: 같은 BCM 알림에서 좌석 열선 알림도 받습니다 (원래 값, 뜻은 실차 확인 전). int 알림은 쉼표로 여러 개.
             {"com.hkmc.micom.bcm", "registerBCMListener",
