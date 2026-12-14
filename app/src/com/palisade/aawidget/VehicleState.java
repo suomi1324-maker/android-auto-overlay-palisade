@@ -317,6 +317,7 @@ public final class VehicleState {
             {"driveMode", "드라이브 모드", "모드", "2"},
             {"epb", "주차브레이크", "주차브레이크", "2"}, {"seats", "시트 열선·통풍", "시트", "2"}, {"odo", "누적주행거리", "누적", "2"},
             {"camera", "단속 카메라·구간단속 (순정 내비)", "단속", "2"},
+            {"obdToggle", "OBD 연결 켜기/끄기 버튼", "", "0"},
             {"trip", "이번 주행 거리", "이번 주행", "0"}, {"runTime", "운행 시간", "운행", "0"}, {"driveTime", "주행 시간", "주행", "0"},
             {"idleTime", "공회전 시간", "공회전", "0"}, {"eco", "연비", "연비", "0"}, {"accel", "가속 페달", "가속 페달", "0"},
             {"steer", "조향각", "조향", "0"}, {"longAcc", "앞뒤 가속도", "가속도", "0"}, {"belts", "안전벨트", "벨트", "0"},
@@ -370,6 +371,15 @@ public final class VehicleState {
         return 0;
     }
 
+    /** 위젯 칸 버튼 (1.0.4): 설정에서 OBD 연결을 끄면 "○ OBD 꺼짐", 아니면 "● OBD 켜짐". */
+    public boolean obdDisabled() {
+        return "disabled".equals(v.get("obd"));
+    }
+
+    public String obdToggle() {
+        return obdDisabled() ? "○ OBD 꺼짐" : "● OBD 켜짐";
+    }
+
     public static String bigLabel(String key) {
         for (String[] it : VALUES) if (it[0].equals(key)) return it[2];
         return key;
@@ -377,6 +387,7 @@ public final class VehicleState {
 
     /** 작은 글씨 줄에 쓰는 글자 ("외기 14°"). 값이 없으면 null. fullRangeKm 은 연료 계산용. */
     public String small(String key, int fullRangeKm) {
+        if ("obdToggle".equals(key)) return obdToggle();
         if ("range".equals(key)) return rangeKm() == null ? null : "주행가능 " + range();
         if ("fuel".equals(key)) return fuelFraction(fullRangeKm) < 0 ? null : "연료 " + fuel(fullRangeKm);
         if ("outside".equals(key)) return "--".equals(acTemp()) ? null : "에어컨 " + acTemp();
@@ -389,6 +400,7 @@ public final class VehicleState {
         if ("epb".equals(key)) return epbOn() ? "주차브레이크" : null;
         if ("driveMode".equals(key)) return driveMode();
         if ("media".equals(key)) return nowPlaying;
+        if ("obdToggle".equals(key)) return obdToggle();
         if ("seats".equals(key)) return seats();
         if ("camera".equals(key)) return camera();
         if ("odo".equals(key)) return odometer() == null ? null : "누적 " + odometer();
@@ -411,6 +423,7 @@ public final class VehicleState {
         String ty = tyreLines(key);
         if (ty != null) return ty;
         if ("camera".equals(key)) return cameraCell();
+        if ("obdToggle".equals(key)) return obdToggle();
         if ("range".equals(key)) return range();
         if ("fuel".equals(key)) return fuelFraction(fullRangeKm) < 0 ? null : fuel(fullRangeKm);
         if ("outside".equals(key)) return acTemp();

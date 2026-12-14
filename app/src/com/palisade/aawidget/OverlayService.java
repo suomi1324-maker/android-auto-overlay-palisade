@@ -371,6 +371,7 @@ public class OverlayService extends Service {
         value.setGravity(g);
         l.setGravity(g);
         l.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        if (label.length() == 0) l.setVisibility(View.GONE); // 이름 없는 칸 (OBD 버튼)
         if (theme.labelTop) {
             c.addView(l, fill);
             c.addView(value, new LinearLayout.LayoutParams(fill));
@@ -378,7 +379,7 @@ public class OverlayService extends Service {
             c.addView(value, fill);
             c.addView(l, new LinearLayout.LayoutParams(fill));
         }
-        cellLabels.add(l);
+        if (label.length() > 0) cellLabels.add(l);
         if (theme.cells == Theme.CELL_TILE) { // 타일: 칸마다 둥근 배경
             int alpha = Math.max(0, Math.min(100, prefs.getInt(K_ALPHA, 80)));
             GradientDrawable bg = new GradientDrawable();
@@ -432,7 +433,8 @@ public class OverlayService extends Service {
         c.addView(value, fill);
         c.addView(l, new LinearLayout.LayoutParams(fill));
         c.setPadding(0, px(4), 0, 0);
-        cellLabels.add(l);
+        if (label.length() > 0) cellLabels.add(l);
+        else l.setVisibility(View.GONE);
         return c;
     }
 
@@ -1846,7 +1848,8 @@ public class OverlayService extends Service {
                 boolean orange = ("battery".equals(ks[k]) && s.batteryLow()) || ("fuel".equals(ks[k]) && lowFuel)
                         || ("camera".equals(ks[k]) && s.cameraOver());
                 m.values[k].setTextColor(orange ? 0xFFF59E0B : m.color);
-                m.labels[k].setVisibility(hidden.contains("labels") ? View.GONE : View.VISIBLE);
+                m.labels[k].setVisibility(hidden.contains("labels") || VehicleState.bigLabel(ks[k]).length() == 0 ? View.GONE : View.VISIBLE);
+                if ("obdToggle".equals(ks[k])) styleObdToggle(m.values[k], s, m.values[k].getTextSize());
             }
             fitMini(m);
         }
@@ -1983,6 +1986,7 @@ public class OverlayService extends Service {
             boolean orange = ("battery".equals(k) && s.batteryLow()) || ("fuel".equals(k) && lowFuel)
                     || ("camera".equals(k) && s.cameraOver());
             tv.setTextColor(orange ? 0xFFF59E0B : mainColor);
+            if ("obdToggle".equals(k)) styleObdToggle(tv, s, px(22 * fs(1)));
             RingView rv = rings.get(k);
             if (rv != null) {
                 rv.set(Theme.ringFraction(k, v, fr), orange ? 0xFFF59E0B : ringColor(k));
@@ -2106,10 +2110,54 @@ public class OverlayService extends Service {
             else tv.setText(v);
             fitCell(tv, cs != null ? v + "  " : v, 21 * fs(line));
             if ("camera".equals(k)) tv.setTextColor(s.cameraOver() ? 0xFFF59E0B : mainColor);
+            if ("obdToggle".equals(k)) styleObdToggle(tv, s, px(18 * fs(line)));
         }
         String f = layoutCells(box, shown, cells, old);
         box.setVisibility(shown.isEmpty() ? View.GONE : View.VISIBLE);
         return f;
+    }
+
+    /** 누른 뒤 수집기 값이 바뀔 때까지(최대 4초) 버튼에 먼저 보여 줄 상태. */
+    private Boolean obdWantOff;
+    private long obdWantAt;
+
+    /**
+     * 위젯 칸의 OBD 연결 버튼 (1.0.4): 켜짐 = 초록 칸, 꺼짐 = 회색 칸. 누르면 수집기에 끄기/켜기를 보냅니다
+     * (설정 → 고급의 "OBD 연결" 과 같음). 차에는 아무것도 보내지 않습니다.
+     */
+    private void styleObdToggle(final TextView tv, VehicleState s, float textPx) {
+        boolean off = s.obdDisabled();
+        if (obdWantOff != null) {
+            if (obdWantOff == off || SystemClock.uptimeMillis() - obdWantAt > 4000L) obdWantOff = null;
+            else off = obdWantOff;
+        }
+        tv.setText(off ? "○ OBD 꺼짐" : "● OBD 켜짐");
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, textPx);
+        tv.setTextColor(off ? 0xFF94A3B8 : 0xFF4ADE80);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(off ? 0xE61E293B : 0xE614532D);
+        bg.setCornerRadius(px(12));
+        bg.setStroke(Math.max(2, px(2)), off ? 0xFF475569 : 0xFF22C55E);
+        tv.setBackgroundDrawable(bg);
+        tv.setPadding(px(14), px(10), px(14), px(10));
+        tv.setGravity(Gravity.CENTER);
+        tv.setTag(off ? "off" : "on");
+        if (tv.isClickable()) return;
+        tv.setClickable(true);
+        tv.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                final boolean turnOff = !"off".equals(tv.getTag());
+                obdWantOff = turnOff;
+                obdWantAt = SystemClock.uptimeMillis();
+                tv.setTag(turnOff ? "off" : "on");
+                render();
+                new Thread(new Runnable() {
+                    public void run() {
+                        SettingsActivity.send(SettingsActivity.OBD_SLEEP_PORT, turnOff ? "D" : "E");
+                    }
+                }).start();
+            }
+        });
     }
 
     /** 링 안에 값이 들어가게 글자를 줄입니다 (고리 안쪽 폭의 약 70%). */
