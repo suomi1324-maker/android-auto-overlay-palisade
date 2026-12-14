@@ -1,4 +1,4 @@
-# 팰리세이드 안드로이드 오토 상태 창
+# 5W AA/CarPlay Widget
 
 [English](README.md) · **한국어**
 
