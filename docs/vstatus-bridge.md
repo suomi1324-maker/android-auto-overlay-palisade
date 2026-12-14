@@ -1,4 +1,4 @@
-# 차량상태 API 브리지 — vstatus.json (1.0.9+)
+# 차량상태 API 브리지 — vstatus.json (1.0.9+, 소켓 1.1.0+)
 
 위젯(`palisade.aawidget`)의 읽기 전용 수집기가 읽은 모든 차량 값을 아래 경로에 실시간으로 씁니다.
 
@@ -8,9 +8,11 @@
 
 - 형식: 평평한 JSON 객체. 숫자/`true`/`false`는 그대로, 나머지는 문자열. 예:
   ```json
-  {"source":"palisade.aawidget","v":"1.0.9","t":1796164474313,"bat12v":68,"range":198,"speed":0.0,"ign":true}
+  {"source":"palisade.aawidget","schema":1,"v":"1.1.0","t":1796164474313,"bat12v":68,"range":198,"speed":0.0,"ign":true,"keys":62}
   ```
 - `source` = 발행한 패키지, `v` = 수집기 버전, `t` = epoch ms.
+- 1.1.0+: 봉투에 `schema`(현재 `1`)와 `keys`(값 개수)가 추가됩니다.
+- 1.1.0+: 읽기 전용 소켓 `127.0.0.1:47828` 에 접속하면 같은 JSON 한 줄을 돌려줍니다 (파일 폴링 대신 실시간 읽기용).
 - 원자적 쓰기(tmp→rename), 모든 사용자 읽기 가능. 소비 앱은 폴링(예: 1초)으로 읽으면 됩니다.
 - `state.txt`(key=value 텍스트)와 같은 값이며, 기계가 읽기 쉬운 JSON 형식만 추가된 것입니다.
 - 시동이 꺼져 주차로 넘어가면 `ign:false, parked:1` 만 남을 수 있습니다.
