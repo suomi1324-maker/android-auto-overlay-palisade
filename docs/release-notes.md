@@ -1,3 +1,17 @@
+## 5W AA/CarPlay Widget 1.1.0
+
+**Vehicle status API bridge, formalized (차량상태 API 브리지 정식 통합).** Building on the shared `vstatus.json` added in 1.0.9, the bridge is now a first-class live API of the widget:
+
+- The JSON gains a stable envelope: `source`, `schema` (currently `1`), `v`, `t`, `keys` (value count), then every vehicle value.
+- A read-only localhost socket at `127.0.0.1:47828` returns the same JSON on connect, so a consumer app can read live values without polling the file.
+- The file at `/data/local/tmp/nemesis/vstatus.json` is still written as before.
+
+Other NEMESIS packages (trip computer, driving log, door/park alert, …) can now depend on this stable interface. The widget keeps working exactly as before; this only exposes the data. Nothing is written to the car; values are read-only. Field list and schema: `docs/vstatus-bridge.md`.
+
+1.0.9부터 추가된 공유 `vstatus.json` 위에, 브리지를 위젯의 정식 라이브 API로 통합했습니다. JSON에 고정 봉투(`source`·`schema`·`v`·`t`·`keys`)를 넣고, `127.0.0.1:47828` 읽기 전용 소켓으로도 같은 JSON을 제공합니다(파일 폴링 없이 실시간 읽기). 파일도 그대로 씁니다. 앞으로 다른 NEMESIS 앱이 이 안정된 인터페이스에 기대면 됩니다. 위젯 동작은 그대로이고 차엔 아무것도 안 씁니다(읽기 전용).
+
+The package id stays `palisade.aawidget`, so 1.1.0 installs over earlier versions and keeps all settings.
+
 ## 5W AA/CarPlay Widget 1.0.9
 
 **Vehicle status API bridge (차량상태 API 브리지).** The widget's read-only vehicle collector now also publishes every value it reads as one JSON file at `/data/local/tmp/nemesis/vstatus.json`, updated live. Other NEMESIS packages (a trip computer, a driving log, a door/park alert, etc.) can read that one file instead of each binding the stock vehicle services on their own — less duplicated root work, better stability. The widget keeps working exactly as before; this only adds the shared file. Nothing is written to the car; values are read-only.
