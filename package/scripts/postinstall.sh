@@ -20,7 +20,7 @@ if [ -x "$H" ] && [ -f mod/id ] && [ -f mod/package.zip ]; then
       echo "$r"
       case $r in
         *"restart the head unit"*) msg="$msg, 바로가기는 헤드유닛을 다시 켜면 메뉴에 나옵니다" ;;
-        *) msg="$msg, 순정 메뉴에 'AA 차량 상태 창' 추가" ;;
+        *) msg="$msg, 순정 메뉴에 '5W AA/CarPlay Widget' 추가" ;;
       esac
     else
       echo "$r"
