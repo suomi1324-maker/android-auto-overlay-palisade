@@ -34,9 +34,9 @@ final class ClimateIcons {
         return mode >= 1 && mode <= 5;
     }
 
-    /** 1 외기, 2 내기, 그 밖 0 (모름). */
+    /** 원래 값(1 내기, 2 외기, 1.2.3 실차 확인) → 그림 종류(1 외기, 2 내기), 그 밖 0 (모름). */
     static int intake(int raw) {
-        return raw == 1 ? 1 : raw == 2 ? 2 : 0;
+        return raw == 1 ? 2 : raw == 2 ? 1 : 0;
     }
 
     /** 앉은 사람 옆모습 + 얼굴·발·앞유리 화살표. 기준 크기 100 × 90. */
