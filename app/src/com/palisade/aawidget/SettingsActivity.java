@@ -373,22 +373,15 @@ public class SettingsActivity extends Activity {
         });
         p.addView(obdOn);
 
-        p.addView(label("엔진 종류"));
-        p.addView(small("디젤과 가솔린은 OBD 로 읽을 수 있는 값이 다릅니다. 가솔린을 고르면 DPF·요소수 같은 디젤 값은 묻지 않고 목록에서 숨기며, 촉매 온도·연료 보정·점화 시기·연료 잔량을 읽습니다."));
-        LinearLayout engRow = row();
-        final Button engD = button("디젤"), engG = button("가솔린");
-        final Runnable showEng = new Runnable() {
-            public void run() {
-                boolean g = gas(prefs);
-                engD.setTextColor(g ? TEXT : 0xFF38BDF8);
-                engG.setTextColor(g ? 0xFF38BDF8 : TEXT);
-                engD.setText(g ? "디젤" : "✓ 디젤");
-                engG.setText(g ? "✓ 가솔린" : "가솔린");
-            }
-        };
+        p.addView(label("차종 · 엔진"));
+        p.addView(small("5세대 내비 현대·기아·제네시스 차를 고를 수 있습니다. 엔진 종류에 따라 OBD 로 읽는 값이 다릅니다. 가솔린·하이브리드·LPG 는 DPF·요소수 같은 디젤 값을 묻지 않고 목록에서 숨기며 촉매 온도·연료 보정·점화 시기·연료 잔량을 읽습니다. 전기차는 엔진·변속기 값을 묻지 않습니다."));
+        final Button modelBtn = button("");
+        final LinearLayout engRow = row();
+        final Runnable[] showEng = new Runnable[1];
         final Runnable sendEng = new Runnable() {
             public void run() {
-                final String cmd = gas(prefs) ? "G" : "L";
+                String e = prefs.getString(K_ENGINE, "diesel");
+                final String cmd = "ev".equals(e) ? "V" : "diesel".equals(e) ? "L" : "G";
                 new Thread(new Runnable() {
                     public void run() {
                         send(OBD_SLEEP_PORT, cmd);
@@ -396,20 +389,65 @@ public class SettingsActivity extends Activity {
                 }).start();
             }
         };
-        View.OnClickListener engClick = new View.OnClickListener() {
-            public void onClick(View v) {
-                prefs.edit().putString(K_ENGINE, v == engG ? "gas" : "diesel").apply();
-                showEng.run();
-                sendEng.run();
-                changed();
+        showEng[0] = new Runnable() {
+            public void run() {
+                String[] m = CarModels.get(prefs.getString(CarModels.K_MODEL, "palisade"));
+                modelBtn.setText(I18n.t("차종: ") + CarModels.name(m));
+                String cur = prefs.getString(K_ENGINE, "diesel");
+                // 고른 차종에 없는 엔진이면 그 차종의 첫 엔진으로 바꿉니다.
+                boolean has = false;
+                for (String[] e : CarModels.ENGINES) if (m[3].contains(e[0]) && e[1].equals(cur)) has = true;
+                if (!has) {
+                    for (String[] e : CarModels.ENGINES) if (m[3].contains(e[0])) {
+                        cur = e[1];
+                        break;
+                    }
+                    prefs.edit().putString(K_ENGINE, cur).apply();
+                    sendEng.run();
+                }
+                engRow.removeAllViews();
+                for (final String[] e : CarModels.ENGINES) {
+                    if (!m[3].contains(e[0])) continue;
+                    Button b = button((e[1].equals(cur) ? "✓ " : "") + I18n.t(e[2]));
+                    b.setTextColor(e[1].equals(cur) ? 0xFF38BDF8 : TEXT);
+                    b.setOnClickListener(new View.OnClickListener() {
+                        public void onClick(View v) {
+                            prefs.edit().putString(K_ENGINE, e[1]).apply();
+                            showEng[0].run();
+                            sendEng.run();
+                            changed();
+                        }
+                    });
+                    engRow.addView(b, new LinearLayout.LayoutParams(0, -2, 1f));
+                }
             }
         };
-        engD.setOnClickListener(engClick);
-        engG.setOnClickListener(engClick);
-        showEng.run();
+        modelBtn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                final String[] names = new String[CarModels.LIST.length];
+                int sel = 0;
+                String curKey = prefs.getString(CarModels.K_MODEL, "palisade");
+                for (int i = 0; i < names.length; i++) {
+                    names[i] = CarModels.name(CarModels.LIST[i]);
+                    if (CarModels.LIST[i][0].equals(curKey)) sel = i;
+                }
+                new android.app.AlertDialog.Builder(SettingsActivity.this)
+                        .setTitle(I18n.t("차종"))
+                        .setSingleChoiceItems(names, sel, new android.content.DialogInterface.OnClickListener() {
+                            public void onClick(android.content.DialogInterface d, int which) {
+                                prefs.edit().putString(CarModels.K_MODEL, CarModels.LIST[which][0]).apply();
+                                showEng[0].run();
+                                changed();
+                                d.dismiss();
+                            }
+                        })
+                        .setNegativeButton(I18n.t("닫기"), null)
+                        .show();
+            }
+        });
+        showEng[0].run();
         sendEng.run(); // 수집기 쪽 표시 파일을 설정과 맞춥니다
-        engRow.addView(engD, new LinearLayout.LayoutParams(0, -2, 1f));
-        engRow.addView(engG, new LinearLayout.LayoutParams(0, -2, 1f));
+        p.addView(modelBtn);
         p.addView(engRow);
 
         p.addView(label("시동 끄면 어댑터 절전 (시험)"));
@@ -1689,12 +1727,24 @@ public class SettingsActivity extends Activity {
     static final java.util.Set<String> GAS_ONLY = new java.util.HashSet<String>(java.util.Arrays.asList(
             "catTemp", "fuelTrim", "timing", "fuelPct"));
 
+    /** 전기차에서는 엔진·변속기 값이 없어 숨깁니다 (1.0.6). */
+    static final java.util.Set<String> EV_HIDE = new java.util.HashSet<String>(java.util.Arrays.asList(
+            "obdRpm", "obdGearNo", "boost", "intake", "load", "throttle", "rail", "map", "atfTemp", "crankTq",
+            "batSoh", "batSoc", "batTemp", "batCharge", "batAmp", "batVolt"));
+
+    /** 디젤이 아닌 연료 엔진 (가솔린·하이브리드·LPG) */
     static boolean gas(SharedPreferences p) {
-        return "gas".equals(p.getString(K_ENGINE, "diesel"));
+        String e = p.getString(K_ENGINE, "diesel");
+        return "gas".equals(e) || "hybrid".equals(e) || "lpg".equals(e);
+    }
+
+    static boolean ev(SharedPreferences p) {
+        return "ev".equals(p.getString(K_ENGINE, "diesel"));
     }
 
     /** 지금 엔진 종류에 맞는 항목인지 */
     static boolean fits(SharedPreferences p, String key) {
+        if (ev(p)) return !DIESEL_ONLY.contains(key) && !GAS_ONLY.contains(key) && !EV_HIDE.contains(key);
         return gas(p) ? !DIESEL_ONLY.contains(key) : !GAS_ONLY.contains(key);
     }
 
