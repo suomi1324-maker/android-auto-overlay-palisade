@@ -44,6 +44,7 @@ public class Main {
     static final File OBD_DISABLED = new File("/data/local/tmp/palisade-obd/disabled");
     /** 엔진 종류 "가솔린" 표시 파일 (1.0.5). OBD 실시간 읽기(obd Live.GAS)가 봅니다. */
     static final File OBD_GAS = new File("/data/local/tmp/palisade-obd/gasoline");
+    static final File OBD_EV = new File("/data/local/tmp/palisade-obd/ev");
     static final int OBD_CLEAR_PORT = 47825; // 설정 화면의 "고장코드 지우기": run.sh clear (사용자가 확인창에서 직접 누를 때만)
     static final int OBD_PORT = 47823; // 설정 화면의 "OBD 점검": 같은 패키지의 OBD 점검기(obd/bin/run.sh)를 root 로 실행
     static final String STATE_DIR = "/data/local/tmp/palisade-aawidget";
@@ -698,14 +699,17 @@ public class Main {
                     OutputStream out = s.getOutputStream();
                     // 1.0.4: 'E' / 'D' / 'S' = OBD 연결 켜기 / 끄기 / 지금 상태 ("enabled" / "disabled").
                     // 1.0.5: 'G' / 'L' / 'F' = 엔진 종류 가솔린 / 디젤 / 지금 상태 ("gasoline" / "diesel").
-                    if (c == 'G' || c == 'L' || c == 'F') {
-                        if (c == 'G') {
+                    // 1.0.6: 'V' = 전기차 (엔진·변속기 기록을 묻지 않음).
+                    if (c == 'G' || c == 'L' || c == 'F' || c == 'V') {
+                        if (c == 'G' || c == 'V') {
                             OBD_GAS.getParentFile().mkdirs();
                             new FileOutputStream(OBD_GAS).close();
                         } else if (c == 'L') {
                             OBD_GAS.delete();
                         }
-                        out.write((OBD_GAS.exists() ? "gasoline" : "diesel").getBytes("UTF-8"));
+                        if (c == 'V') new FileOutputStream(OBD_EV).close();
+                        else if (c != 'F') OBD_EV.delete();
+                        out.write((OBD_EV.exists() ? "ev" : OBD_GAS.exists() ? "gasoline" : "diesel").getBytes("UTF-8"));
                         out.flush();
                         continue;
                     }
