@@ -97,6 +97,18 @@ public class HostTest {
         eq("배터리 전류 3.2 A", VehicleState.parse("t=1;obdBatA=3.2").small("batAmp", 0), "배터리 전류 글자");
         eq("충전 12.3 A", VehicleState.parse("t=1;obdBatI=12.3").small("batCharge", 0), "충전 전류 (1.0.3)");
         eq("방전 3.1 A", VehicleState.parse("t=1;obdBatI=-3.1").small("batCharge", 0), "방전 전류 (1.0.3)");
+        {
+            // 1.0.6: 타이어 공기압 새 배치 (바퀴마다 5바이트) 를 고르는지
+            int[] np = new int[25];
+            for (int w : new int[]{4, 9, 14, 19}) { np[w] = 175; np[w + 1] = 70; }
+            eq(true, ObdParse.tpmsLayout(np) == ObdParse.TPMS_BIX_NEW, "타이어 새 배치 (1.0.6)");
+            int[] op = new int[20];
+            for (int w : new int[]{4, 8, 12, 16}) { op[w] = 170; op[w + 1] = 72; }
+            eq(true, ObdParse.tpmsLayout(op) == ObdParse.TPMS_BIX, "타이어 옛 배치 (1.0.6)");
+            int[] a4 = new int[28];
+            a4[27] = 6;
+            eq(6, ObdParse.tcuGear(a4, 0), "01A4 2025 단수 (1.0.6)");
+        }
         System.out.println(fail == 0 ? "ALL PASS" : fail + " FAILED");
         System.exit(fail == 0 ? 0 : 1);
     }
