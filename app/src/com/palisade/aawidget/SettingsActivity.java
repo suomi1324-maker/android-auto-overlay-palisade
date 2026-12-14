@@ -99,7 +99,12 @@ public class SettingsActivity extends Activity {
         brand.addView(bs);
         side.addView(brand);
         navBox = column();
-        side.addView(navBox);
+        // 긴 화면에서 메뉴가 잘리지 않게 스크롤로 감쌉니다 (1.2.1).
+        ScrollView navScroll = new ScrollView(this);
+        navScroll.setVerticalScrollBarEnabled(false);
+        navScroll.setFillViewport(true);
+        navScroll.addView(navBox);
+        side.addView(navScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         root.addView(side, new LinearLayout.LayoutParams(0, -1, 2.0f));
 
         // ---------- 가운데: 본문 ----------
