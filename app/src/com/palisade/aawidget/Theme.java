@@ -7,7 +7,12 @@ import android.graphics.Typeface;
  * 나머지는 디자인 시안 6개(글래스, 링, 캡슐, 계기판, 타일, 순정)를 옮긴 것이고, 투명도·크기 설정은 그대로 따릅니다.
  */
 final class Theme {
-    static final String[] NAMES = {"기본", "글래스", "링 게이지", "한 줄 캡슐", "계기판", "타일", "순정", "디지털 계기판 (전체 화면)", "디지털 계기판 (가운데 지도)"};
+    static final String[] NAMES = {"기본", "글래스", "링 게이지", "한 줄 캡슐", "계기판", "타일", "순정", "디지털 계기판 (전체 화면)", "디지털 계기판 (가운데 지도)", "미드나잇", "네온", "데이라이트", "카본"};
+
+    /** 1.0.8 에서 더한 테마 (설정 화면에서 NEW 표시). */
+    static boolean isNew(int n) {
+        return n >= 9 && n <= 12;
+    }
 
     static final int CELL_PLAIN = 0, CELL_TILE = 1, CELL_RING = 2;
     static final int FONT_BOLD = 0, FONT_MONO = 1, FONT_LIGHT = 2;
@@ -100,6 +105,53 @@ final class Theme {
                 t.label = 0xFF94A3B8;
                 t.sub = 0xFFCBD5E1;
                 t.fullScreen = true;
+                break;
+            case 9: // 미드나잇 (깊은 네이비 그라데이션, 파란 포인트)
+                t.bg = 0x0B1220;
+                t.bg2 = 0x070B14;
+                t.value = 0xFFF2F6FC;
+                t.label = 0xFF8698AE;
+                t.sub = 0xFFC3D0E0;
+                t.accent = 0xFF4C9DFF;
+                t.track = 0xFF1E2A3B;
+                t.stroke = 0x334C9DFF;
+                t.strokeW = 1;
+                t.radius = 24;
+                break;
+            case 10: // 네온 (어두운 바탕에 밝은 청록 값, 보라 포인트)
+                t.bg = 0x0A0612;
+                t.value = 0xFF5EEAFF;
+                t.label = 0xFF9A7BD0;
+                t.sub = 0xFFC9B5F0;
+                t.accent = 0xFFB76BFF;
+                t.track = 0xFF24183A;
+                t.stroke = 0x66B76BFF;
+                t.strokeW = 2;
+                t.radius = 18;
+                break;
+            case 11: // 데이라이트 (밝은 바탕, 어두운 글씨 — 낮에)
+                t.bg = 0xEDF1F6;
+                t.value = 0xFF0F172A;
+                t.label = 0xFF5B6B80;
+                t.sub = 0xFF334155;
+                t.accent = 0xFF2563EB;
+                t.track = 0xFFCBD5E1;
+                t.stroke = 0xFFCFD8E3;
+                t.strokeW = 1;
+                t.radius = 22;
+                break;
+            case 12: // 카본 (카본 그레이, 주황 포인트, 고정폭)
+                t.bg = 0x121316;
+                t.bg2 = 0x0B0C0E;
+                t.value = 0xFFF5F5F5;
+                t.label = 0xFF8A8A8A;
+                t.sub = 0xFFBDBDBD;
+                t.accent = 0xFFFF7A1A;
+                t.track = 0xFF2A2B2E;
+                t.stroke = 0xFF2A2B2E;
+                t.strokeW = 1;
+                t.radius = 12;
+                t.font = FONT_MONO;
                 break;
             case 6: // 순정 느낌
                 t.bg = 0x1B2A3D;
