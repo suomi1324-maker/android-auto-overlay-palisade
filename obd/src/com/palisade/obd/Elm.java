@@ -261,6 +261,11 @@ public final class Elm {
         try {
             cmd("ATSH7A0", 2000);
             r.tpmsRaw = cmd("22C00B", 3000);
+            // 1.0.5: BCM 이 답하지 않으면 IBU(770)에도 같은 읽기를 물어 봅니다 (가솔린 실차 로그 2026-12-14: 7A0 NO DATA).
+            if (!r.tpmsRaw.replace(" ", "").toUpperCase(java.util.Locale.US).contains("62C00B")) {
+                cmd("ATSH770", 2000);
+                r.tpmsRaw = r.tpmsRaw.trim() + " | 770: " + cmd("22C00B", 3000);
+            }
         } finally {
             cmd("ATSH7DF", 2000);
         }
@@ -356,7 +361,7 @@ public final class Elm {
             for (String s : r.noAnswer) o.append("  ").append(s).append('\n');
         }
         if (r.dtcRead) dtcReport(r, o);
-        o.append("\n== 타이어 공기압 (BCM 7A0, 22 C00B 읽기, 풀이 확인 전)\n");
+        o.append("\n== 타이어 공기압 (BCM 7A0, 없으면 IBU 770, 22 C00B 읽기)\n");
         o.append(r.tpmsRaw.isEmpty() ? "(묻지 않음)" : pretty(r.tpmsRaw)).append('\n');
         tpmsReport(r.tpmsRaw, o);
         tcuReport(r, o);
