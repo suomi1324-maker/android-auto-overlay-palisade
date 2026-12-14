@@ -308,6 +308,12 @@ public final class VehicleState {
     /** 지금 재생 중인 곡 "제목 - 가수" (위젯이 곡 정보 알림에서 넣어 줌, 1.0.3). */
     public static volatile String nowPlaying;
 
+    /** VALUES 안에서 key 의 자리 번호 (순서 저장 기본값용). 없으면 끝 번호. */
+    public static int valueIndex(String key) {
+        for (int i = 0; i < VALUES.length; i++) if (VALUES[i][0].equals(key)) return i;
+        return VALUES.length;
+    }
+
     public static final String[][] VALUES = {
             {"range", "주행가능거리", "주행가능", "1"}, {"fuel", "연료", "연료(추정)", "1"},
             {"media", "곡 정보 (제목 - 가수)", "곡", "0"},

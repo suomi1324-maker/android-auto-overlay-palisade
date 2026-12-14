@@ -1,3 +1,37 @@
+## 5W AA/CarPlay Widget 1.2.0
+
+**Drag to reorder items (항목 드래그 순서·줄 이동).** In Settings → 위젯 항목, long-press an item (grip ☰) and drag it to reorder within a line or move it to another line (큰 줄 / 2줄 / 3줄). The order is saved on the device and kept across reboots. The old 첫줄·2줄·3줄·✕ buttons still work.
+
+설정 → 위젯 항목에서 항목을 길게 눌러(손잡이 ☰) 끌면 같은 줄 안 순서 변경은 물론, 다른 줄(큰 줄·2줄·3줄)로도 옮길 수 있습니다. 순서는 기기에 저장돼 다음 부팅에도 유지됩니다. 기존 줄 선택·✕ 버튼도 그대로 됩니다.
+
+**DPF regeneration prediction (DPF 재생 자동 예측, 디젤).** The widget learns the soot load (g) at which your DPF regenerates, from the last 3 regenerations (OBD required). When the current soot comes within ±0.3 g of that learned average, it warns you automatically — by voice (voice/dpf.mp3 if present, else the speech engine), a center-screen popup, and the widget warning line (each can be turned off). Everything is automatic; the only manual control is a reset button in Settings → 점검·진단 → DPF 재생시기 that clears the learned average to re-learn.
+
+위젯이 최근 3회 재생 때의 매연 포집량(g)을 자동 학습하고, 현재 매연이 그 평균 ±0.3 g 에 들어오면 자동으로 경고합니다(OBD 필요) — 음성(voice/dpf.mp3 있으면 그 목소리, 없으면 음성 엔진), 화면 중앙 팝업, 위젯 경고줄(각각 끌 수 있음). 수집·학습·경고는 전부 자동이고, 사용자는 설정 → 점검·진단 → DPF 재생시기의 평균 초기화 버튼만 쓰면 됩니다. 재생 3회를 배우기 전에는 경고가 뜨지 않습니다.
+
+Also includes the vehicle status API bridge from 1.1.0 (shared /data/local/tmp/nemesis/vstatus.json + socket 127.0.0.1:47828). Package id stays `palisade.aawidget`, so 1.2.0 installs over earlier versions and keeps all settings.
+
+## 5W AA/CarPlay Widget 1.1.0
+
+**Vehicle status API bridge, formalized (차량상태 API 브리지 정식 통합).** Building on the shared `vstatus.json` added in 1.0.9, the bridge is now a first-class live API of the widget:
+
+- The JSON gains a stable envelope: `source`, `schema` (currently `1`), `v`, `t`, `keys` (value count), then every vehicle value.
+- A read-only localhost socket at `127.0.0.1:47828` returns the same JSON on connect, so a consumer app can read live values without polling the file.
+- The file at `/data/local/tmp/nemesis/vstatus.json` is still written as before.
+
+Other NEMESIS packages (trip computer, driving log, door/park alert, …) can now depend on this stable interface. The widget keeps working exactly as before; this only exposes the data. Nothing is written to the car; values are read-only. Field list and schema: `docs/vstatus-bridge.md`.
+
+1.0.9부터 추가된 공유 `vstatus.json` 위에, 브리지를 위젯의 정식 라이브 API로 통합했습니다. JSON에 고정 봉투(`source`·`schema`·`v`·`t`·`keys`)를 넣고, `127.0.0.1:47828` 읽기 전용 소켓으로도 같은 JSON을 제공합니다(파일 폴링 없이 실시간 읽기). 파일도 그대로 씁니다. 앞으로 다른 NEMESIS 앱이 이 안정된 인터페이스에 기대면 됩니다. 위젯 동작은 그대로이고 차엔 아무것도 안 씁니다(읽기 전용).
+
+The package id stays `palisade.aawidget`, so 1.1.0 installs over earlier versions and keeps all settings.
+
+## 5W AA/CarPlay Widget 1.0.9
+
+**Vehicle status API bridge (차량상태 API 브리지).** The widget's read-only vehicle collector now also publishes every value it reads as one JSON file at `/data/local/tmp/nemesis/vstatus.json`, updated live. Other NEMESIS packages (a trip computer, a driving log, a door/park alert, etc.) can read that one file instead of each binding the stock vehicle services on their own — less duplicated root work, better stability. The widget keeps working exactly as before; this only adds the shared file. Nothing is written to the car; values are read-only.
+
+위젯의 읽기 전용 차량 수집기가, 읽은 모든 값을 `/data/local/tmp/nemesis/vstatus.json` 한 파일로도 실시간 발행합니다. 앞으로 만들 다른 NEMESIS 앱(트립컴퓨터·주행기록부·하차 경보 등)이 순정 서비스를 각자 또 읽지 않고 이 파일만 읽으면 됩니다 — 중복 루트 작업이 줄고 더 안정적입니다. 위젯 동작은 그대로이고 공유 파일만 추가됐습니다. 차에는 아무것도 쓰지 않고 값은 읽기만 합니다. 필드 설명은 `docs/vstatus-bridge.md` 를 보세요.
+
+The package id stays `palisade.aawidget`, so 1.0.9 installs over earlier versions and keeps all settings.
+
 ## 5W AA/CarPlay Widget 1.0.8
 
 **Redesigned settings screen (설정 화면 리디자인).** The settings screen is reorganized into a left icon menu with 7 sections — Vehicle · OBD, Widget items, Popups, Small widgets, Look, General, Check · Diagnostics — with each feature in its own card, consistent switches / steppers (− value +) / segmented buttons, and the live preview kept on the right. Nothing about the widget's behaviour changes; only the settings layout is cleaner and more systematic.
