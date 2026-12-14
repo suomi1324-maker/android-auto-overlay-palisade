@@ -2,7 +2,7 @@
 
 **English** · [한국어](INSTALL.ko.md)
 
-This guide is for Android Auto Overlay for Palisade 1.0.0 (the 1.0.1 beta option is in 4-6).
+This guide is for 5W AA/CarPlay Widget 1.0.0 (the 1.0.1 beta option is in 4-6).
 
 ## 1. What you need
 
@@ -24,7 +24,7 @@ Without an OBD adapter the overlay still works with the car's own values (range,
    packages/palisade.aawidget.zip
    ```
 3. Start the car (or switch to IGN ON) and wait for the head unit to finish booting, then plug in the USB stick. NEMESIS finds the package and installs it. Follow the NEMESIS prompts on screen.
-4. When it is done, a "안드로이드 오토 상태 창 설치됨" (installed) notice appears. If HMG-API is installed, an "AA 차량 상태 창" shortcut is also added to the stock menu.
+4. When it is done, a "안드로이드 오토 상태 창 설치됨" (installed) notice appears. If HMG-API is installed, an "5W AA/CarPlay Widget" shortcut is also added to the stock menu.
 5. Start Android Auto. The overlay appears on top of it.
 
 Updating works the same way. Your settings (items, lines, size, position) are kept.
