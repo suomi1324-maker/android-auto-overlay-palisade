@@ -335,6 +335,44 @@ public class SettingsActivity extends Activity {
         });
         p.addView(ob);
 
+        p.addView(label("OBD 연결"));
+        p.addView(small("끄면 OBD 어댑터에 연결하지 않고, 연결돼 있으면 바로 끊습니다. OBD 값은 비고 순정 값만 나옵니다. 다시 켜면 몇 초 안에 연결합니다. 헤드유닛을 껐다 켜도 고른 상태가 유지됩니다."));
+        final Button obdOn = button("OBD 연결: 확인 중");
+        final String[] obdNow = {null};
+        final Runnable showObdOn = new Runnable() {
+            public void run() {
+                obdOn.setText("disabled".equals(obdNow[0]) ? "OBD 연결: 꺼짐" : "enabled".equals(obdNow[0]) ? "OBD 연결: 켜짐" : "OBD 연결: 확인 중");
+            }
+        };
+        final Runnable askObdOn = new Runnable() {
+            public void run() {
+                final String cmd = obdNow[0] == null ? "S" : "disabled".equals(obdNow[0]) ? "E" : "D";
+                new Thread(new Runnable() {
+                    public void run() {
+                        final String r = send(OBD_SLEEP_PORT, cmd);
+                        runOnUiThread(new Runnable() {
+                            public void run() {
+                                if ("enabled".equals(r) || "disabled".equals(r)) {
+                                    obdNow[0] = r;
+                                } else {
+                                    android.widget.Toast.makeText(SettingsActivity.this, I18n.t(r), android.widget.Toast.LENGTH_LONG).show();
+                                }
+                                showObdOn.run();
+                            }
+                        });
+                    }
+                }).start();
+            }
+        };
+        showObdOn.run();
+        askObdOn.run();
+        obdOn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (obdNow[0] != null) askObdOn.run();
+            }
+        });
+        p.addView(obdOn);
+
         p.addView(label("시동 끄면 어댑터 절전 (시험)"));
         p.addView(small("OBD 단자는 시동을 꺼도 전원이 살아 있어 어댑터가 배터리를 씁니다. 켜 두면 차가 답하지 않을 때(시동 꺼짐) 어댑터에 절전 명령(ATLP)을 보내고, 시동을 다시 걸 때까지 연결하지 않습니다. 차에는 아무것도 보내지 않습니다. 값싼 복제 어댑터는 이 명령을 무시할 수 있습니다."));
         final Button slp = button("");
@@ -351,7 +389,7 @@ public class SettingsActivity extends Activity {
                 showSleep.run();
                 new Thread(new Runnable() {
                     public void run() {
-                        final String r = send(47826, on ? "1" : "0");
+                        final String r = send(OBD_SLEEP_PORT, on ? "1" : "0");
                         runOnUiThread(new Runnable() {
                             public void run() {
                                 if (!"on".equals(r) && !"off".equals(r)) {
@@ -651,7 +689,9 @@ public class SettingsActivity extends Activity {
         }
     }
 
-    /** 한 줄을 보내고 답을 받습니다 (어댑터 절전 옵션). */
+    static final int OBD_SLEEP_PORT = 47826;
+
+    /** 한 줄을 보내고 답을 받습니다 (어댑터 절전 옵션, OBD 연결 켜기/끄기). */
     static String send(int port, String line) {
         java.net.Socket s = new java.net.Socket();
         try {
@@ -1593,7 +1633,7 @@ public class SettingsActivity extends Activity {
     static final String[][] CAT_KEYS = {
             {"range", "fuel", "outside", "battery", "ambient", "coolant", "odo", "seats", "epb", "belts", "climate", "fanLevel", "media"},
             {"gear", "drive", "rpm", "driveMode", "trip", "runTime", "driveTime", "idleTime", "eco", "accel", "steer", "longAcc", "lights", "camera", "obdSpeed", "obdRpm", "obdGearNo"},
-            {"boost", "fuelRate", "intake", "instEco", "load", "throttle", "maf", "rail", "egr", "ecuVolt", "torque", "crankTq", "fuelTemp", "atfTemp", "egt", "oilTemp", "exhFlow", "baro", "map", "injTiming", "demandTq", "egrErr", "clrDist"},
+            {"obdToggle", "boost", "fuelRate", "intake", "instEco", "load", "throttle", "maf", "rail", "egr", "ecuVolt", "torque", "crankTq", "fuelTemp", "atfTemp", "egt", "oilTemp", "exhFlow", "baro", "map", "injTiming", "demandTq", "egrErr", "clrDist"},
             {"tpms", "tireTemp", "batSoh", "batSoc", "batTemp", "batCharge", "batAmp", "batVolt", "clusterV", "fuelL"},
             {"dpf", "dpfDist", "dpfDp", "dpfReq", "dpfCnt", "dpfFuel", "ureaLvl", "soot", "sulfur", "dpfLastKm", "regen"},
     };

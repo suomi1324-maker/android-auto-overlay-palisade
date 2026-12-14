@@ -40,6 +40,8 @@ public class Main {
     static final int CLIMATE_PORT = 47824; // 설정 화면의 "열선·통풍 조사": 함수 목록과 관련 시스템 파일을 USB 로 (읽기 전용)
     static final int OBD_ADAPTER_PORT = 47827; // 설정 화면의 "어댑터 검색·주소": scan / mac=주소 / ? 한 줄
     static final int OBD_SLEEP_PORT = 47826; // 설정 화면의 "시동 끄면 어댑터 절전 (시험)": 한 줄 1/0/? 를 받아 표시 파일을 만들거나 지움
+    /** ObdLive.DISABLED 와 같은 파일 (호스트 테스트는 ObdLive 없이 Main 을 컴파일합니다). */
+    static final File OBD_DISABLED = new File("/data/local/tmp/palisade-obd/disabled");
     static final int OBD_CLEAR_PORT = 47825; // 설정 화면의 "고장코드 지우기": run.sh clear (사용자가 확인창에서 직접 누를 때만)
     static final int OBD_PORT = 47823; // 설정 화면의 "OBD 점검": 같은 패키지의 OBD 점검기(obd/bin/run.sh)를 root 로 실행
     static final String STATE_DIR = "/data/local/tmp/palisade-aawidget";
@@ -691,13 +693,25 @@ public class Main {
                         c = s.getInputStream().read();
                     } catch (Throwable ignored) {
                     }
+                    OutputStream out = s.getOutputStream();
+                    // 1.0.4: 'E' / 'D' / 'S' = OBD 연결 켜기 / 끄기 / 지금 상태 ("enabled" / "disabled").
+                    if (c == 'E' || c == 'D' || c == 'S') {
+                        if (c == 'D') {
+                            OBD_DISABLED.getParentFile().mkdirs();
+                            new FileOutputStream(OBD_DISABLED).close();
+                        } else if (c == 'E') {
+                            OBD_DISABLED.delete();
+                        }
+                        out.write((OBD_DISABLED.exists() ? "disabled" : "enabled").getBytes("UTF-8"));
+                        out.flush();
+                        continue;
+                    }
                     if (c == '1') {
                         flag.getParentFile().mkdirs();
                         new FileOutputStream(flag).close();
                     } else if (c == '0') {
                         flag.delete();
                     }
-                    OutputStream out = s.getOutputStream();
                     out.write((flag.exists() ? "on" : "off").getBytes("UTF-8"));
                     out.flush();
                 } catch (Throwable ignored) {

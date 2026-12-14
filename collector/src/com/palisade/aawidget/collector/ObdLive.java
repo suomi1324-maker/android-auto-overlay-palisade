@@ -19,6 +19,8 @@ final class ObdLive {
     static final File LIVE = new File(Main.STATE_DIR, "obd-live.txt");
     static final File SEEN = new File(Main.STATE_DIR, "seen");
     static final File HOLD = new File("/data/local/tmp/palisade-obd/hold");
+    /** 설정의 "OBD 연결" 끄기 (1.0.4): 이 파일이 있으면 점검기를 띄우지 않고, 돌고 있으면 멈춥니다. */
+    static final File DISABLED = new File("/data/local/tmp/palisade-obd/disabled");
 
     static Process proc;
     static long nextStart;
@@ -61,6 +63,15 @@ final class ObdLive {
     }
 
     static synchronized void check(long now) {
+        if (DISABLED.exists()) {
+            if (proc != null) {
+                proc.destroy();
+                proc = null;
+            }
+            sleeping = false;
+            nextStart = now;
+            return;
+        }
         if (proc != null) {
             try {
                 lastExit = proc.exitValue();
@@ -133,6 +144,10 @@ final class ObdLive {
                 SEEN.setLastModified(now);
             } catch (Throwable ignored) {
             }
+        }
+        if (DISABLED.exists()) {
+            sb.append(";obd=disabled");
+            return;
         }
         if (sleeping) {
             sb.append(";obd=sleep");
