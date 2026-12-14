@@ -1,3 +1,9 @@
+## 5W AA/CarPlay Widget 1.2.1
+
+**Fix: settings menu could be cut off (설정 메뉴 잘림 수정).** On shorter head-unit screens the left settings menu was not scrollable, so the lower items (일반, 점검·진단) could be off-screen and unreachable. The menu is now wrapped in a scroll view. If you could not reach 점검·진단 → DPF 재생시기, this fixes it.
+
+짧은 헤드유닛 화면에서 설정 왼쪽 메뉴가 스크롤되지 않아 아래 항목(일반·점검·진단)이 화면 밖으로 잘려 눌리지 않던 문제를 고쳤습니다. 이제 메뉴가 스크롤됩니다. 점검·진단 → DPF 재생시기에 못 들어가던 분들은 이걸로 해결됩니다.
+
 ## 5W AA/CarPlay Widget 1.2.0
 
 **Drag to reorder items (항목 드래그 순서·줄 이동).** In Settings → 위젯 항목, long-press an item (grip ☰) and drag it to reorder within a line or move it to another line (큰 줄 / 2줄 / 3줄). The order is saved on the device and kept across reboots. The old 첫줄·2줄·3줄·✕ buttons still work.
