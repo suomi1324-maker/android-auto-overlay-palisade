@@ -1633,7 +1633,7 @@ public class SettingsActivity extends Activity {
     static final String[][] CAT_KEYS = {
             {"range", "fuel", "outside", "battery", "ambient", "coolant", "odo", "seats", "epb", "belts", "climate", "fanLevel", "media"},
             {"gear", "drive", "rpm", "driveMode", "trip", "runTime", "driveTime", "idleTime", "eco", "accel", "steer", "longAcc", "lights", "camera", "obdSpeed", "obdRpm", "obdGearNo"},
-            {"boost", "fuelRate", "intake", "instEco", "load", "throttle", "maf", "rail", "egr", "ecuVolt", "torque", "crankTq", "fuelTemp", "atfTemp", "egt", "oilTemp", "exhFlow", "baro", "map", "injTiming", "demandTq", "egrErr", "clrDist"},
+            {"obdToggle", "boost", "fuelRate", "intake", "instEco", "load", "throttle", "maf", "rail", "egr", "ecuVolt", "torque", "crankTq", "fuelTemp", "atfTemp", "egt", "oilTemp", "exhFlow", "baro", "map", "injTiming", "demandTq", "egrErr", "clrDist"},
             {"tpms", "tireTemp", "batSoh", "batSoc", "batTemp", "batCharge", "batAmp", "batVolt", "clusterV", "fuelL"},
             {"dpf", "dpfDist", "dpfDp", "dpfReq", "dpfCnt", "dpfFuel", "ureaLvl", "soot", "sulfur", "dpfLastKm", "regen"},
     };

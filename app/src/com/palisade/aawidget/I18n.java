@@ -275,6 +275,7 @@ public final class I18n {
             {"누적주행거리", "Odometer"},
             {"주행가능거리", "Range"}, {"곡 정보 (제목 - 가수)", "Now playing (title - artist)"}, {"곡", "Song"}, {"미디어 진단 (1.0.3)", "Media diagnostics (1.0.3)"}, {"미디어 진단 저장", "Save media diagnostics"},
             {"주차브레이크", "Parking brake"},
+            {"○ OBD 꺼짐", "○ OBD off"}, {"● OBD 켜짐", "● OBD on"}, {"OBD 연결 켜기/끄기 버튼", "OBD connection on/off button"},
             {"앞뒤 가속도", "Long. accel"},
             {"공회전 시간", "Idle time"},
             {"냉각수 온도", "Coolant temp"},
