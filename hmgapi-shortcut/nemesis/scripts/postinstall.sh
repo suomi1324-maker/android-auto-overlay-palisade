@@ -33,6 +33,6 @@ fi
 echo "$r"
 case $r in
   *"restart the head unit"*) toast "바로가기 설치됨: 헤드유닛을 다시 켜면 메뉴에 나옵니다" ;;
-  *) toast "바로가기 설치됨: 순정 메뉴에 'AA 차량 상태 창'" ;;
+  *) toast "바로가기 설치됨: 순정 메뉴에 '5W AA/CarPlay Widget'" ;;
 esac
 exit 0

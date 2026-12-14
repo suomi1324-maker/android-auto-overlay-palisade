@@ -1,4 +1,10 @@
-## Android Auto Overlay for Palisade 1.0.6
+## 5W AA/CarPlay Widget 1.0.7
+
+**New name: 5W AA/CarPlay Widget (앱 이름 변경).** The app was renamed from "Android Auto Overlay for Palisade" because it now supports the Gen5W Hyundai, Kia and Genesis cars (1.0.6). The package id stays `palisade.aawidget`, so 1.0.7 installs over earlier versions and keeps all settings.
+
+앱 이름을 "5W AA/CarPlay Widget"으로 바꿨습니다. 패키지 id(palisade.aawidget)는 그대로라 예전 버전 위에 덮어 설치되고 설정도 그대로 남습니다.
+
+### 1.0.6
 
 **Car model selection (차종 선택).** Settings → Advanced → "Car model · engine" (차종 · 엔진): pick your Hyundai, Kia or Genesis car with the 5th-generation navigation (Gen5W) and its engine (diesel, gasoline, hybrid, LPG or electric).
 
