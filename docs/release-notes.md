@@ -1,4 +1,8 @@
-## Android Auto Overlay for Palisade 1.0.4
+## Android Auto Overlay for Palisade 1.0.5
+
+- Fix: no gear number ("D" instead of "D6") on cars whose transmission does not support `22 01A4` and whose engine does not support `22 ED05` (both answer 7F 22 31 in a car log from 2026-12-14). The gear now falls back to the current gear in `22 01A0` (bix 168, OBDb definition), which these cars do answer. Also shown in manual mode (M).
+
+### 1.0.4
 
 **OBD on/off switch (OBD 연결 켜기/끄기 스위치).** The Bluetooth OBD connection can now be switched off and on, in Settings and with a one-tap button in the widget.
 

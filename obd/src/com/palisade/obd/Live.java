@@ -328,9 +328,14 @@ public final class Live {
             long now = System.currentTimeMillis();
             if (tcuOff == Integer.MIN_VALUE) return;
             int g = ObdParse.tcuGear(a4, tcuOff);
+            if (g <= 0) {
+                // 1.0.5: 01A4 를 지원하지 않는 변속기(실차 로그 2026-12-14, 7F 22 31)는 01A0 의 현재 단수(bix 168, OBDb)를 씁니다.
+                int g0 = ObdParse.bits(a0, 168, 8, tcuOff);
+                if (g0 >= 1 && g0 <= 10) g = g0;
+            }
             String lv = ObdParse.lever(ObdParse.bits(a0, 160, 8, tcuOff));
             int t = ObdParse.bits(a0, 104, 8, tcuOff);
-            if (g > 0 && "D".equals(lv)) {
+            if (g > 0 && ("D".equals(lv) || "M".equals(lv))) {
                 vals.put("obdGearX", String.valueOf(g));
                 times.put("obdGearX", now);
             } else vals.remove("obdGearX");
