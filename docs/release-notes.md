@@ -1,5 +1,11 @@
 ## Android Auto Overlay for Palisade 1.0.5
 
+**Diesel / gasoline engine switch (디젤/가솔린 엔진 선택).** Settings → Advanced → "Engine type" (엔진 종류): pick diesel or gasoline. Diesel and gasoline Palisades answer different OBD values, so the widget can now be used with both.
+
+설정 → 고급 → "엔진 종류"에서 디젤/가솔린을 고를 수 있습니다. 가솔린을 고르면 DPF·요소수 같은 디젤 값은 묻지 않고 항목 목록에서 숨기며, 가솔린 값(촉매 온도, 연료 보정, 점화 시기, 연료 잔량 %)을 읽습니다.
+
+- Gasoline mode reads the standard PIDs a 3.8 gasoline Palisade reports (car log 2026-12-14): speed, rpm, intake pressure, load, throttle, intake temperature, voltage, barometric pressure, fuel level, catalyst temperature (bank 1 and 2), short and long fuel trims (bank 1 and 2), ignition timing, ambient temperature and absolute fuel rail pressure. The diesel-only records (DPF, soot, exhaust flow, fuel temperature, engine oil temperature, engine-side gear) are not requested. New items: "Catalyst temperature", "Fuel trims", "Ignition timing", "Fuel level %" (OBD, gasoline).
+- Tyre pressure: the body control module (7A0) did not answer `22 C00B` on the gasoline car (NO DATA). The same read-only request is now also tried on the integrated body unit (770); whichever answers is kept. Not yet confirmed on a car.
 - Fix: no gear number ("D" instead of "D6") on cars whose transmission does not support `22 01A4` and whose engine does not support `22 ED05` (both answer 7F 22 31 in a car log from 2026-12-14). The gear now falls back to the current gear in `22 01A0` (bix 168, OBDb definition), which these cars do answer. Also shown in manual mode (M).
 
 ### 1.0.4

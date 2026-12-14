@@ -30,12 +30,22 @@ public final class ObdParse {
     public static final String[] SLOW = {"7C", "8B", "0F", "10", "23", "2C", "42", "7C", "8B", "62", "78", "33", "85", "A4",
             "5D", "61", "2D", "31"};
 
+    /**
+     * 가솔린 모드 (1.0.5, 설정 → 고급 → 엔진 종류). 실차 로그(2026-12-14, 3.8 가솔린)가 지원한다고 답한 PID 에서 골랐습니다.
+     * 매번: 차속, 회전수, 흡기 압력, 부하, 스로틀. 돌아가며: 흡기 온도, 전압, 대기압, 연료 잔량, 촉매 온도, 연료 보정, 점화 시기,
+     * 외기 온도, 연료 레일 압력(절대), 고장코드 지운 뒤 거리.
+     */
+    public static final String[] FAST_GAS = {"0D", "0C", "0B", "04", "11"};
+    public static final String[] SLOW_GAS = {"0F", "42", "3C", "2F", "06", "07", "3D", "33", "0E", "59", "08", "09", "46", "31"};
+
     /** PID → 수집기 출력 키 */
     public static String key(String pid) {
         String[][] m = {{"0D", "obdSpeed"}, {"5E", "obdFuel"}, {"0B", "obdMap"}, {"04", "obdLoad"}, {"11", "obdThr"},
                 {"0F", "obdIat"}, {"10", "obdMaf"}, {"23", "obdRail"}, {"2C", "obdEgr"}, {"42", "obdVolt"},
                 {"62", "obdTorque"}, {"7C", "obdDpf"}, {"78", "obdEgt"}, {"33", "obdBaro"}, {"8B", "obdRegen"}, {"85", "obdUrea"}, {"0C", "obdRpm"}, {"A4", "obdGear"},
-                {"5D", "obdInjT"}, {"61", "obdDemTq"}, {"2D", "obdEgrErr"}, {"31", "obdClrDist"}};
+                {"5D", "obdInjT"}, {"61", "obdDemTq"}, {"2D", "obdEgrErr"}, {"31", "obdClrDist"},
+                {"06", "obdStft1"}, {"07", "obdLtft1"}, {"08", "obdStft2"}, {"09", "obdLtft2"}, {"0E", "obdTiming"},
+                {"2F", "obdFuelPct"}, {"3C", "obdCat1"}, {"3D", "obdCat2"}, {"59", "obdRail"}, {"46", "obdAmb"}};
         for (String[] x : m) if (x[0].equals(pid)) return x[1];
         return null;
     }
@@ -210,7 +220,10 @@ public final class ObdParse {
         int ab = b.length >= 2 ? a * 256 + b[1] : -1;
         if ("0D".equals(pid) || "0B".equals(pid) || "33".equals(pid)) return String.valueOf(a);
         if ("04".equals(pid) || "11".equals(pid) || "2C".equals(pid)) return f1(a * 100.0 / 255);
-        if ("0F".equals(pid)) return String.valueOf(a - 40);
+        if ("0F".equals(pid) || "46".equals(pid)) return String.valueOf(a - 40);
+        if ("06".equals(pid) || "07".equals(pid) || "08".equals(pid) || "09".equals(pid)) return f1(a * 100.0 / 128 - 100); // 연료 보정 %
+        if ("0E".equals(pid)) return f1(a / 2.0 - 64); // 점화 시기 °
+        if ("2F".equals(pid)) return f1(a * 100.0 / 255); // 연료 잔량 %
         if ("62".equals(pid) || "61".equals(pid)) return String.valueOf(a - 125);
         if ("2D".equals(pid)) return f1(a * 100.0 / 128 - 100); // EGR 오차 %
         if ("0C".equals(pid)) return ab < 0 ? null : String.valueOf(ab / 4);
@@ -234,7 +247,8 @@ public final class ObdParse {
         if (ab < 0) return null;
         if ("5E".equals(pid)) return f2(ab / 20.0);
         if ("10".equals(pid)) return f2(ab / 100.0);
-        if ("23".equals(pid)) return String.valueOf(ab * 10);
+        if ("23".equals(pid) || "59".equals(pid)) return String.valueOf(ab * 10); // kPa (59 = 절대 압력, 가솔린)
+        if ("3C".equals(pid) || "3D".equals(pid)) return f1(ab / 10.0 - 40); // 촉매 온도 °C
         if ("42".equals(pid)) return f2(ab / 1000.0);
         if ("5D".equals(pid)) return f2(ab / 128.0 - 210); // 분사 시기 °, 실차 67A6 = -2.70
         if ("31".equals(pid)) return String.valueOf(ab); // 고장코드 지운 뒤 거리 km
