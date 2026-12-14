@@ -34,6 +34,10 @@ public final class Live {
     static final File HOLD = new File(OBD_STATE, "hold");
     /** 설정 → 고급 → "시동 끄면 어댑터 절전 (시험)" 을 켜면 수집기가 만드는 표시 파일. */
     static final File SLEEP = new File(OBD_STATE, "adapter-sleep");
+    /** 설정 → 고급 → 엔진 종류 "가솔린" (1.0.5): 이 파일이 있으면 가솔린 PID 를 읽고 디젤 전용 기록(DPF·요소수 등)은 묻지 않습니다. */
+    static final File GAS = new File(OBD_STATE, "gasoline");
+    /** 타이어 공기압을 답한 모듈 헤더 (7A0 BCM, 없으면 770 IBU 를 시험). */
+    private String tpmsHdr;
     /** 차가 이만큼 연달아 답하지 않으면(시동 꺼짐) 어댑터에 ATLP 를 보냅니다. */
     static final int SLEEP_AFTER = 3;
     static final java.util.UUID SPP = java.util.UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
@@ -215,9 +219,11 @@ public final class Live {
         int slow = 0, cycle = 0, quiet = 0;
         while (!held()) {
             cycle++;
-            String[] batch = new String[ObdParse.FAST.length + 2];
-            System.arraycopy(ObdParse.FAST, 0, batch, 0, ObdParse.FAST.length);
-            for (int k = 0; k < 2; k++) batch[ObdParse.FAST.length + k] = ObdParse.SLOW[slow++ % ObdParse.SLOW.length];
+            boolean gas = GAS.exists();
+            String[] fast = gas ? ObdParse.FAST_GAS : ObdParse.FAST, slowList = gas ? ObdParse.SLOW_GAS : ObdParse.SLOW;
+            String[] batch = new String[fast.length + 2];
+            System.arraycopy(fast, 0, batch, 0, fast.length);
+            for (int k = 0; k < 2; k++) batch[fast.length + k] = slowList[slow++ % slowList.length];
             int ok = 0;
             String gearRaw = "";
             for (String pid : batch) {
@@ -248,15 +254,16 @@ public final class Live {
             state = "on";
             quiet = 0;
             if (cycle % 3 == 1) tcu(elm); // 변속기 단수는 세 번에 한 번
-            if (cycle % 3 == 2) engineGear(elm); // 엔진 쪽 기어 단수도 세 번에 한 번
-            if (cycle % 20 == 2) dpfLog(elm); // DPF 기록은 자주 바뀌지 않아 스무 번에 한 번
+            // 가솔린 모드에서는 디젤 엔진 전용 기록(실차 가솔린은 7F 22 31 로 답함)을 묻지 않습니다.
+            if (!gas && cycle % 3 == 2) engineGear(elm); // 엔진 쪽 기어 단수도 세 번에 한 번
+            if (!gas && cycle % 20 == 2) dpfLog(elm); // DPF 기록은 자주 바뀌지 않아 스무 번에 한 번
             if (cycle % 10 == 5) tpms(elm); // 타이어 공기압은 열 번에 한 번
-            if (cycle % 10 == 8) fuelTemp(elm); // 연료 온도는 천천히 바뀌어 열 번에 한 번
+            if (!gas && cycle % 10 == 8) fuelTemp(elm); // 연료 온도는 천천히 바뀌어 열 번에 한 번
             if (cycle % 20 == 12) battery(elm); // 배터리 센서는 스무 번에 한 번
             // 1.0.3 추가 (OBDb 정의, 실차 캡처 값과 맞춤 2026-12-12, 읽기 전용)
-            if (cycle % 20 == 7) soot(elm);      // DPF 매연 포집량·황 누적량
-            if (cycle % 10 == 3) exhFlow(elm);   // 배기가스 체적 유량
-            if (cycle % 10 == 9) oilTemp(elm);   // 엔진오일 온도 (시험)
+            if (!gas && cycle % 20 == 7) soot(elm);      // DPF 매연 포집량·황 누적량
+            if (!gas && cycle % 10 == 3) exhFlow(elm);   // 배기가스 체적 유량
+            if (!gas && cycle % 10 == 9) oilTemp(elm);   // 엔진오일 온도 (시험)
             if (cycle % 20 == 17) cluster(elm);  // 계기판: 연료량(L)·계기판 전압
             if (cycle % 5 == 4) lights(elm);     // 전조등 상향·하향 (IBU)
             flush();
@@ -328,9 +335,14 @@ public final class Live {
             long now = System.currentTimeMillis();
             if (tcuOff == Integer.MIN_VALUE) return;
             int g = ObdParse.tcuGear(a4, tcuOff);
+            if (g <= 0) {
+                // 1.0.5: 01A4 를 지원하지 않는 변속기(실차 로그 2026-12-14, 7F 22 31)는 01A0 의 현재 단수(bix 168, OBDb)를 씁니다.
+                int g0 = ObdParse.bits(a0, 168, 8, tcuOff);
+                if (g0 >= 1 && g0 <= 10) g = g0;
+            }
             String lv = ObdParse.lever(ObdParse.bits(a0, 160, 8, tcuOff));
             int t = ObdParse.bits(a0, 104, 8, tcuOff);
-            if (g > 0 && "D".equals(lv)) {
+            if (g > 0 && ("D".equals(lv) || "M".equals(lv))) {
                 vals.put("obdGearX", String.valueOf(g));
                 times.put("obdGearX", now);
             } else vals.remove("obdGearX");
@@ -378,18 +390,29 @@ public final class Live {
         }
     }
 
-    /** BCM(7A0) 22 C00B: 바퀴별 공기압(psi)·온도. 읽기 전용, 끝나면 7DF 로 되돌립니다. */
+    /**
+     * BCM(7A0) 22 C00B: 바퀴별 공기압(psi)·온도. 읽기 전용, 끝나면 7DF 로 되돌립니다.
+     * 1.0.5: 7A0 이 답하지 않는 차(실차 로그 2026-12-14, 가솔린, NO DATA)는 같은 요청을 IBU(770)에 시험합니다.
+     */
     private void tpms(Elm elm) {
         try {
-            String r;
-            try {
-                elm.cmd("ATSH7A0", 2000);
-                r = elm.cmd("22C00B", 3000).replace(" ", "");
-            } finally {
-                elm.cmd("ATSH7DF", 2000);
+            int[] p = null;
+            for (String h : tpmsHdr != null ? new String[]{tpmsHdr} : new String[]{"7A0", "770"}) {
+                String r;
+                try {
+                    elm.cmd("ATSH" + h, 2000);
+                    r = elm.cmd("22C00B", 3000).replace(" ", "");
+                } finally {
+                    elm.cmd("ATSH7DF", 2000);
+                }
+                p = ObdParse.uds(r, "7A0".equals(h) ? ObdParse.BCM_HDR : null, "C00B");
+                if (p == null) p = ObdParse.uds(r, null, "C00B");
+                if (p != null) {
+                    tpmsHdr = h;
+                    break;
+                }
             }
-            int[] p = ObdParse.uds(r, ObdParse.BCM_HDR, "C00B");
-            if (p == null) p = ObdParse.uds(r, null, "C00B");
+            if (p == null) return;
             int off = ObdParse.tpmsOffset(p);
             if (off == Integer.MIN_VALUE) return;
             long now = System.currentTimeMillis();

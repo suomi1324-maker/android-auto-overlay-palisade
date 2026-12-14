@@ -373,6 +373,45 @@ public class SettingsActivity extends Activity {
         });
         p.addView(obdOn);
 
+        p.addView(label("엔진 종류"));
+        p.addView(small("디젤과 가솔린은 OBD 로 읽을 수 있는 값이 다릅니다. 가솔린을 고르면 DPF·요소수 같은 디젤 값은 묻지 않고 목록에서 숨기며, 촉매 온도·연료 보정·점화 시기·연료 잔량을 읽습니다."));
+        LinearLayout engRow = row();
+        final Button engD = button("디젤"), engG = button("가솔린");
+        final Runnable showEng = new Runnable() {
+            public void run() {
+                boolean g = gas(prefs);
+                engD.setTextColor(g ? TEXT : 0xFF38BDF8);
+                engG.setTextColor(g ? 0xFF38BDF8 : TEXT);
+                engD.setText(g ? "디젤" : "✓ 디젤");
+                engG.setText(g ? "✓ 가솔린" : "가솔린");
+            }
+        };
+        final Runnable sendEng = new Runnable() {
+            public void run() {
+                final String cmd = gas(prefs) ? "G" : "L";
+                new Thread(new Runnable() {
+                    public void run() {
+                        send(OBD_SLEEP_PORT, cmd);
+                    }
+                }).start();
+            }
+        };
+        View.OnClickListener engClick = new View.OnClickListener() {
+            public void onClick(View v) {
+                prefs.edit().putString(K_ENGINE, v == engG ? "gas" : "diesel").apply();
+                showEng.run();
+                sendEng.run();
+                changed();
+            }
+        };
+        engD.setOnClickListener(engClick);
+        engG.setOnClickListener(engClick);
+        showEng.run();
+        sendEng.run(); // 수집기 쪽 표시 파일을 설정과 맞춥니다
+        engRow.addView(engD, new LinearLayout.LayoutParams(0, -2, 1f));
+        engRow.addView(engG, new LinearLayout.LayoutParams(0, -2, 1f));
+        p.addView(engRow);
+
         p.addView(label("시동 끄면 어댑터 절전 (시험)"));
         p.addView(small("OBD 단자는 시동을 꺼도 전원이 살아 있어 어댑터가 배터리를 씁니다. 켜 두면 차가 답하지 않을 때(시동 꺼짐) 어댑터에 절전 명령(ATLP)을 보내고, 시동을 다시 걸 때까지 연결하지 않습니다. 차에는 아무것도 보내지 않습니다. 값싼 복제 어댑터는 이 명령을 무시할 수 있습니다."));
         final Button slp = button("");
@@ -936,6 +975,7 @@ public class SettingsActivity extends Activity {
                 int n = 0;
                 for (String[] it : VehicleState.VALUES) {
                     if (!it[1].contains("(OBD")) continue;
+                    if (!fits(prefs, it[0])) continue;
                     if (OverlayService.lineOf(prefs, it[0]) > 0) continue;
                     e.putInt(OverlayService.K_LINE_PREFIX + it[0], 3);
                     n++;
@@ -1633,22 +1673,42 @@ public class SettingsActivity extends Activity {
     static final String[][] CAT_KEYS = {
             {"range", "fuel", "outside", "battery", "ambient", "coolant", "odo", "seats", "epb", "belts", "climate", "fanLevel", "media"},
             {"gear", "drive", "rpm", "driveMode", "trip", "runTime", "driveTime", "idleTime", "eco", "accel", "steer", "longAcc", "lights", "camera", "obdSpeed", "obdRpm", "obdGearNo"},
-            {"obdToggle", "boost", "fuelRate", "intake", "instEco", "load", "throttle", "maf", "rail", "egr", "ecuVolt", "torque", "crankTq", "fuelTemp", "atfTemp", "egt", "oilTemp", "exhFlow", "baro", "map", "injTiming", "demandTq", "egrErr", "clrDist"},
+            {"obdToggle", "catTemp", "fuelTrim", "timing", "fuelPct", "boost", "fuelRate", "intake", "instEco", "load", "throttle", "maf", "rail", "egr", "ecuVolt", "torque", "crankTq", "fuelTemp", "atfTemp", "egt", "oilTemp", "exhFlow", "baro", "map", "injTiming", "demandTq", "egrErr", "clrDist"},
             {"tpms", "tireTemp", "batSoh", "batSoc", "batTemp", "batCharge", "batAmp", "batVolt", "clusterV", "fuelL"},
             {"dpf", "dpfDist", "dpfDp", "dpfReq", "dpfCnt", "dpfFuel", "ureaLvl", "soot", "sulfur", "dpfLastKm", "regen"},
     };
 
-    /** 분류별 값 목록 (마지막은 "기타"). */
-    static java.util.List<String[]> catItems(int c) {
+    /** 엔진 종류 (1.0.5): "diesel" (기본) / "gas". 설정 → 고급 → 엔진 종류. */
+    static final String K_ENGINE = "engineType";
+    /** 디젤 엔진에서만 오는 값 (가솔린 실차 로그 2026-12-14 에서 지원하지 않거나 디젤 후처리). 가솔린이면 목록에서 숨깁니다. */
+    static final java.util.Set<String> DIESEL_ONLY = new java.util.HashSet<String>(java.util.Arrays.asList(
+            "fuelRate", "instEco", "maf", "egr", "torque", "crankTq", "fuelTemp", "egt", "oilTemp", "exhFlow", "injTiming",
+            "demandTq", "egrErr", "dpf", "dpfDist", "dpfDp", "dpfReq", "dpfCnt", "dpfFuel", "ureaLvl", "soot", "sulfur",
+            "dpfLastKm", "regen"));
+    /** 가솔린 엔진에서만 오는 값. 디젤이면 숨깁니다. */
+    static final java.util.Set<String> GAS_ONLY = new java.util.HashSet<String>(java.util.Arrays.asList(
+            "catTemp", "fuelTrim", "timing", "fuelPct"));
+
+    static boolean gas(SharedPreferences p) {
+        return "gas".equals(p.getString(K_ENGINE, "diesel"));
+    }
+
+    /** 지금 엔진 종류에 맞는 항목인지 */
+    static boolean fits(SharedPreferences p, String key) {
+        return gas(p) ? !DIESEL_ONLY.contains(key) : !GAS_ONLY.contains(key);
+    }
+
+    /** 분류별 값 목록 (마지막은 "기타"). 엔진 종류에 맞지 않는 값은 뺍니다. */
+    java.util.List<String[]> catItems(int c) {
         java.util.List<String[]> out = new java.util.ArrayList<String[]>();
         if (c < CAT_KEYS.length) {
             for (String k : CAT_KEYS[c])
-                for (String[] it : VehicleState.VALUES) if (it[0].equals(k)) out.add(it);
+                for (String[] it : VehicleState.VALUES) if (it[0].equals(k) && fits(prefs, k)) out.add(it);
             return out;
         }
         java.util.Set<String> known = new java.util.HashSet<String>();
         for (String[] ks : CAT_KEYS) known.addAll(java.util.Arrays.asList(ks));
-        for (String[] it : VehicleState.VALUES) if (!known.contains(it[0])) out.add(it);
+        for (String[] it : VehicleState.VALUES) if (!known.contains(it[0]) && fits(prefs, it[0])) out.add(it);
         return out;
     }
 
