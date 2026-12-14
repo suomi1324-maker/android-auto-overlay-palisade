@@ -1,5 +1,9 @@
 ## Android Auto Overlay for Palisade 1.0.4
 
+**OBD on/off switch (OBD 연결 켜기/끄기 스위치).** The Bluetooth OBD connection can now be switched off and on, in Settings and with a one-tap button in the widget.
+
+OBD 연결을 켜고 끌 수 있는 스위치를 넣었습니다. 설정 → 고급 → "OBD 연결" 스위치, 또는 위젯 칸·작은 위젯에 넣는 "OBD 연결 켜기/끄기 버튼"(초록 = 켜짐, 회색 = 꺼짐)을 한 번 누르면 됩니다. 끄면 어댑터 연결을 바로 끊고 다시 붙지 않으며, 순정 값은 그대로 나옵니다. 고른 상태는 헤드유닛을 다시 켜도 유지됩니다.
+
 - New switch, Settings → Advanced → "OBD connection" (OBD 연결): turn the Bluetooth OBD connection off and on. Off drops a running connection right away and starts no new one; OBD values stay empty and the head unit values still show. The choice is kept after a head unit restart.
 - New item "OBD connection on/off button" (OBD 연결 켜기/끄기 버튼, off by default): put it in any widget line or mini widget. It shows a green "● OBD on" or grey "○ OBD off" button; one tap turns the OBD connection off or on, the same as the switch in Settings.
 
