@@ -717,12 +717,12 @@ public final class VehicleState {
         return ps != null && ps >= 10 && ps <= 35 ? ps : null;
     }
 
-    /** SYNC 켜짐 여부 (DatcStatus.mDual 추정: 0 SYNC, 1 운전석·동승석 따로). 모르면 null. */
+    /** SYNC 켜짐 여부 (DatcStatus.mSync: 1 켜짐, 0 꺼짐 — 순정 공조 앱의 SYNC 칸, 실차 확인 전). 모르면 null. */
     public Boolean climateSync() {
-        Integer du = i("datcDual");
-        if (du == null) return null;
-        if (du == 0) return Boolean.TRUE;
-        if (du == 1) return Boolean.FALSE;
+        Integer sy = i("datcSync");
+        if (sy == null) return null;
+        if (sy == 1) return Boolean.TRUE;
+        if (sy == 0) return Boolean.FALSE;
         return null;
     }
 
