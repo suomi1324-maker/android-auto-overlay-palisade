@@ -661,7 +661,12 @@ public final class VehicleState {
         if (mn != null) p.add(mn);
         String inn = in == null ? null : intakeName(in);
         if (inn != null) p.add(inn);
-        if (t != null && t >= 10 && t <= 35) p.add(trim(t) + "°");
+        if (t != null && t >= 10 && t <= 35) {
+            Double ps = passengerTemp();
+            p.add(ps == null ? trim(t) + "°" : "운전석 " + trim(t) + "° · 동승석 " + trim(ps) + "°");
+        }
+        Boolean sy = climateSync();
+        if (sy != null && sy) p.add("SYNC");
         p.addAll(seatHeat());
         if (p.isEmpty()) return null;
         StringBuilder b = new StringBuilder();
@@ -701,9 +706,24 @@ public final class VehicleState {
         }
     }
 
-    /** 내기·외기 (DatcStatus.mIntake 추정: 1 외기, 2 내기). */
+    /** 내기·외기 (DatcStatus.mIntake: 1 내기, 2 외기 — 1.2.3 실차 확인으로 바로잡음). */
     static String intakeName(int raw) {
-        return raw == 1 ? "외기" : raw == 2 ? "내기" : null;
+        return raw == 1 ? "내기" : raw == 2 ? "외기" : null;
+    }
+
+    /** 동승석 설정 온도 (DatcStatus.mPsTempC, 1.2.3). 10~35 밖(255 = 비어 있음)이면 null. */
+    public Double passengerTemp() {
+        Double ps = d("datcPsT");
+        return ps != null && ps >= 10 && ps <= 35 ? ps : null;
+    }
+
+    /** SYNC 켜짐 여부 (DatcStatus.mDual 추정: 0 SYNC, 1 운전석·동승석 따로). 모르면 null. */
+    public Boolean climateSync() {
+        Integer du = i("datcDual");
+        if (du == null) return null;
+        if (du == 0) return Boolean.TRUE;
+        if (du == 1) return Boolean.FALSE;
+        return null;
     }
 
     static String within(Double x, double lo, double hi, String label, String unit, boolean round) {

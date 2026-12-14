@@ -399,7 +399,7 @@ public final class I18n {
             {"벨트", "Belts"},
             {"부하", "Load"},
             {"시트", "Seats"},
-            {"외기", "Outside"},
+            {"외기", "Outside"}, {"운전석 | 동승석", "Driver | Passenger"},
             {"운행", "Run"},
             {"전압", "Volts"},
             {"조향", "Steering"},

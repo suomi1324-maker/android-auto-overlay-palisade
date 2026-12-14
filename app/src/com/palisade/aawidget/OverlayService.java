@@ -1774,7 +1774,21 @@ public class OverlayService extends Service {
             v.setPadding(Math.round(30 * k), Math.round(14 * k), Math.round(30 * k), Math.round(14 * k));
             Integer fan = s.i("datcFan"), auto = s.i("datcAuto"), ac = s.i("datcAc"), mode = s.i("datcMode"), in = s.i("datcIntake");
             Double t = s.d("datcDrT");
-            if (t != null && t >= 10 && t <= 35) v.addView(acText(VehicleState.trim(t) + "°", 44 * k, 0xFFFFFFFF), acGap(k));
+            if (t != null && t >= 10 && t <= 35) {
+                Double ps = s.passengerTemp();
+                Boolean sync = s.climateSync();
+                if (ps == null || (sync != null && sync)) {
+                    v.addView(acText(VehicleState.trim(t) + "°", 44 * k, 0xFFFFFFFF), acGap(k));
+                } else {
+                    // 운전석 | 동승석 (1.2.3)
+                    LinearLayout col = new LinearLayout(this);
+                    col.setOrientation(LinearLayout.VERTICAL);
+                    col.setGravity(Gravity.CENTER_HORIZONTAL);
+                    col.addView(acText(VehicleState.trim(t) + "° | " + VehicleState.trim(ps) + "°", 40 * k, 0xFFFFFFFF));
+                    col.addView(acText(I18n.t("운전석 | 동승석"), 16 * k, 0xB3FFFFFF));
+                    v.addView(col, acGap(k));
+                }
+            }
             // 풍량: 8칸 막대 (켜진 칸은 하늘색)
             if (fan != null && fan >= 0 && fan <= 20) {
                 LinearLayout col = new LinearLayout(this);
@@ -1824,6 +1838,8 @@ public class OverlayService extends Service {
             }
             if (auto != null && auto == 1) v.addView(acChip("AUTO", k), acGap(k));
             if (ac != null && ac == 1) v.addView(acChip("A/C", k), acGap(k));
+            Boolean syncOn = s.climateSync();
+            if (syncOn != null && syncOn) v.addView(acChip("SYNC", k), acGap(k));
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
                     WindowManager.LayoutParams.WRAP_CONTENT,
                     WindowManager.LayoutParams.WRAP_CONTENT,
