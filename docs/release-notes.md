@@ -1,4 +1,16 @@
-## 5W AA/CarPlay Widget 1.0.7
+## 5W AA/CarPlay Widget 1.0.8
+
+**Redesigned settings screen (설정 화면 리디자인).** The settings screen is reorganized into a left icon menu with 7 sections — Vehicle · OBD, Widget items, Popups, Small widgets, Look, General, Check · Diagnostics — with each feature in its own card, consistent switches / steppers (− value +) / segmented buttons, and the live preview kept on the right. Nothing about the widget's behaviour changes; only the settings layout is cleaner and more systematic.
+
+설정 화면을 왼쪽 아이콘 메뉴 7개(차량·OBD, 위젯 항목, 팝업, 작은 위젯, 모양, 일반, 점검·진단)로 나누고, 기능마다 카드 하나, 스위치·− 값 + ·세그먼트 버튼으로 통일했습니다. 오른쪽 실시간 미리보기는 그대로입니다. 동작은 그대로이고 설정 화면만 더 단순·체계적으로 정리했습니다.
+
+**4 new themes (테마 4종 추가).** Settings → Look → Theme now has Midnight (미드나잇), Neon (네온), Daylight (데이라이트, light theme) and Carbon (카본), marked NEW.
+
+설정 → 모양 → 테마에 미드나잇·네온·데이라이트(밝은 테마)·카본 4종을 더했습니다 (NEW 표시).
+
+The package id stays `palisade.aawidget`, so 1.0.8 installs over earlier versions and keeps all settings.
+
+### 1.0.7
 
 **New name: 5W AA/CarPlay Widget (앱 이름 변경).** The app was renamed from "Android Auto Overlay for Palisade" because it now supports the Gen5W Hyundai, Kia and Genesis cars (1.0.6). The package id stays `palisade.aawidget`, so 1.0.7 installs over earlier versions and keeps all settings.
 
