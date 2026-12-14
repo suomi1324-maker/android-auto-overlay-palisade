@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit;
  */
 public class Main {
 
-    static final String VERSION = "1.0.3";
+    static final String VERSION = "1.0.9";
     static final int DIAG_PORT = 47821;
     static final int EVENT_PORT = 47822; // 설정 화면의 "이벤트 기록": 순정 서비스 알림을 3분 동안 기록
     static final int PORT = 47820;
@@ -48,6 +48,8 @@ public class Main {
     static final int OBD_CLEAR_PORT = 47825; // 설정 화면의 "고장코드 지우기": run.sh clear (사용자가 확인창에서 직접 누를 때만)
     static final int OBD_PORT = 47823; // 설정 화면의 "OBD 점검": 같은 패키지의 OBD 점검기(obd/bin/run.sh)를 root 로 실행
     static final String STATE_DIR = "/data/local/tmp/palisade-aawidget";
+    /** 1.0.9 차량상태 API 브리지: 모든 값을 공유 JSON 으로 내보내는 폴더 (다른 NEMESIS 앱이 읽음). */
+    static final String BRIDGE_DIR = "/data/local/tmp/nemesis";
 
     static final String HSCAN = "tm_hscan_service";
     static final String BCM = "com.hkmc.micom.bcm";
@@ -570,6 +572,64 @@ public class Main {
             tmp.renameTo(new File(STATE_DIR, "state.txt"));
         } catch (Throwable ignored) {
         }
+        writeBridge(s);
+    }
+
+    /**
+     * 1.0.9 차량상태 API 브리지. 수집한 모든 값을 JSON 한 벌로 공유 폴더에 씁니다.
+     * 다른 NEMESIS 앱(트립컴퓨터·주행기록부·하차 경보 등)이 이 파일만 읽으면 각자 순정
+     * 서비스를 또 읽지 않아도 됩니다. 읽기 전용 값이고, 모든 사용자가 읽을 수 있게 둡니다.
+     * 경로: /data/local/tmp/nemesis/vstatus.json (state.txt 와 같은 값, 기계가 읽기 쉬운 형식).
+     */
+    static void writeBridge(String line) {
+        try {
+            File dir = new File(BRIDGE_DIR);
+            if (!dir.exists()) dir.mkdirs();
+            dir.setReadable(true, false);
+            dir.setExecutable(true, false);
+            StringBuilder j = new StringBuilder();
+            j.append("{\"source\":\"palisade.aawidget\"");
+            for (String p : line.split(";")) {
+                int eq = p.indexOf('=');
+                if (eq < 0) continue;
+                String k = p.substring(0, eq).trim();
+                if (k.length() == 0) continue;
+                j.append(',').append(jsonStr(k)).append(':').append(jsonVal(p.substring(eq + 1)));
+            }
+            j.append('}');
+            File tmp = new File(dir, "vstatus.json.tmp");
+            FileOutputStream out = new FileOutputStream(tmp);
+            out.write(j.toString().getBytes("UTF-8"));
+            out.close();
+            tmp.setReadable(true, false);
+            File dst = new File(dir, "vstatus.json");
+            tmp.renameTo(dst);
+            dst.setReadable(true, false);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 숫자와 true/false 는 그대로, 나머지는 따옴표 문자열로 내보냅니다. */
+    static String jsonVal(String v) {
+        if (v == null) return "null";
+        if (v.equals("true") || v.equals("false")) return v;
+        if (v.matches("-?\\d+")) return v;
+        if (v.matches("-?\\d*\\.\\d+")) return v;
+        return jsonStr(v);
+    }
+
+    static String jsonStr(String s) {
+        StringBuilder b = new StringBuilder("\"");
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '"' || c == '\\') b.append('\\').append(c);
+            else if (c == '\n') b.append("\\n");
+            else if (c == '\t') b.append("\\t");
+            else if (c == '\r') b.append("\\r");
+            else if (c < 0x20) b.append(String.format("\\u%04x", (int) c));
+            else b.append(c);
+        }
+        return b.append('"').toString();
     }
 
     static void serve() {
