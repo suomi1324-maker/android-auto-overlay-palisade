@@ -1,3 +1,9 @@
+## 5W AA/CarPlay Widget 1.2.2
+
+**Fix: "Find cluster values" could reset the head unit (계기판 값 찾기 리셋 수정).** The 3-minute event recorder registered listeners on every vehicle-related system service, including power/mode/system services, and answered their calls without a return value. On some units this made a stock service crash and the head unit rebooted. The recorder now only listens to the cluster/vehicle data services (cluster, micomdata, bcm, datc, pgs, hscan, sports), always answers with a safe default value, and writes a progress file (`palisade-aawidget/events-progress-*.txt` on the USB) before each registration so any remaining problem can be traced.
+
+설정 → 점검·진단 → 계기판 값 찾기(이벤트 기록 3분)를 누르면 헤드유닛이 리셋되던 문제를 고쳤습니다. 전원·모드·시스템 서비스까지 알림을 등록하고 응답값을 비워 둔 탓에 순정 서비스가 죽으면서 재부팅됐습니다. 이제 계기판·차량 값 서비스에만 등록하고, 항상 안전한 기본값으로 응답하며, 등록할 때마다 USB 의 `palisade-aawidget/events-progress-*.txt` 에 진행 기록을 남깁니다.
+
 ## 5W AA/CarPlay Widget 1.2.1
 
 **Fix: settings menu could be cut off (설정 메뉴 잘림 수정).** On shorter head-unit screens the left settings menu was not scrollable, so the lower items (일반, 점검·진단) could be off-screen and unreachable. The menu is now wrapped in a scroll view. If you could not reach 점검·진단 → DPF 재생시기, this fixes it.

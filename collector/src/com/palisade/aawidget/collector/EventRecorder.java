@@ -28,13 +28,30 @@ public final class EventRecorder {
 
     static final String PRIVATE = "(?i).*(gps|location|latitude|longitude|vin|imei|iccid|imsi|msisdn|serial|phone|contact).*";
 
+    /*
+     * 1.2.2: 시스템 상태를 쥔 서비스(power/mode/system/tmu/usm/time/misc/vehicleoption)와
+     * 이름으로 찾아내던 나머지 서비스는 뺐습니다. 그 서비스들에 알림을 등록하면 헤드유닛이 리셋됐습니다.
+     * 계기판·차량 값이 나오는 서비스만 남깁니다.
+     */
     static final String[] KNOWN = {
-            "tm_hscan_service", "com.hkmc.micom.bcm", "com.hkmc.micom.system", "com.hkmc.micom.datc",
-            "com.hkmc.micom.cluster", "com.hkmc.micom.micomdata", "com.hkmc.micom.vehicleoption",
-            "com.hkmc.micom.power", "com.hkmc.micom.usm", "com.hkmc.micom.pgs", "com.hkmc.micom.mode",
-            "com.hkmc.micom.tmu", "com.hkmc.micom.hscanmicomservice", "com.hkmc.misc",
-            "com.hkmc.telematics.sports", "com.hkmc.micom.time",
+            "tm_hscan_service", "com.hkmc.micom.bcm", "com.hkmc.micom.datc",
+            "com.hkmc.micom.cluster", "com.hkmc.micom.micomdata", "com.hkmc.micom.pgs",
+            "com.hkmc.micom.hscanmicomservice", "com.hkmc.telematics.sports",
     };
+
+    /** 서비스 하나를 등록하기 직전마다 USB 에 남기는 진행 기록. 리셋되면 마지막 줄이 원인입니다. */
+    File progress;
+
+    void progress(String line) {
+        if (progress == null) return;
+        try {
+            FileOutputStream o = new FileOutputStream(progress, true);
+            o.write((line + "\n").getBytes("UTF-8"));
+            o.getFD().sync();
+            o.close();
+        } catch (Throwable ignored) {
+        }
+    }
 
     static final class Ev {
         int count;
@@ -77,6 +94,8 @@ public final class EventRecorder {
             }
             String name = names.get(code);
             if (name == null) name = "code" + code;
+            Method m = null;
+            for (Method x : iface.getMethods()) if (x.getName().equals(name)) m = x;
             String args;
             try {
                 data.enforceInterface(descriptor);
@@ -84,8 +103,15 @@ public final class EventRecorder {
             } catch (Throwable t) {
                 args = "(풀지 못함: " + t.getClass().getSimpleName() + ")";
             }
-            record(service, iface.getSimpleName() + "." + name, args);
-            if (reply != null) reply.writeNoException();
+            try {
+                record(service, iface.getSimpleName() + "." + name, args);
+            } catch (Throwable ignored) {
+            }
+            if (reply != null) {
+                reply.writeNoException();
+                // 돌려줄 값이 있는 알림이면 기본값을 채워 줍니다. 비워 두면 순정 서비스가 엉뚱한 값을 읽고 죽을 수 있습니다.
+                if (m != null) writeDefault(m.getReturnType(), reply);
+            }
             return true;
         }
 
@@ -100,6 +126,16 @@ public final class EventRecorder {
             }
             return sb.toString();
         }
+    }
+
+    static void writeDefault(Class<?> t, Parcel r) {
+        if (t == void.class) return;
+        if (t == long.class) r.writeLong(0);
+        else if (t == float.class) r.writeFloat(0);
+        else if (t == double.class) r.writeDouble(0);
+        else if (t == String.class) r.writeString(null);
+        else if (t.isArray()) r.writeInt(-1);
+        else r.writeInt(0); // int/boolean/byte/char/short, Parcelable·List 은 "null"
     }
 
     static String read(Class<?> t, Parcel p) throws Exception {
@@ -202,17 +238,6 @@ public final class EventRecorder {
     List<String> serviceNames() {
         List<String> names = new ArrayList<String>();
         for (String s : KNOWN) names.add(s);
-        try {
-            Class<?> sm = Class.forName("android.os.ServiceManager");
-            String[] all = (String[]) sm.getMethod("listServices").invoke(null);
-            if (all != null) {
-                for (String s : all) {
-                    if (names.contains(s)) continue;
-                    if (s.matches("(?i).*(hkmc|micom|hscan|tpms|vehicle|car|can).*")) names.add(s);
-                }
-            }
-        } catch (Throwable ignored) {
-        }
         return names;
     }
 
@@ -238,6 +263,7 @@ public final class EventRecorder {
                     if (!cbIface.isInterface()) continue;
                     Class<?> cbStub = Main.findClass(cbIface.getName() + "$Stub");
                     if (cbStub == null) continue;
+                    progress("등록 시도: " + name + " " + mn + "(" + cbIface.getSimpleName() + ")");
                     Rec rec = new Rec(name, cbIface, cbStub);
                     Object cb = cbStub.getMethod("asInterface", IBinder.class).invoke(null, rec);
                     try {
@@ -248,6 +274,7 @@ public final class EventRecorder {
                         r.unregister = findUnregister(iface, mn, cbIface);
                         regs.add(r);
                         n++;
+                        progress("  등록 됨");
                         setup.append(name).append(": ").append(mn).append('(').append(cbIface.getSimpleName()).append(") 등록")
                                 .append(r.unregister == null ? " (해제 메서드 없음)" : "").append('\n');
                     } catch (Throwable t) {
@@ -288,12 +315,25 @@ public final class EventRecorder {
     /** seconds 동안 기록하고 USB(없으면 STATE_DIR)에 저장한 뒤 경로를 돌려줍니다. */
     public static String run(int seconds) {
         EventRecorder r = new EventRecorder();
+        String pstamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new java.util.Date());
+        for (String d : new String[]{"/storage/usb0", "/storage/usb1", "/storage/usb2", "/mnt/usb0"}) {
+            File dir = new File(d);
+            if (!dir.isDirectory() || !dir.canWrite()) continue;
+            File pd = new File(dir, "palisade-aawidget");
+            pd.mkdirs();
+            r.progress = new File(pd, "events-progress-" + pstamp + ".txt");
+            break;
+        }
+        if (r.progress == null) r.progress = new File(Main.STATE_DIR, "events-progress-" + pstamp + ".txt");
+        r.progress("이벤트 기록 " + Main.VERSION + " 시작 " + pstamp);
         r.registerAll();
+        r.progress("등록 끝, 기록 중");
         try {
             Thread.sleep(seconds * 1000L);
         } catch (InterruptedException ignored) {
         }
         r.unregisterAll();
+        r.progress("해제 끝");
         StringBuilder sb = new StringBuilder();
         String stamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new java.util.Date());
         sb.append("Palisade AA 상태 창 이벤트 기록 ").append(Main.VERSION).append(' ').append(stamp)
