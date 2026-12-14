@@ -1,3 +1,15 @@
+## 5W AA/CarPlay Widget 1.2.0
+
+**Drag to reorder items (항목 드래그 순서·줄 이동).** In Settings → 위젯 항목, long-press an item (grip ☰) and drag it to reorder within a line or move it to another line (큰 줄 / 2줄 / 3줄). The order is saved on the device and kept across reboots. The old 첫줄·2줄·3줄·✕ buttons still work.
+
+설정 → 위젯 항목에서 항목을 길게 눌러(손잡이 ☰) 끌면 같은 줄 안 순서 변경은 물론, 다른 줄(큰 줄·2줄·3줄)로도 옮길 수 있습니다. 순서는 기기에 저장돼 다음 부팅에도 유지됩니다. 기존 줄 선택·✕ 버튼도 그대로 됩니다.
+
+**DPF regeneration prediction (DPF 재생 자동 예측, 디젤).** The widget learns the soot load (g) at which your DPF regenerates, from the last 3 regenerations (OBD required). When the current soot comes within ±0.3 g of that learned average, it warns you automatically — by voice (voice/dpf.mp3 if present, else the speech engine), a center-screen popup, and the widget warning line (each can be turned off). Everything is automatic; the only manual control is a reset button in Settings → 점검·진단 → DPF 재생시기 that clears the learned average to re-learn.
+
+위젯이 최근 3회 재생 때의 매연 포집량(g)을 자동 학습하고, 현재 매연이 그 평균 ±0.3 g 에 들어오면 자동으로 경고합니다(OBD 필요) — 음성(voice/dpf.mp3 있으면 그 목소리, 없으면 음성 엔진), 화면 중앙 팝업, 위젯 경고줄(각각 끌 수 있음). 수집·학습·경고는 전부 자동이고, 사용자는 설정 → 점검·진단 → DPF 재생시기의 평균 초기화 버튼만 쓰면 됩니다. 재생 3회를 배우기 전에는 경고가 뜨지 않습니다.
+
+Also includes the vehicle status API bridge from 1.1.0 (shared /data/local/tmp/nemesis/vstatus.json + socket 127.0.0.1:47828). Package id stays `palisade.aawidget`, so 1.2.0 installs over earlier versions and keeps all settings.
+
 ## 5W AA/CarPlay Widget 1.1.0
 
 **Vehicle status API bridge, formalized (차량상태 API 브리지 정식 통합).** Building on the shared `vstatus.json` added in 1.0.9, the bridge is now a first-class live API of the widget:

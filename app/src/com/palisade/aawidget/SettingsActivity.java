@@ -54,6 +54,7 @@ public class SettingsActivity extends Activity {
     // 다시 그리는 동적 영역
     private LinearLayout modeRow, cornerRow, sizeRow, widthRow, alphaRow, themeBox, fontBox, textColorRow, bgColorRow;
     private LinearLayout pagesRow, itemBox, toggleBox, clusterBox, popupBox, miniBox, engRow;
+    private LinearLayout dpfBox;
     private Button modelBtn;
     private Runnable showEng;
 
@@ -549,6 +550,12 @@ public class SettingsActivity extends Activity {
         LinearLayout c0 = card(p, 6, "수집기 상태", "지금 읽고 있는 값", null);
         c0.addView(info);
 
+        LinearLayout cDpf = card(p, 6, "DPF 재생시기 (디젤)", "최근 3회 재생 때 매연 포집량(g)을 배워, 평균 ±0.3g 접근 시 자동 경고합니다. OBD 연결 필요.", null);
+        dpfBox = new LinearLayout(this);
+        dpfBox.setOrientation(LinearLayout.VERTICAL);
+        cDpf.addView(dpfBox);
+        rebuildDpf();
+
         recentApps = small("");
         LinearLayout cr = card(p, 6, "최근 화면에 나온 앱", "카플레이에서 안 뜨면 이 목록을 보내 주세요.", null);
         cr.addView(recentApps);
@@ -880,6 +887,7 @@ public class SettingsActivity extends Activity {
             }
             int n = 0;
             for (int line = 1; line <= 3; line++) {
+                itemBox.addView(lineHeader(line, page));
                 for (final String[] it : VehicleState.VALUES) {
                     final int ln = OverlayService.lineOf(prefs, it[0]);
                     if (ln != line || (pages > 1 && OverlayService.pageOf(prefs, it[0]) != pg)) continue;
@@ -888,6 +896,13 @@ public class SettingsActivity extends Activity {
                     r.setGravity(Gravity.CENTER_VERTICAL);
                     r.setPadding(0, dp(6), 0, dp(6));
                     if (itemBox.getChildCount() > 0) addDivider(itemBox);
+                    TextView grip = new TextView(this);
+                    grip.setText("\u2630");
+                    grip.setTextColor(0xFF6B7480);
+                    grip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+                    LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(-2, -2);
+                    glp.rightMargin = dp(10);
+                    r.addView(grip, glp);
                     TextView name = new I18n.Text(this);
                     name.setText(it[1]);
                     name.setTextColor(TEXT);
@@ -920,6 +935,7 @@ public class SettingsActivity extends Activity {
                     LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(-2, -2);
                     olp.leftMargin = dp(8);
                     r.addView(off, olp);
+                    attachItemDrag(r, it[0], line, page);
                     itemBox.addView(r, new LinearLayout.LayoutParams(-1, -2));
                 }
             }
@@ -980,6 +996,170 @@ public class SettingsActivity extends Activity {
         a2.topMargin = dp(10);
         acts.addView(allOff, a2);
         itemBox.addView(acts, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private void rebuildDpf() {
+        if (dpfBox == null) return;
+        dpfBox.removeAllViews();
+        double[] a = OverlayService.dpfAvg(prefs);
+        int n = (int) a[1];
+        String csv = prefs.getString(OverlayService.K_DPF_SAMPLES, "");
+        StringBuilder st = new StringBuilder();
+        if (n >= OverlayService.DPF_SAMPLE_MAX) {
+            double avg = a[0];
+            st.append(I18n.t("학습 완료")).append(" (").append(n).append("/3) · ")
+              .append(I18n.t("평균")).append(' ').append(String.format(java.util.Locale.US, "%.1f", avg)).append(" g\n")
+              .append(I18n.t("경고 범위")).append(' ')
+              .append(String.format(java.util.Locale.US, "%.1f ~ %.1f g", avg - OverlayService.DPF_SOON_MARGIN, avg + OverlayService.DPF_SOON_MARGIN));
+        } else {
+            st.append(I18n.t("학습 중")).append(" (").append(n).append("/3) · ")
+              .append(I18n.t("재생 3회를 배우면 경고가 켜집니다"));
+        }
+        st.append('\n').append(I18n.t("표본")).append(": ").append(csv.length() == 0 ? I18n.t("없음") : csv + " g");
+        dpfBox.addView(small(st.toString()));
+
+        LinearLayout segs = row();
+        addDpfToggle(segs, "음성", OverlayService.K_DPF_SOON_VOICE);
+        addDpfToggle(segs, "중앙 팝업", OverlayService.K_DPF_SOON_POP);
+        addDpfToggle(segs, "경고줄", OverlayService.K_DPF_SOON_WARN);
+        dpfBox.addView(segs);
+
+        Button reset = outBtn("DPF 재생시기 평균 초기화");
+        reset.setTextColor(0xFFF26A62);
+        reset.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                new android.app.AlertDialog.Builder(SettingsActivity.this)
+                        .setTitle(I18n.t("DPF 재생시기 평균 초기화"))
+                        .setMessage(I18n.t("배운 표본을 지우고 다시 3회 재생을 학습합니다. 학습 전에는 경고가 뜨지 않습니다."))
+                        .setPositiveButton(I18n.t("초기화"), new android.content.DialogInterface.OnClickListener() {
+                            public void onClick(android.content.DialogInterface d, int w) {
+                                prefs.edit().remove(OverlayService.K_DPF_SAMPLES).commit();
+                                rebuildDpf();
+                                changed();
+                            }
+                        })
+                        .setNegativeButton(I18n.t("닫기"), null)
+                        .show();
+            }
+        });
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+        rp.topMargin = dp(10);
+        dpfBox.addView(reset, rp);
+    }
+
+    private void addDpfToggle(LinearLayout seg, String label, final String key) {
+        final boolean on = prefs.getBoolean(key, true);
+        Button b = seg(label, on);
+        b.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                prefs.edit().putBoolean(key, !on).commit();
+                rebuildDpf();
+            }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+        lp.rightMargin = dp(6);
+        seg.addView(b, lp);
+    }
+
+    // ---- 드래그로 항목 순서·줄 바꾸기 (1.2.0) ----
+    private java.util.List<String> orderedLineItems(int line, int page) {
+        int pages = OverlayService.pageCount(prefs);
+        java.util.List<String> xs = new java.util.ArrayList<String>();
+        for (String[] it : VehicleState.VALUES) {
+            if (OverlayService.lineOf(prefs, it[0]) != line) continue;
+            if (pages > 1 && OverlayService.pageOf(prefs, it[0]) != page) continue;
+            xs.add(it[0]);
+        }
+        OverlayService.sortByOrder(prefs, xs);
+        return xs;
+    }
+
+    private void applyDrop(String dragged, int targetLine, int page, String targetKey, boolean after) {
+        if (dragged == null) return;
+        java.util.List<String> list = orderedLineItems(targetLine, page);
+        list.remove(dragged);
+        int idx = list.size();
+        if (targetKey != null) {
+            int ti = list.indexOf(targetKey);
+            idx = ti < 0 ? list.size() : (after ? ti + 1 : ti);
+        }
+        if (idx < 0) idx = 0;
+        if (idx > list.size()) idx = list.size();
+        list.add(idx, dragged);
+        SharedPreferences.Editor e = prefs.edit();
+        e.putInt(OverlayService.K_LINE_PREFIX + dragged, targetLine);
+        e.putInt(OverlayService.K_PAGE_PREFIX + dragged, page);
+        for (int i = 0; i < list.size(); i++) e.putInt(OverlayService.K_ORDER_PREFIX + list.get(i), i);
+        e.commit();
+        changed();
+        rebuildItems();
+    }
+
+    private LinearLayout lineHeader(final int line, final int page) {
+        LinearLayout h = row();
+        h.setPadding(0, dp(10), 0, dp(4));
+        TextView t = small(LINE_NAMES[line] + I18n.t(" (끌어서 순서·줄 이동)"));
+        t.setTextColor(ACCENT);
+        h.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+        h.setOnDragListener(new View.OnDragListener() {
+            public boolean onDrag(View self, android.view.DragEvent e) {
+                switch (e.getAction()) {
+                    case android.view.DragEvent.ACTION_DRAG_STARTED:
+                        return true;
+                    case android.view.DragEvent.ACTION_DRAG_ENTERED:
+                        self.setBackgroundColor(0x224C9DFF);
+                        return true;
+                    case android.view.DragEvent.ACTION_DRAG_EXITED:
+                    case android.view.DragEvent.ACTION_DRAG_ENDED:
+                        self.setBackgroundColor(0);
+                        return true;
+                    case android.view.DragEvent.ACTION_DROP:
+                        self.setBackgroundColor(0);
+                        Object ls = e.getLocalState();
+                        if (ls instanceof String[]) applyDrop(((String[]) ls)[0], line, page, null, false);
+                        return true;
+                }
+                return false;
+            }
+        });
+        return h;
+    }
+
+    private void attachItemDrag(final LinearLayout rowV, final String key, final int line, final int page) {
+        rowV.setOnLongClickListener(new View.OnLongClickListener() {
+            public boolean onLongClick(View v) {
+                Object st = new String[]{key, String.valueOf(line), String.valueOf(page)};
+                try {
+                    v.startDrag(android.content.ClipData.newPlainText("k", key), new View.DragShadowBuilder(v), st, 0);
+                } catch (Throwable ignored) {
+                }
+                return true;
+            }
+        });
+        rowV.setOnDragListener(new View.OnDragListener() {
+            public boolean onDrag(View self, android.view.DragEvent e) {
+                switch (e.getAction()) {
+                    case android.view.DragEvent.ACTION_DRAG_STARTED:
+                        return true;
+                    case android.view.DragEvent.ACTION_DRAG_ENTERED:
+                        self.setBackgroundColor(0x224C9DFF);
+                        return true;
+                    case android.view.DragEvent.ACTION_DRAG_EXITED:
+                    case android.view.DragEvent.ACTION_DRAG_ENDED:
+                        self.setBackgroundColor(0);
+                        return true;
+                    case android.view.DragEvent.ACTION_DROP:
+                        self.setBackgroundColor(0);
+                        Object ls = e.getLocalState();
+                        if (ls instanceof String[]) {
+                            boolean after = e.getY() > self.getHeight() / 2f;
+                            applyDrop(((String[]) ls)[0], line, page, key, after);
+                        }
+                        return true;
+                }
+                return false;
+            }
+        });
     }
 
     private void rebuildCluster() {

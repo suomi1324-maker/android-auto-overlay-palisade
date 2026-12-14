@@ -88,6 +88,15 @@ public class OverlayService extends Service {
     }
 
     public static final String DPF_SPEECH = "DPF가 재생중입니다. 시속 60킬로미터 이상, 알피엠 1500 이상을 유지해주세요.";
+    // 1.2.0 DPF 재생 예측: 최근 3회 재생 때 매연 포집량(g)을 배워 평균 ±0.3g 접근 시 경고.
+    public static final String K_DPF_SAMPLES = "dpfSamples";      // 최근 3회 매연 g, CSV
+    public static final String K_DPF_SOON_VOICE = "dpfSoonVoice"; // 음성 안내 켜기 (기본 켬)
+    public static final String K_DPF_SOON_POP = "dpfSoonPop";     // 화면 중앙 팝업 켜기 (기본 켬)
+    public static final String K_DPF_SOON_WARN = "dpfSoonWarn";   // 위젯 경고줄 표시 (기본 켬)
+    public static final String DPF_SOON_WARN = "곧 DPF 재생";
+    public static final String DPF_SOON_SPEECH = "곧 디피에프 재생이 시작됩니다. 가능하면 고속 주행을 유지해 주세요.";
+    static final int DPF_SAMPLE_MAX = 3;
+    static final double DPF_SOON_MARGIN = 0.3;
 
     static final int PORT = 47820;
     static final String STATE_FILE = "/data/local/tmp/palisade-aawidget/state.txt";
@@ -1032,6 +1041,10 @@ public class OverlayService extends Service {
     /** DPF 재생 안내: 재생 한 번에 한 번만 읽습니다. 재생 표시가 5분 넘게 없어야 다음 재생에서 다시 읽습니다. */
     private boolean dpfSpoken;
     private long dpfGoneSince;
+    private int dpfPrevCnt = -1;
+    private boolean dpfWasRegen;
+    private Double dpfLastSoot;      // 재생 직전의 최신 매연 g (재생 시작 때 표본으로 저장)
+    private boolean dpfSoonSpoken;   // 접근 음성을 이미 냈는지 (한 번만)
 
     private void ttsStatus(String s) {
         prefs.edit().putString(K_TTS_STATUS, new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
@@ -1171,6 +1184,56 @@ public class OverlayService extends Service {
             if (dpfGoneSince == 0) dpfGoneSince = now;
             else if (now - dpfGoneSince > 5 * 60 * 1000L) dpfSpoken = false;
         }
+    }
+
+    /** DPF 재생 예측: 재생 시작 때 직전 매연 g 를 배우고, 평균 ±0.3g 접근 시 음성·경고를 냅니다. 접근이면 true. */
+    private boolean dpfLearnAndCheck(VehicleState s, boolean fresh) {
+        if (!fresh) return false;
+        Double soot = s.d("obdSoot");
+        boolean regen = s.dpfRegen();
+        Integer cnt = s.i("obdDpfCnt");
+        boolean started = regen && !dpfWasRegen;
+        if (cnt != null) {
+            if (dpfPrevCnt >= 0 && cnt > dpfPrevCnt) started = true;
+            dpfPrevCnt = cnt;
+        }
+        if (started && dpfLastSoot != null) addDpfSample(dpfLastSoot);
+        dpfWasRegen = regen;
+        if (soot != null && !regen) dpfLastSoot = soot;
+        double[] a = dpfAvg(prefs);
+        double avg = a[0];
+        int n = (int) a[1];
+        boolean soon = n >= DPF_SAMPLE_MAX && soot != null && !regen && soot >= avg - DPF_SOON_MARGIN;
+        if (soon) {
+            if (!dpfSoonSpoken && prefs.getBoolean(K_DPF_SOON_VOICE, true)) {
+                dpfSoonSpoken = true;
+                announce("dpfSoon", DPF_SOON_SPEECH);
+            }
+        } else if (soot == null || regen || (n >= DPF_SAMPLE_MAX && soot < avg - DPF_SOON_MARGIN - 0.5)) {
+            dpfSoonSpoken = false;
+        }
+        return soon;
+    }
+
+    private void addDpfSample(double g) {
+        String csv = prefs.getString(K_DPF_SAMPLES, "");
+        java.util.ArrayList<String> xs = new java.util.ArrayList<String>();
+        if (csv.length() > 0) for (String p : csv.split(",")) if (p.length() > 0) xs.add(p);
+        xs.add(String.format(java.util.Locale.US, "%.1f", g));
+        while (xs.size() > DPF_SAMPLE_MAX) xs.remove(0);
+        prefs.edit().putString(K_DPF_SAMPLES, android.text.TextUtils.join(",", xs)).apply();
+        dpfSoonSpoken = false;
+    }
+
+    /** 저장된 표본의 {평균, 개수}. */
+    static double[] dpfAvg(SharedPreferences p) {
+        String csv = p.getString(K_DPF_SAMPLES, "");
+        double sum = 0;
+        int n = 0;
+        if (csv.length() > 0) for (String x : csv.split(",")) {
+            try { sum += Double.parseDouble(x); n++; } catch (Throwable ignored) {}
+        }
+        return new double[]{n > 0 ? sum / n : 0, n};
     }
 
     // ------------------------------------------------------------ 작은 창 4개 (0.3.8, 1.0.2 부터 4개)
@@ -1942,11 +2005,14 @@ public class OverlayService extends Service {
         List<String> w = hidden.contains("warn") ? new java.util.ArrayList<String>() : s.warnings();
         if (hidden.contains("urea")) w.remove(VehicleState.UREA_WARN);
         if (hidden.contains("dpfWarn")) w.remove(VehicleState.DPF_WARN);
+        boolean dpfSoon = dpfLearnAndCheck(s, fresh);
+        if (dpfSoon && prefs.getBoolean(K_DPF_SOON_WARN, true) && !hidden.contains("warn") && !w.contains(DPF_SOON_WARN)) w.add(DPF_SOON_WARN);
         // 새로 생긴 경고는 화면 가운데에 5초 동안 크게 띄웁니다 (경고 줄을 꺼도 팝업은 따로 켜고 끕니다).
         if (fresh) {
             List<String> all = s.warnings();
             if (hidden.contains("urea")) all.remove(VehicleState.UREA_WARN);
             if (hidden.contains("dpfWarn")) all.remove(VehicleState.DPF_WARN);
+            if (dpfSoon && prefs.getBoolean(K_DPF_SOON_POP, true) && !all.contains(DPF_SOON_WARN)) all.add(DPF_SOON_WARN);
             List<String> fresh1 = new java.util.ArrayList<String>();
             for (String x : all) if (!lastWarnings.contains(x)) fresh1.add(x);
             lastWarnings.clear();
@@ -1972,6 +2038,9 @@ public class OverlayService extends Service {
             int ln = lineOf(prefs, it[0]);
             (ln == 1 ? l1 : ln == 2 ? l2 : ln == 3 ? l3 : new java.util.ArrayList<String>()).add(it[0]);
         }
+        sortByOrder(prefs, l1);
+        sortByOrder(prefs, l2);
+        sortByOrder(prefs, l3);
         // 큰 글씨 줄: 값이 있는 칸만, 한 줄에 3칸씩.
         List<String> bigShown = new java.util.ArrayList<String>();
         for (String k : l1) {
@@ -2179,6 +2248,7 @@ public class OverlayService extends Service {
 
     /** 설정에서 끈 항목 키 목록 */
     public static final String K_LINE_PREFIX = "line_"; // line_range 등: 0 끔, 1 큰 글씨 줄, 2 둘째 줄, 3 셋째 줄
+    public static final String K_ORDER_PREFIX = "ord_"; // ord_range 등: 같은 줄 안에서의 표시 순서 (없으면 VALUES 순서). 드래그로 바뀜
 
     public static final String K_WIDTH_PCT = "widthPct";   // 위젯 폭: 화면 폭의 % (0 = 내용만큼)
     public static final int WIDTH_DEFAULT = 33;            // 처음 값: 안드로이드 오토 넓은 화면의 미디어 칸 폭쯤
@@ -2211,6 +2281,22 @@ public class OverlayService extends Service {
             return def > 0 ? def : 3; // 예전에 켠 추가 항목은 셋째 줄
         }
         return def;
+    }
+
+    /** 같은 줄 안에서의 표시 순서값. 드래그로 바꾼 적 없으면 VALUES 자리순서. */
+    static int orderOf(SharedPreferences p, String key) {
+        if (p.contains(K_ORDER_PREFIX + key)) return p.getInt(K_ORDER_PREFIX + key, 0);
+        return VehicleState.valueIndex(key);
+    }
+
+    /** 한 줄의 키 목록을 저장된 순서대로 안정 정렬합니다. */
+    static void sortByOrder(final SharedPreferences p, List<String> keys) {
+        java.util.Collections.sort(keys, new java.util.Comparator<String>() {
+            public int compare(String a, String b) {
+                int x = orderOf(p, a), y = orderOf(p, b);
+                return x < y ? -1 : x > y ? 1 : 0;
+            }
+        });
     }
 
     static java.util.Set<String> hiddenItems(SharedPreferences p) {
