@@ -351,6 +351,8 @@ public final class VehicleState {
             {"exhFlow", "배기가스 체적 유량 (OBD)", "배기 유량", "0"}, {"dpfLastKm", "마지막 DPF 재생 때 주행거리 (OBD)", "마지막 재생", "0"},
             {"fuelL", "연료량 리터 (OBD 계기판)", "연료량", "0"}, {"clusterV", "계기판 전압 (OBD)", "계기판 전압", "0"},
             {"oilTemp", "엔진오일 온도 (OBD, 시험)", "엔진오일", "0"},
+            {"catTemp", "촉매 온도 (OBD, 가솔린)", "촉매", "0"}, {"fuelTrim", "연료 보정 (OBD, 가솔린)", "연료 보정", "0"},
+            {"timing", "점화 시기 (OBD, 가솔린)", "점화 시기", "0"}, {"fuelPct", "연료 잔량 % (OBD, 가솔린)", "연료 잔량", "0"},
             {"lights", "전조등 상향·하향 (OBD)", "전조등", "0"},
             {"climate", "공조 상태 (풍량·방향·AUTO·A/C)", "공조", "0"}, {"fanLevel", "공조 풍량", "풍량", "0"},
     };
@@ -378,6 +380,12 @@ public final class VehicleState {
 
     public String obdToggle() {
         return obdDisabled() ? "○ OBD 꺼짐" : "● OBD 켜짐";
+    }
+
+    /** 연료 보정 칸: "+15.6" / "-1.6" (값 없음 "-"). */
+    static String sign(Double x) {
+        if (x == null) return "-";
+        return (x > 0 ? "+" : "") + String.format(Locale.US, "%.1f", x);
     }
 
     public static String bigLabel(String key) {
@@ -613,6 +621,21 @@ public final class VehicleState {
             return hi != null && hi == 1 ? "상향등" : lo != null && lo == 1 ? "전조등 켜짐" : "전조등 꺼짐";
         }
         if ("oilTemp".equals(key)) return within(d("obdOilT"), -40, 150, "엔진오일 ", "°", true);
+        // 1.0.5 가솔린 (실차 로그 2026-12-14 의 지원 PID)
+        if ("catTemp".equals(key)) {
+            Double a = d("obdCat1"), b = d("obdCat2");
+            if (a == null || a < -40 || a > 1200) return null;
+            return "촉매 " + Math.round(a) + (b != null && b > -40 && b < 1200 ? "·" + Math.round(b) : "") + "°";
+        }
+        if ("fuelTrim".equals(key)) {
+            Double s1 = d("obdStft1"), l1 = d("obdLtft1"), s2 = d("obdStft2"), l2 = d("obdLtft2");
+            if (s1 == null && l1 == null) return null;
+            String t = "보정 " + sign(s1) + "/" + sign(l1);
+            if (s2 != null || l2 != null) t += " · " + sign(s2) + "/" + sign(l2);
+            return t + "%";
+        }
+        if ("timing".equals(key)) return within(d("obdTiming"), -64, 64, "점화 ", "°", false);
+        if ("fuelPct".equals(key)) return within(d("obdFuelPct"), 0, 100, "연료 ", "%", true);
         return null;
     }
 
