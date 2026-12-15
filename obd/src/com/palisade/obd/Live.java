@@ -38,8 +38,19 @@ public final class Live {
     static final File GAS = new File(OBD_STATE, "gasoline");
     /** 전기차 (1.0.6): 엔진·변속기 기록을 묻지 않습니다. */
     static final File EV = new File(OBD_STATE, "ev");
-    /** 타이어 공기압을 답한 모듈 헤더 (7A0 BCM, 없으면 770 IBU 를 시험). */
-    private String tpmsHdr;
+    /** 타이어 공기압을 답한 경로 ("헤더 DID", 예 "7A0 C00B"). 1.2.4: 찾으면 파일에 기억해 다음 연결부터 바로 씁니다. */
+    private String tpmsPath;
+    /** 모든 경로가 답하지 않은 횟수. TPMS_GIVE_UP 번이면 이번 연결에서는 더 묻지 않습니다. */
+    private int tpmsMiss;
+    static final int TPMS_GIVE_UP = 3;
+    static final File TPMS_PATH = new File(OBD_STATE, "tpms-path");
+    /**
+     * TPMS 후보 경로 (모두 읽기 서비스 22). 앞에서부터 시험해 처음 답한 것을 씁니다.
+     * 7A0 BCM (디젤 팰리세이드 실차), 770 IBU, 7DF 전체 묻기, 그리고 22 C002 (OBDb 에선 센서 ID, 공기압이 맞는 차만 씀).
+     */
+    static final String[][] TPMS_PATHS = {
+            {"7A0", "C00B"}, {"770", "C00B"}, {"7DF", "C00B"},
+            {"7A0", "C002"}, {"770", "C002"}, {"7DF", "C002"}};
     /** 차가 이만큼 연달아 답하지 않으면(시동 꺼짐) 어댑터에 ATLP 를 보냅니다. */
     static final int SLEEP_AFTER = 3;
     static final java.util.UUID SPP = java.util.UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
@@ -256,6 +267,9 @@ public final class Live {
             }
             state = "on";
             quiet = 0;
+            // 1.2.4: 이 차가 답하지 않는 확장 코드 목록 (앱이 해당 항목을 숨김). vals 가 비워져도 다시 내보냅니다.
+            if (!didDead.isEmpty()) put("obdNoDid", join(didDead), System.currentTimeMillis());
+            if (tpmsMiss >= TPMS_GIVE_UP) put("obdTpmsVia", "none", System.currentTimeMillis());
             if (!ev && cycle % 3 == 1) tcu(elm); // 변속기 단수는 세 번에 한 번
             // 가솔린 모드에서는 디젤 엔진 전용 기록(실차 가솔린은 7F 22 31 로 답함)을 묻지 않습니다.
             if (!gas && cycle % 3 == 2) engineGear(elm); // 엔진 쪽 기어 단수도 세 번에 한 번
@@ -320,18 +334,11 @@ public final class Live {
     /** 변속기(7E1) 22 01A0·01A4 읽기 (OBDb 정의, 읽기 전용). 단수·레버·미션오일 온도. 끝나면 7DF 로 되돌립니다. */
     private void tcu(Elm elm) {
         try {
-            String r0, r4;
-            try {
-                elm.cmd("ATSH7E1", 2000);
-                r0 = elm.cmd("2201A0", 2500).replace(" ", "");
-                r4 = elm.cmd("2201A4", 2500).replace(" ", "");
-            } finally {
-                elm.cmd("ATSH7DF", 2000);
-            }
+            String r0 = ask(elm, "01A0", "7E1"), r4 = ask(elm, "01A4", "7E1");
             tcuA0 = r0.replace('\n', '|');
             tcuA4 = r4.replace('\n', '|');
-            int[] a0 = ObdParse.uds(r0, ObdParse.TCU_HDR, "01A0");
-            int[] a4 = ObdParse.uds(r4, ObdParse.TCU_HDR, "01A4");
+            int[] a0 = pick(r0, ObdParse.TCU_HDR, "01A0");
+            int[] a4 = pick(r4, ObdParse.TCU_HDR, "01A4");
             if (a0 == null) return;
             int off = ObdParse.tcuOffset(a0);
             if (off != Integer.MIN_VALUE) tcuOff = off;
@@ -366,14 +373,8 @@ public final class Live {
     /** 엔진(7E0) 22 ED03: 재생 후 주행거리·DPF 차압·재생 요청/횟수·재생 후 연료 (OBDb 정의, 읽기 전용). */
     private void dpfLog(Elm elm) {
         try {
-            String r;
-            try {
-                elm.cmd("ATSH7E0", 2000);
-                r = elm.cmd("22ED03", 3000).replace(" ", "");
-            } finally {
-                elm.cmd("ATSH7DF", 2000);
-            }
-            int[] b = ObdParse.uds(r, ObdParse.ECU_HDR, "ED03");
+            String r = ask(elm, "ED03", "7E0");
+            int[] b = pick(r, ObdParse.ECU_HDR, "ED03");
             if (b == null) return;
             int off = ObdParse.ed03Offset(b);
             if (off != Integer.MIN_VALUE) ed03Off = off;
@@ -394,30 +395,48 @@ public final class Live {
     }
 
     /**
-     * BCM(7A0) 22 C00B: 바퀴별 공기압(psi)·온도. 읽기 전용, 끝나면 7DF 로 되돌립니다.
-     * 1.0.5: 7A0 이 답하지 않는 차(실차 로그 2026-12-14, 가솔린, NO DATA)는 같은 요청을 IBU(770)에 시험합니다.
+     * 타이어 공기압·온도. 읽기 전용, 끝나면 7DF 로 되돌립니다.
+     * 1.2.4: 차마다 답하는 곳이 달라서 TPMS_PATHS 를 차례로 시험하고, 답한 경로를 tpms-path 파일에 기억합니다.
+     * 세 번 돌아도 아무도 답하지 않으면 obdTpmsVia=none 을 내보내고(앱이 TPMS 항목을 숨김) 이번 연결에서는 그만 묻습니다.
+     * 시험한 경로와 답은 상태 폴더의 tpms-probe.txt 에 남깁니다.
      */
     private void tpms(Elm elm) {
         try {
+            if (tpmsMiss >= TPMS_GIVE_UP) return;
+            if (tpmsPath == null) tpmsPath = readTpmsPath();
+            String[][] paths = tpmsPath != null ? new String[][]{tpmsPath.split(" ")} : TPMS_PATHS;
+            StringBuilder probe = new StringBuilder();
             int[] p = null;
-            for (String h : tpmsHdr != null ? new String[]{tpmsHdr} : new String[]{"7A0", "770"}) {
-                String r;
+            int[][] lay = null;
+            for (String[] hd : paths) {
+                String h = hd[0], did = hd[1], r;
                 try {
                     elm.cmd("ATSH" + h, 2000);
-                    r = elm.cmd("22C00B", 3000).replace(" ", "");
+                    r = elm.cmd("22" + did, 3000).replace(" ", "");
                 } finally {
-                    elm.cmd("ATSH7DF", 2000);
+                    if (!"7DF".equals(h)) elm.cmd("ATSH7DF", 2000);
                 }
-                p = ObdParse.uds(r, "7A0".equals(h) ? ObdParse.BCM_HDR : null, "C00B");
-                if (p == null) p = ObdParse.uds(r, null, "C00B");
-                if (p != null) {
-                    tpmsHdr = h;
+                probe.append(h).append(' ').append(did).append(": ").append(r.replace("\r", " ").replace("\n", " ").trim()).append('\n');
+                int[] q = ObdParse.uds(r, "7A0".equals(h) ? ObdParse.BCM_HDR : null, did);
+                if (q == null) q = ObdParse.uds(r, null, did);
+                int[][] l = q == null ? null : ObdParse.tpmsLayout(q);
+                if (l != null) {
+                    p = q;
+                    lay = l;
+                    String found = h + " " + did;
+                    if (!found.equals(tpmsPath)) saveTpmsPath(found);
+                    tpmsPath = found;
+                    put("obdTpmsVia", found, System.currentTimeMillis());
+                    probe.append("=> ").append(found).append('\n');
                     break;
                 }
             }
-            if (p == null) return;
-            int[][] lay = ObdParse.tpmsLayout(p); // 1.0.6: 옛 배치·새 배치 중 맞는 것
-            if (lay == null) return;
+            if (tpmsPath == null || p == null) writeProbe(probe.toString());
+            if (p == null) {
+                if (tpmsPath != null) return; // 기억한 경로가 이번엔 안 답함: 다음에 다시
+                if (++tpmsMiss >= TPMS_GIVE_UP) put("obdTpmsVia", "none", System.currentTimeMillis());
+                return;
+            }
             int off = ObdParse.tpmsOffsetFor(p, lay);
             long now = System.currentTimeMillis();
             String[] k = {"Fl", "Fr", "Rl", "Rr"};
@@ -430,17 +449,53 @@ public final class Live {
         }
     }
 
+    private static String readTpmsPath() {
+        try {
+            if (!TPMS_PATH.isFile()) return null;
+            java.io.BufferedReader in = new java.io.BufferedReader(new java.io.FileReader(TPMS_PATH));
+            try {
+                String l = in.readLine();
+                if (l == null) return null;
+                l = l.trim();
+                for (String[] c : TPMS_PATHS) if (l.equals(c[0] + " " + c[1])) return l;
+                return null;
+            } finally {
+                in.close();
+            }
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    private static void saveTpmsPath(String s) {
+        try {
+            java.io.FileWriter w = new java.io.FileWriter(TPMS_PATH);
+            try {
+                w.write(s + "\n");
+            } finally {
+                w.close();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void writeProbe(String s) {
+        try {
+            java.io.FileWriter w = new java.io.FileWriter(new File(OBD_STATE, "tpms-probe.txt"));
+            try {
+                w.write(new java.util.Date() + "\n" + s);
+            } finally {
+                w.close();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     /** 엔진(7E0) 22 ED27: 12V 배터리 센서 (충전량·수명·온도·전류). OBDb 정의, 읽기 전용. */
     private void battery(Elm elm) {
         try {
-            String r;
-            try {
-                elm.cmd("ATSH7E0", 2000);
-                r = elm.cmd("22ED27", 3000).replace(" ", "");
-            } finally {
-                elm.cmd("ATSH7DF", 2000);
-            }
-            int[] b = ObdParse.uds(r, ObdParse.ECU_HDR, "ED27");
+            String r = ask(elm, "ED27", "7E0");
+            int[] b = pick(r, ObdParse.ECU_HDR, "ED27");
             if (b == null) return;
             int off = ed03Off != Integer.MIN_VALUE ? ed03Off : 0;
             int soc = ObdParse.bits(b, 72, 8, off), soh = ObdParse.bits(b, 80, 8, off), t = ObdParse.bits(b, 64, 8, off);
@@ -466,14 +521,8 @@ public final class Live {
     /** 엔진(7E0) 22 ED01: 연료 온도 (bix 216, ×0.7843 − 50 °C). OBDb 정의(검증 전), 읽기 전용. */
     private void fuelTemp(Elm elm) {
         try {
-            String r;
-            try {
-                elm.cmd("ATSH7E0", 2000);
-                r = elm.cmd("22ED01", 3000).replace(" ", "");
-            } finally {
-                elm.cmd("ATSH7DF", 2000);
-            }
-            int[] b = ObdParse.uds(r, ObdParse.ECU_HDR, "ED01");
+            String r = ask(elm, "ED01", "7E0");
+            int[] b = pick(r, ObdParse.ECU_HDR, "ED01");
             if (b == null) return;
             int t = ObdParse.bits(b, 216, 8, 0);
             if (t < 0) return;
@@ -484,17 +533,122 @@ public final class Live {
         }
     }
 
-    /** 헤더 hdr 로 22 did 하나를 읽고 기본 헤더(7DF)로 되돌립니다. did 뒤 바이트, 없으면 null. */
+    /** 헤더 hdr 로 22 did 하나를 읽습니다 (ask: 후보 모듈 자동 찾기). did 뒤 바이트, 없으면 null. */
     private int[] read22(Elm elm, String hdr, String did, String respHdr) throws java.io.IOException {
-        String r;
-        try {
-            elm.cmd("ATSH" + hdr, 2000);
-            r = elm.cmd("22" + did, 3000).replace(" ", "");
-        } finally {
-            elm.cmd("ATSH7DF", 2000);
-        }
+        return pick(ask(elm, did, hdr), respHdr, did);
+    }
+
+    static int[] pick(String r, String respHdr, String did) {
         int[] b = ObdParse.uds(r, respHdr, did);
         return b != null ? b : ObdParse.uds(r, null, did);
+    }
+
+    // ---- 1.2.4: 확장 코드(22 DID) 자동 찾기 ----
+    // 차마다 같은 값을 답하는 모듈이 다릅니다. 주어진 모듈 헤더들, 마지막으로 7DF(전체 묻기)를 차례로 시험해
+    // 처음 62 <DID> 로 답한 헤더를 did-paths 파일에 기억하고 다음부터 그 헤더만 씁니다.
+    // 차가 다른 값에는 답하는데(state on) 이 DID 에는 어느 헤더도 답하지 않는 일이 DID_GIVE_UP 번이면
+    // 이번 연결에서는 더 묻지 않고 obdNoDid 로 알립니다 (앱이 해당 항목을 숨김). 모두 읽기 요청(22)뿐입니다.
+    static final File DID_PATHS = new File(OBD_STATE, "did-paths");
+    static final int DID_GIVE_UP = 3;
+    private final Map<String, String> didHdr = new LinkedHashMap<String, String>();
+    private final Map<String, Integer> didMiss = new LinkedHashMap<String, Integer>();
+    private final java.util.Set<String> didDead = new java.util.TreeSet<String>();
+    private boolean didLoaded;
+    private final StringBuilder didProbe = new StringBuilder();
+
+    /** 22 did 를 물어 원래 답(공백 없음)을 돌려줍니다. 답한 헤더가 없으면 마지막 답, 포기한 DID 면 "". */
+    private String ask(Elm elm, String did, String... hdrs) throws java.io.IOException {
+        if (!didLoaded) loadDidPaths();
+        if (didDead.contains(did)) return "";
+        String known = didHdr.get(did);
+        java.util.List<String> order = new java.util.ArrayList<String>();
+        if (known != null) order.add(known);
+        else {
+            for (String h : hdrs) if (!order.contains(h)) order.add(h);
+            if (!order.contains("7DF")) order.add("7DF");
+        }
+        String last = "";
+        for (String h : order) {
+            String r;
+            try {
+                elm.cmd("ATSH" + h, 2000);
+                r = elm.cmd("22" + did, 3000).replace(" ", "");
+            } finally {
+                if (!"7DF".equals(h)) elm.cmd("ATSH7DF", 2000);
+            }
+            last = r;
+            if (known == null) probe(h + " " + did + ": " + r.replace('\r', ' ').replace('\n', ' ').trim());
+            if (ObdParse.uds(r, null, did) != null) {
+                didMiss.remove(did);
+                if (!h.equals(known)) {
+                    didHdr.put(did, h);
+                    saveDidPaths();
+                    probe("=> " + did + " " + h);
+                }
+                return r;
+            }
+        }
+        if (known != null) return last; // 기억한 헤더가 이번만 답하지 않음: 다음에 다시
+        Integer m = didMiss.get(did);
+        int n = m == null ? 1 : m + 1;
+        didMiss.put(did, n);
+        if (n >= DID_GIVE_UP) {
+            didDead.add(did);
+            put("obdNoDid", join(didDead), System.currentTimeMillis());
+            probe("x " + did + " (답 없음, 숨김)");
+        }
+        return last;
+    }
+
+    static String join(java.util.Collection<String> c) {
+        StringBuilder b = new StringBuilder();
+        for (String x : c) b.append(b.length() > 0 ? "," : "").append(x);
+        return b.toString();
+    }
+
+    private void loadDidPaths() {
+        didLoaded = true;
+        try {
+            if (!DID_PATHS.isFile()) return;
+            java.io.BufferedReader in = new java.io.BufferedReader(new java.io.FileReader(DID_PATHS));
+            try {
+                String l;
+                while ((l = in.readLine()) != null) {
+                    String[] w = l.trim().split(" ");
+                    if (w.length == 2 && w[0].matches("[0-9A-F]{4}") && w[1].matches("7[0-9A-F]{2}")) didHdr.put(w[0], w[1]);
+                }
+            } finally {
+                in.close();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void saveDidPaths() {
+        try {
+            java.io.FileWriter w = new java.io.FileWriter(DID_PATHS);
+            try {
+                for (Map.Entry<String, String> e : didHdr.entrySet()) w.write(e.getKey() + " " + e.getValue() + "\n");
+            } finally {
+                w.close();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 처음 찾을 때의 시험 기록을 did-probe.txt 에 남깁니다 (어느 경로가 답했는지). */
+    private void probe(String line) {
+        if (didProbe.length() > 20000) return;
+        didProbe.append(line).append('\n');
+        try {
+            java.io.FileWriter w = new java.io.FileWriter(new File(OBD_STATE, "did-probe.txt"));
+            try {
+                w.write(didProbe.toString());
+            } finally {
+                w.close();
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     /** 엔진(7E0) 22 ED94: DPF 매연 포집량 (bix 56, ×99/255 g). 22 ED29: 황 누적량 (첫 16비트 ×0.15259). OBDb 정의. */
@@ -549,7 +703,7 @@ public final class Live {
     /** IBU(770) 22 BC09: 상향등 (bix 55)·하향등 (bix 63) 켜짐. OBDb 정의, 읽기 전용. */
     private void lights(Elm elm) {
         try {
-            int[] b = read22(elm, "770", "BC09", null);
+            int[] b = pick(ask(elm, "BC09", "770", "7A0"), null, "BC09");
             // 1.0.6: 차종에 따라 한 비트(팰리세이드 bix 55/63) 또는 한 바이트(텔루라이드·스포티지 bix 48/56, ÷12)라서
             // 그 바이트가 0 이 아니면 켜짐으로 봅니다 (bix 55 는 bix 48 바이트의 맨 아래 비트).
             int hb = ObdParse.bits(b, 48, 8, 0), lb = ObdParse.bits(b, 56, 8, 0);
@@ -567,15 +721,9 @@ public final class Live {
     /** 엔진(7E0) 22 ED05: 엔진 쪽 기어 단수(bix 176, 실차 확인 2026-12-06)·크랭크 토크(bix 240). OBDb 정의, 읽기 전용. */
     private void engineGear(Elm elm) {
         try {
-            String r;
-            try {
-                elm.cmd("ATSH7E0", 2000);
-                r = elm.cmd("22ED05", 3000).replace(" ", "");
-            } finally {
-                elm.cmd("ATSH7DF", 2000);
-            }
+            String r = ask(elm, "ED05", "7E0");
             ed05 = r.replace('\n', '|');
-            int[] b = ObdParse.uds(r, ObdParse.ECU_HDR, "ED05");
+            int[] b = pick(r, ObdParse.ECU_HDR, "ED05");
             long now = System.currentTimeMillis();
             if (b == null) {
                 vals.remove("obdEcuGear");

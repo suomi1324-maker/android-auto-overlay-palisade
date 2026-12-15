@@ -1,3 +1,13 @@
+## 5W AA/CarPlay Widget 1.2.4
+
+**TPMS now finds its own path on every car (TPMS 자동 찾기).** Tyre pressure is not standard OBD, and Hyundai/Kia/Genesis cars answer it in different places. On the first connection the reader now tries, in order: 7A0 (body module) 22 C00B, 770 (IBU) 22 C00B, 7DF (broadcast) 22 C00B, then 22 C002 on the same three headers. The first path that answers with plausible pressures is remembered on the head unit and used from then on. If no path answers after three rounds, the car reports "no TPMS" and the tyre pressure / tyre temperature items are hidden from the widget and from the item list. All requests are read-only (service 22). The OBD check report now lists every path's raw answer and which one answered; the live reader writes `tpms-probe.txt` in its state folder.
+
+**Every extended code now finds its own module too (확장 코드 자동 찾기).** The same approach applies to all manufacturer codes the widget reads (gear 01A0/01A4, DPF ED03, battery ED27, fuel/oil temperature ED01/ED07, soot ED94, sulfur ED29, exhaust flow E0F1, crank torque ED05, cluster B002, lights BC09). Each code is first asked on its usual module, then on alternatives (lights also on 7A0) and finally on 7DF; the module that answers is remembered (`did-paths`). When the car answers other values but no module answers a code three times, that code is dropped for the connection and its items are hidden in the widget and the item list. The OBD check report includes these records.
+
+다른 확장 코드(기어, DPF, 배터리, 연료·오일 온도, 매연, 황, 배기 유량, 크랭크 토크, 계기판, 전조등)도 같은 방식입니다. 원래 모듈, 다른 후보 모듈, 7DF 순서로 묻고 답한 곳을 기억하며, 세 번 모두 답이 없으면 그 항목을 숨깁니다.
+
+타이어 공기압은 표준 OBD 가 아니라 차마다 답하는 곳이 다릅니다. 처음 연결할 때 7A0·770·7DF 에 22 C00B, 이어서 22 C002 를 차례로 묻고, 공기압이 맞게 나온 경로를 기억해 계속 씁니다. 세 번 돌아도 답이 없으면 그 차에서는 타이어 공기압·온도 항목을 숨깁니다. 모두 읽기 요청만 보냅니다. OBD 점검 보고서에 경로별 답과 답한 경로가 나옵니다.
+
 ## 5W AA/CarPlay Widget 1.2.3
 
 **Fix: recirculation and fresh air were swapped (내기·외기 뒤바뀜 수정).** Pressing recirculation showed a "fresh air" popup. The raw intake value is now read as 1 = recirculation, 2 = fresh air (confirmed in the car).
