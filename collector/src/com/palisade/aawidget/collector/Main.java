@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit;
  */
 public class Main {
 
-    static final String VERSION = "1.2.4";
+    static final String VERSION = "1.4.3";
     static final int DIAG_PORT = 47821;
     static final int EVENT_PORT = 47822; // 설정 화면의 "이벤트 기록": 순정 서비스 알림을 3분 동안 기록
     static final int PORT = 47820;
@@ -122,13 +122,19 @@ public class Main {
             {"startOdo", HSCAN, "getStartOdometer", "byte0"},   // 시동 걸 때 누적거리 → 이번 주행 거리
             {"curEco", HSCAN, "getCurrentFuelEconomy", "byte0"},// 연비 (km/L)
             // 요소수: 잔량 % 가 아니라 경고 단계로 봅니다 (세 기록 모두 0 = 정상). 0 이 아니면 경고만 띄웁니다.
-            {"urea", TMU, "getUrealTankInfo", "byte0"},
+            {"urea", TMU, "getUrealTankInfo"}, // 1.2.5: 순정 ITMUService 는 인자 없는 getUrealTankInfo()B (byte 인자로 찾아 늘 실패했음)
             // 계기판 조사 0.1.1 (2026-12-03): 바퀴별 공기압 '경고' 칸 (kPa 아님, 정상 차에서 넷 다 0), 마모 경고, 엔진오일 경고 (0).
             {"tpFl", HSCAN, "getFrontLeftTirePressureStatus"},
             {"tpFr", HSCAN, "getFrontRightTirePressureStatus"},
             {"tpRl", HSCAN, "getRearLeftTirePressureStatus"},
             {"tpRr", HSCAN, "getRearRightTirePressureStatus"},
             {"tread", HSCAN, "getTread_Warn"},
+            // 1.2.5: 헤드유닛이 CAN 으로 직접 받는 TPMS 값 (순정 ITM_HSCANService getTpmsPress()[I·getTpmsTemp()[I·getTpmsType()I).
+            // OBD 7A0·770·7DF 가 모두 답하지 않는 차(가솔린 LX2 로그)에서 쓸 후보입니다. 단위·바퀴 순서는 실차 확인 전이라 원래 값만 남깁니다.
+            {"huTpP", HSCAN, "getTpmsPress"},
+            {"huTpT", HSCAN, "getTpmsTemp"},
+            {"huTpType", HSCAN, "getTpmsType"},
+            {"huTpWp", HSCAN, "getTpmsWP"},
             {"engOil", HSCAN, "getEngineOilStatus"},
             // 드라이브 모드 (0.3.8, 값 풀이는 실차 확인 전). 주차 중 기록: getTerrainMode 15 -> 0,
             // getIndividualDriveMode 의 mCurrentDrviceMode 15 (15 = 값 없음으로 봅니다).
@@ -200,7 +206,8 @@ public class Main {
     /** 1.0.3: 빨리 바뀌는 값만 0.2초마다 읽습니다. 나머지는 세 번에 한 번 (0.6초). */
     static final long FAST_POLL_MS = 200L;
     static final java.util.Set<String> FAST = new java.util.HashSet<String>(java.util.Arrays.asList(
-            "speed", "pgsP", "pgsR", "pgsN", "park", "accel", "steer", "longAcc"));
+            "speed", "pgsP", "pgsR", "pgsN", "park", "accel", "steer", "longAcc",
+            "dmCur")); // 1.3.5: 드라이브 모드도 0.2초마다 (0.6초 → 0.2초, 형 "반응이 느려")
 
     static void pollFast() {
         for (Read r : reads) if (FAST.contains(r.key)) pollRead(r);
@@ -218,6 +225,60 @@ public class Main {
                 else if (lastTerrain != null) r.value = lastTerrain;
             }
         }
+    }
+
+    /*
+     * 1.2.5: 표시할 드라이브 모드 하나 (dm). BCM 알림(dmBcm)과 조회값(dmCur) 중 **가장 최근에 바뀐 쪽**을 씁니다.
+     * 예전에는 BCM 알림을 무조건 먼저 써서, 알림이 오지 않은 모드 변경은 옛 모드가 그대로 남거나
+     * 알림이 -1 을 주면 표시가 사라졌습니다 (형 실차: "모드를 바꿔도 들어왔다 안 들어왔다").
+     */
+    static String dmLast, dmBcmSeen, dmCurSeen, dmEvSeen;
+
+    /** 1.3.7: the stock drive-mode notification wakes the loop at once instead of waiting for the next tick. */
+    static final Object KICK = new Object();
+    static volatile boolean kicked;
+
+    static void kick() {
+        synchronized (KICK) {
+            kicked = true;
+            KICK.notifyAll();
+        }
+    }
+
+    static String driveModeNow() {
+        String cur = null, bcm = null, ev = null;
+        for (Read r : reads) if (r.key.equals("dmCur")) cur = r.value;
+        try {
+            Object m = Class.forName("com.palisade.aawidget.collector.Live").getDeclaredField("values").get(null);
+            Object v = ((java.util.Map<?, ?>) m).get("dmBcm");
+            bcm = v == null ? null : String.valueOf(v);
+            Object e = ((java.util.Map<?, ?>) m).get("dmEv");
+            ev = e == null ? null : String.valueOf(e);
+        } catch (Throwable ignored) {
+        }
+        // 1.2.5: 순정 드라이브 모드 알림(onIndividualDriveModeChanged)이 바뀌면 그 값을 가장 최근 값으로 씁니다.
+        if (okMode(ev) && !ev.trim().equals(dmEvSeen)) {
+            dmEvSeen = ev.trim();
+            dmLast = dmEvSeen;
+            System.err.println("aawidget: drive mode event " + dmEvSeen + " at " + System.currentTimeMillis());
+        }
+        // 1.3.5: BCM 알림(dmBcm)은 번호 체계가 다릅니다 (순정 BCMConstants.DriveMode: 1 NORMAL, 2 SPORT, 3 ECO, 4 SNOW).
+        //   위젯 이름표는 getIndividualDriveMode 체계(0 컴포트, 1 스포츠, 2 에코, 5 스마트)라, 섞으면 스포츠로 바꿨는데
+        //   에코로 뜨는 식으로 틀렸습니다 (형: "될 때도 있고 안 될 때도 있고"). 같은 체계인 조회값과 순정 알림(dmEv)만 씁니다.
+        return pickDriveMode(cur, null);
+    }
+
+    static String pickDriveMode(String cur, String bcm) {
+        if (okMode(bcm) && !bcm.trim().equals(dmBcmSeen)) {
+            dmBcmSeen = bcm.trim();
+            dmLast = dmBcmSeen;
+        }
+        if (okMode(cur) && !cur.trim().equals(dmCurSeen)) {
+            dmCurSeen = cur.trim();
+            dmLast = dmCurSeen;
+            System.err.println("aawidget: drive mode read " + dmCurSeen + " at " + System.currentTimeMillis());
+        }
+        return dmLast;
     }
 
     static boolean okMode(String v) {
@@ -320,6 +381,7 @@ public class Main {
             }, "aawidget-climate");
             cl.setDaemon(true);
             cl.start();
+            // 1.3.4: 순정 전체 신호(AllSignals)와 차량 제어(VehicleControl)는 형 요청으로 더 이상 시작하지 않습니다.
             int tick = 0;
             long offSince = 0;
             while (true) {
@@ -346,7 +408,9 @@ public class Main {
                 }
                 if (tick % 300 == 0) bind(); // 순정 서비스가 재시작됐을 때 다시 붙습니다 (0.2초 × 300 = 1분).
                 // 1.0.3: 속도·기어·페달·조향은 0.2초마다, 나머지는 0.6초마다 (사용자 요청)
-                if (tick % 3 == 0) pollOnce();
+                boolean kicked = Main.kicked;
+                Main.kicked = false;
+                if (tick % 3 == 0 && !kicked) pollOnce();
                 else pollFast();
                 holdDriveMode();
                 if (offNow()) {
@@ -363,7 +427,9 @@ public class Main {
                 tick++;
                 // 상태 창이 30초 넘게 안 읽으면(안드로이드 오토를 안 쓰는 중) 천천히 읽습니다.
                 boolean idle = System.currentTimeMillis() - lastClient > 30000L;
-                Thread.sleep(idle ? 5000 : FAST_POLL_MS);
+                synchronized (KICK) {
+                    if (!Main.kicked) KICK.wait(idle ? 5000 : FAST_POLL_MS);
+                }
             }
         } catch (Throwable t) {
             System.err.println("aawidget: " + t);
@@ -522,6 +588,11 @@ public class Main {
         try {
             Object v = f.get(800, TimeUnit.MILLISECONDS);
             if (v != null && r.field != null) v = fieldOf(v, r.field);
+            if (v instanceof int[]) { // 1.2.5: 배열은 "a/b/c/d" 로 (TPMS 바퀴별 값)
+                StringBuilder sb = new StringBuilder();
+                for (int x : (int[]) v) sb.append(sb.length() > 0 ? "/" : "").append(x);
+                v = sb.toString();
+            }
             r.value = v == null ? null : String.valueOf(v);
         } catch (java.util.concurrent.TimeoutException te) {
             f.cancel(true);
@@ -552,6 +623,8 @@ public class Main {
             String v = r.value.replace(';', ',').replace('=', ':').replace('\n', ' ');
             sb.append(';').append(r.key).append('=').append(v);
         }
+        String dm = driveModeNow();
+        if (dm != null) sb.append(";dm=").append(dm);
         String chg = scanChg;
         if (chg.length() > 0) sb.append(";chg=").append(chg.replace(';', ',').replace('=', ':'));
         try {
@@ -566,6 +639,11 @@ public class Main {
         }
         try {
             Class.forName("com.palisade.aawidget.collector.NaviLive").getDeclaredMethod("append", StringBuilder.class, long.class)
+                    .invoke(null, sb, now);
+        } catch (Throwable ignored) {
+        }
+        try {
+            Class.forName("com.palisade.aawidget.collector.AllSignals").getDeclaredMethod("append", StringBuilder.class, long.class)
                     .invoke(null, sb, now);
         } catch (Throwable ignored) {
         }

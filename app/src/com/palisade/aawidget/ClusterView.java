@@ -94,7 +94,7 @@ final class ClusterView extends View {
         p.setTextSize(size);
         p.setColor(color);
         p.setTextAlign(a);
-        c.drawText(I18n.t(t), x, y, p);
+        c.drawText(I18n.tw(t), x, y, p);
     }
 
     private void drawAll(Canvas c) {
@@ -207,7 +207,7 @@ final class ClusterView extends View {
                 } else {
                     p.setTextSize(36);
                     p.setTypeface(Typeface.DEFAULT_BOLD);
-                    String t = v == null ? "--" : I18n.t(v);
+                    String t = v == null ? "--" : I18n.tw(v);
                     float sz = Math.min(36, 36 * 200 / Math.max(1, p.measureText(t))); // 칸 폭(약 200)에 맞춰 줄임
                     text(c, t, x, y, sz, 0xFFFFFFFF, true, Paint.Align.CENTER);
                 }
@@ -351,7 +351,7 @@ final class ClusterView extends View {
             } else {
                 p.setTextSize(30);
                 p.setTypeface(Typeface.DEFAULT_BOLD);
-                String t = v == null ? "--" : I18n.t(v);
+                String t = v == null ? "--" : I18n.tw(v);
                 float sz = Math.min(30, 30 * 165 / Math.max(1, p.measureText(t)));
                 text(c, t, x, y, sz, 0xFFFFFFFF, true, Paint.Align.CENTER);
             }
@@ -373,7 +373,7 @@ final class ClusterView extends View {
                 r.set(x, y - 15, x + pw, y + 11);
                 c.drawRoundRect(r, 13, 13, p);
                 p.setTextSize(13);
-                String lab = I18n.t(m[1]);
+                String lab = I18n.tw(m[1]);
                 float fz = Math.min(13, 13 * (pw - 6) / Math.max(1, p.measureText(lab)));
                 text(c, m[1], x + pw / 2, y + 3, fz, on ? 0xFF111111 : 0xFF64748B, true, Paint.Align.CENTER);
                 x += pw + gap;

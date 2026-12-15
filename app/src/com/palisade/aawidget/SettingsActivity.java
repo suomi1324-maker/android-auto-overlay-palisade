@@ -46,13 +46,13 @@ public class SettingsActivity extends Activity {
 
     // 섹션 (왼쪽 메뉴)
     static final String[] SECTIONS = {"차량 · OBD", "위젯 항목", "팝업", "작은 위젯", "모양", "일반", "점검 · 진단"};
-    static final String[] FONT_LINES = {"큰 줄", "2줄", "3줄", "경고 줄"};
+    static final String[] FONT_LINES = {"큰 줄", "2줄", "3·4·5줄", "경고 줄"};
     private final LinearLayout[] pages = new LinearLayout[SECTIONS.length];
     private LinearLayout navBox;
     private static int tab = 0;
 
     // 다시 그리는 동적 영역
-    private LinearLayout modeRow, cornerRow, sizeRow, widthRow, alphaRow, themeBox, fontBox, textColorRow, bgColorRow;
+    private LinearLayout modeRow, cornerRow, sizeRow, widthRow, alphaRow, themeBox, fontBox, textColorRow, bgColorRow, dmBox;
     private LinearLayout pagesRow, itemBox, toggleBox, clusterBox, popupBox, miniBox, engRow;
     private LinearLayout dpfBox;
     private Button modelBtn;
@@ -400,6 +400,9 @@ public class SettingsActivity extends Activity {
         themeBox = column();
         LinearLayout c1 = card(p, 4, "테마", "테마를 고르면 그 색으로 시작하고, 아래 글자·배경색이 그 위에 적용돼요.", null);
         c1.addView(themeBox);
+        dmBox = column();
+        LinearLayout cdm = card(p, 4, "드라이브 모드별 색 · 이름표", "디지털 테마의 빛 줄·게이지·그래프·모드 이름이 모드마다 색이 바뀌어요.", null);
+        cdm.addView(dmBox);
         textColorRow = column();
         bgColorRow = column();
         alphaRow = row();
@@ -547,6 +550,93 @@ public class SettingsActivity extends Activity {
         addBtnRow(c3, tb, null);
     }
 
+    /** 1.2.8 개인빌드: 누를 때만 한 번 보내는 켜기/끄기 명령. 수집기가 allsignals=yes 가 아니면 거절합니다. */
+    private void buildControl(LinearLayout p) {
+        final TextView res = small("누를 때 한 번만 보냅니다. 이 차에서 실제로 먹히는지는 시험 중입니다.");
+        LinearLayout c = card(p, 6, "차량 제어 (개인빌드 · 시험)", "순정 펌웨어의 켜기/끄기 명령을 그대로 보냅니다.", null);
+        c.addView(res);
+        // 1.3.3: 공조(에어컨·히터·핸들 열선·김서림·시트·온도) 명령은 실차에서 안 먹혀 뺐습니다.
+        String[][] items = {{"trunk", "트렁크 (P단·정차 중에만)"}};
+        for (final String[] it : items) {
+            TextView name = small(it[1]);
+            name.setPadding(0, dp(10), 0, 0);
+            c.addView(name);
+            final boolean trunk = "trunk".equals(it[0]);
+            Button on = outBtn(trunk ? "열기" : "켜기"), off = outBtn(trunk ? "닫기" : "끄기");
+            for (final Button bt : new Button[]{on, off}) {
+                final String cmd = it[0] + (bt == on ? " 1" : " 0");
+                final String label = it[1] + " " + bt.getText();
+                bt.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        Runnable go = new Runnable() {
+                            public void run() {
+                                res.setText(label + " 보내는 중…");
+                                new Thread(new Runnable() {
+                                    public void run() {
+                                        final String r = sendFor(47829, cmd, 3000);
+                                        final String t = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
+                                        runOnUiThread(new Runnable() {
+                                            public void run() {
+                                                res.setText(label + ": " + r + " (" + t + ")");
+                                            }
+                                        });
+                                    }
+                                }).start();
+                            }
+                        };
+                        if (!trunk) {
+                            go.run();
+                            return;
+                        }
+                        final Runnable fgo = go;
+                        new android.app.AlertDialog.Builder(SettingsActivity.this)
+                                .setTitle("트렁크를 " + (bt == on ? "여시겠습니까?" : "닫으시겠습니까?"))
+                                .setMessage("트렁크가 실제로 움직입니다. 뒤에 사람·물건이 없는지 확인하세요.")
+                                .setPositiveButton(bt == on ? "열기" : "닫기", new android.content.DialogInterface.OnClickListener() {
+                                    public void onClick(android.content.DialogInterface d, int w) {
+                                        fgo.run();
+                                    }
+                                })
+                                .setNegativeButton("취소", null)
+                                .show();
+                    }
+                });
+            }
+            addBtnRow(c, on, off);
+        }
+        // 비상등: 순정 원격 "라이트" 명령 requestTailHazardLampCmd(미등, 비상등). 값 뜻은 실차 시험 중이라 숫자를 같이 보여 줍니다.
+        TextView hzName = small("비상등 (값 뜻은 시험 중)");
+        hzName.setPadding(0, dp(10), 0, 0);
+        c.addView(hzName);
+        String[][] hz = {{"hazard 0 1", "켜기 (0,1)"}, {"hazard 0 2", "끄기 (0,2)"}, {"hazard 0 0", "요청 없음 (0,0)"}};
+        LinearLayout hr = row();
+        c.addView(hr, new LinearLayout.LayoutParams(-1, -2));
+        for (final String[] h : hz) {
+            Button bt = outBtn(h[1]);
+            final String label = "비상등 " + h[1];
+            bt.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    res.setText(label + " 보내는 중…");
+                    new Thread(new Runnable() {
+                        public void run() {
+                            final String rr = sendFor(47829, h[0], 3000);
+                            final String t = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
+                            runOnUiThread(new Runnable() {
+                                public void run() {
+                                    res.setText(label + ": " + rr + " (" + t + ")");
+                                }
+                            });
+                        }
+                    }).start();
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+            lp.topMargin = dp(8);
+            lp.rightMargin = dp(6);
+            hr.addView(bt, lp);
+        }
+    }
+
     private void buildCheck() {
         LinearLayout p = pages[6];
         sectionHead(p, "점검 · 진단", "차에 읽기만 합니다. 결과는 USB 에 저장돼요.");
@@ -560,6 +650,8 @@ public class SettingsActivity extends Activity {
         dpfBox.setOrientation(LinearLayout.VERTICAL);
         cDpf.addView(dpfBox);
         rebuildDpf();
+
+        if (PERSONAL_SIGNALS) buildControl(p); // 1.2.8 개인빌드 전용
 
         recentApps = small("");
         LinearLayout cr = card(p, 6, "최근 화면에 나온 앱", "카플레이에서 안 뜨면 이 목록을 보내 주세요.", null);
@@ -827,6 +919,7 @@ public class SettingsActivity extends Activity {
         }
         if (shown % 2 == 1) tline.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
 
+        rebuildDmColors();
         colorRow(textColorRow, OverlayService.K_TEXT_COLOR, OverlayService.TEXT_COLOR_NAMES);
         colorRow(bgColorRow, OverlayService.K_BG_COLOR, OverlayService.BG_COLOR_NAMES);
 
@@ -862,6 +955,7 @@ public class SettingsActivity extends Activity {
     }
 
     private void rebuildItems() {
+        VehicleState.setExtras(prefs.getStringSet(K_SEENX, null)); // 1.2.6
         itemBox.removeAllViews();
         final int pages = OverlayService.pageCount(prefs);
         pagesRow.removeAllViews();
@@ -891,7 +985,7 @@ public class SettingsActivity extends Activity {
                 itemBox.addView(ph);
             }
             int n = 0;
-            for (int line = 1; line <= 3; line++) {
+            for (int line = 1; line <= 5; line++) {
                 itemBox.addView(lineHeader(line, page));
                 for (final String[] it : VehicleState.VALUES) {
                     final int ln = OverlayService.lineOf(prefs, it[0]);
@@ -914,7 +1008,7 @@ public class SettingsActivity extends Activity {
                     name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
                     r.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
                     LinearLayout segs = row();
-                    for (int l = 1; l <= 3; l++) {
+                    for (int l = 1; l <= 5; l++) {
                         final int fl = l;
                         Button sb = seg(LINE_NAMES[l], ln == l);
                         sb.setOnClickListener(new View.OnClickListener() {
@@ -1211,11 +1305,53 @@ public class SettingsActivity extends Activity {
         LinearLayout cam = card(popupBox, 2, "단속 카메라", "순정 내비 · 카메라 앞, 구간단속 안에서만", popupSwitch(OverlayService.K_CAM_POP, true));
         addStepRow(cam, "크기", OverlayService.CAM_POP_N);
         // 공조
+        if (PERSONAL_SIGNALS) // 1.2.9 개인빌드
+            addPosRows(card(popupBox, 2, "방향지시등 · 비상등", "켜지면 방향 화살표가 깜빡입니다 (조회만)", popupSwitch(OverlayService.K_TURN_POP, true)), "turn");
         LinearLayout ac = card(popupBox, 2, "공조", "풍량 · 바람 방향 · AUTO · A/C 가 바뀌면 4초", popupSwitch(OverlayService.K_AC_POP, true));
+        final boolean personal = PERSONAL_SIGNALS;
+        final int lay = prefs.getInt(OverlayService.K_AC_LAYOUT, personal ? 1 : 0);
+        LinearLayout layRow = row();
+        String[] lays = {"띠", "반 화면", "전체 화면"};
+        for (int i = 0; i < 3; i++) {
+            final int li = i;
+            Button b = seg(lays[i], i == lay);
+            b.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    prefs.edit().putInt(OverlayService.K_AC_LAYOUT, li).commit();
+                    rebuild();
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+            lp.rightMargin = dp(6);
+            layRow.addView(b, lp);
+        }
+        addStack(ac, "모양", personal ? "개인빌드: 팝업 안에서 온도·풍량·시트·핸들 열선·A/C·김서림 조절" : null, layRow);
+        if (lay == 1) {
+            final int edge = prefs.getInt(OverlayService.K_AC_EDGE, 0);
+            LinearLayout er = row();
+            String[] es = {"아래", "위"};
+            for (int i = 0; i < 2; i++) {
+                final int ei = i;
+                Button b = seg(es[i], i == edge);
+                b.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        prefs.edit().putInt(OverlayService.K_AC_EDGE, ei).commit();
+                        rebuild();
+                    }
+                });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+                lp.rightMargin = dp(6);
+                er.addView(b, lp);
+            }
+            addStack(ac, "붙일 쪽", null, er);
+        }
         addStepRow(ac, "크기", OverlayService.AC_POP_N);
+        addSecRow(ac, OverlayService.K_AC_SEC, OverlayService.AC_SEC_DEFAULT);
+        if (lay == 0) addPosRows(ac, "ac");
         // 미디어
         LinearLayout md = card(popupBox, 2, "미디어", "곡이 바뀌면 화면 위 가운데 · 블루투스·안드로이드 오토", popupSwitch(OverlayService.K_MEDIA_POP, true));
         addStepRow(md, "크기", OverlayService.MEDIA_POP_N);
+        addPosRows(md, "media");
         // 디자인
         LinearLayout styleRow = row();
         final int mdStyle = prefs.getInt(OverlayService.K_MEDIA_STYLE, 0);
@@ -1261,6 +1397,117 @@ public class SettingsActivity extends Activity {
             }
         });
         addRow(md, "앨범아트 (블루투스만)", "곡 표지를 함께 표시", artSw);
+        // 경고 · DPF 알림 (1.2.10: 위치만)
+        LinearLayout al = card(popupBox, 2, "경고 · DPF 알림", "도어·DPF 등 경고", null);
+        addSecRow(al, OverlayService.K_ALERT_SEC, OverlayService.ALERT_SEC_DEFAULT);
+        addPosRows(al, "alert");
+    }
+
+    /** 1.3.0: 팝업 보이는 시간. 0 = 무제한(바뀌면 내용만 새로 고침). */
+    private void addSecRow(LinearLayout body, final String key, final int def) {
+        final int sec = prefs.getInt(key, def);
+        Button minus = stepBtn("−");
+        minus.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                prefs.edit().putInt(key, sec == 0 ? OverlayService.POP_SEC_MAX : Math.max(1, sec - 1)).commit();
+                rebuild();
+            }
+        });
+        Button plus = stepBtn("+");
+        plus.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                prefs.edit().putInt(key, sec == 0 ? 0 : sec >= OverlayService.POP_SEC_MAX ? 0 : sec + 1).commit();
+                rebuild();
+            }
+        });
+        Button inf = seg("무제한", sec == 0);
+        inf.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                prefs.edit().putInt(key, sec == 0 ? def : 0).commit();
+                rebuild();
+            }
+        });
+        LinearLayout r = row();
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.addView(stepper(sec == 0 ? "무제한" : sec + "초", minus, plus));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.leftMargin = dp(8);
+        r.addView(inf, lp);
+        addRow(body, "보이는 시간", "무제한 = 닫히지 않고 바뀌면 새로 고침", r);
+    }
+
+    /** 1.2.10: 팝업 자리 = 9칸 기준 위치 + 미세 이동(20px) + 미리보기 + 기본값. */
+    private void addPosRows(LinearLayout body, final String pop) {
+        int pi = OverlayService.popIdx(pop);
+        final int def = OverlayService.POP_DEF_ANCHOR[pi];
+        int a = prefs.getInt("pos_" + pop, def);
+        LinearLayout grid = column();
+        for (int r = 0; r < 3; r++) {
+            LinearLayout gr = row();
+            for (int c = 0; c < 3; c++) {
+                final int idx = r * 3 + c;
+                Button b = seg(idx == a ? "●" : "·", idx == a);
+                b.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        prefs.edit().putInt("pos_" + pop, idx).putInt("posx_" + pop, 0).putInt("posy_" + pop, 0).commit();
+                        posChanged(pop);
+                    }
+                });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(54), dp(40));
+                lp.rightMargin = dp(6);
+                lp.bottomMargin = dp(6);
+                gr.addView(b, lp);
+            }
+            grid.addView(gr);
+        }
+        addRow(body, "기준 위치", "9칸 중 고르기", grid);
+        final int dx = prefs.getInt("posx_" + pop, 0), dy = prefs.getInt("posy_" + pop, 0);
+        LinearLayout nudge = row();
+        nudge.setGravity(Gravity.CENTER_VERTICAL);
+        String[] arrows = {"←", "↑", "↓", "→"};
+        final int[][] d = {{-1, 0}, {0, -1}, {0, 1}, {1, 0}};
+        for (int i = 0; i < 4; i++) {
+            final int ii = i;
+            Button b = stepBtn(arrows[i]);
+            b.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    int nx = prefs.getInt("posx_" + pop, 0) + d[ii][0] * OverlayService.POS_STEP;
+                    int ny = prefs.getInt("posy_" + pop, 0) + d[ii][1] * OverlayService.POS_STEP;
+                    prefs.edit().putInt("posx_" + pop, Math.max(-1200, Math.min(1200, nx)))
+                            .putInt("posy_" + pop, Math.max(-800, Math.min(800, ny))).commit();
+                    posChanged(pop);
+                }
+            });
+            nudge.addView(b);
+        }
+        TextView xy = new TextView(this);
+        xy.setText("  x " + dx + " · y " + dy);
+        xy.setTextColor(MUTED);
+        xy.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        nudge.addView(xy);
+        addRow(body, "미세 이동", "한 번에 " + OverlayService.POS_STEP + "px", nudge);
+        LinearLayout acts = row();
+        Button show = outBtn("미리 보기");
+        show.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { posChanged(pop); }
+        });
+        Button reset = outBtn("기본값");
+        reset.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                prefs.edit().remove("pos_" + pop).remove("posx_" + pop).remove("posy_" + pop).commit();
+                posChanged(pop);
+            }
+        });
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-2, -2);
+        alp.rightMargin = dp(8);
+        acts.addView(show, alp);
+        acts.addView(reset, alp);
+        addRow(body, "위치 확인", "5초 동안 그 자리에 띄움", acts);
+    }
+
+    private void posChanged(String pop) {
+        rebuild();
+        startService(new Intent(OverlayService.ACTION_POS_PREVIEW, null, this, OverlayService.class).putExtra("pop", pop));
     }
 
     private void rebuildMini() {
@@ -1669,7 +1916,7 @@ public class SettingsActivity extends Activity {
 
     static String seatRaw(VehicleState s) {
         StringBuilder sb = new StringBuilder("시트·공조 원값:");
-        String[] keys = {"drvSeat", "astSeat", "seatEvDr", "seatEvAs", "seatWarmUsm",
+        String[] keys = {"huTpP", "huTpT", "huTpType", "huTpWp", "drvSeat", "astSeat", "vrDrvSeat", "vrDrvOpt", "vrAstSeat", "vrAstOpt", "seatEvDr", "seatEvAs", "seatWarmUsm",
                 "vr5", "vr6", "vr7", "vr8", "vr9", "vr10", "vr11", "vr12", "vr13", "vr22", "vr41", "vr42", "vr43"};
         for (String k : keys) {
             String v = s.v.get(k);
@@ -1701,6 +1948,102 @@ public class SettingsActivity extends Activity {
         sb.append("경고: ").append(s.warnings().isEmpty() ? "없음" : OverlayService.join(s.warnings())).append('\n');
         sb.append("원본: ").append(line);
         return sb.toString();
+    }
+
+    /** 1.4.0: 드라이브 모드별 색 켜기·모드마다 색, 작은 값 색, 이름표 언어. */
+    private void rebuildDmColors() {
+        dmBox.removeAllViews();
+        final boolean on = prefs.getBoolean(OverlayService.K_DM_COLOR, true);
+        LinearLayout onRow = row();
+        Button bOn = seg("켜기", on), bOff = seg("끄기", !on);
+        bOn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                prefs.edit().putBoolean(OverlayService.K_DM_COLOR, true).commit();
+                changed();
+            }
+        });
+        bOff.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                prefs.edit().putBoolean(OverlayService.K_DM_COLOR, false).commit();
+                changed();
+            }
+        });
+        onRow.addView(bOn);
+        LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(-2, -2);
+        ol.leftMargin = dp(6);
+        onRow.addView(bOff, ol);
+        addRow(dmBox, "드라이브 모드별 색", on ? null : "꺼짐: 테마 기본색 하나로 고정", onRow);
+        if (on) {
+            for (int i = 0; i < OverlayService.DM_MODES.length; i++) {
+                final int mode = OverlayService.DM_MODES[i];
+                int cur = prefs.getInt(OverlayService.K_DM_COL_PREFIX + mode, OverlayService.dmDefault(mode));
+                LinearLayout sw = row();
+                for (int k = 0; k < OverlayService.DM_PALETTE.length; k++) {
+                    final int col = OverlayService.DM_PALETTE[k];
+                    View chip = new View(this);
+                    GradientDrawable d = new GradientDrawable();
+                    d.setColor(col == cur ? col : (col & 0x00FFFFFF) | 0x55000000);
+                    d.setCornerRadius(dp(7));
+                    if (col == cur) d.setStroke(dp(2), 0xFFFFFFFF);
+                    chip.setBackgroundDrawable(d);
+                    chip.setOnClickListener(new View.OnClickListener() {
+                        public void onClick(View v) {
+                            prefs.edit().putInt(OverlayService.K_DM_COL_PREFIX + mode, col).commit();
+                            changed();
+                        }
+                    });
+                    LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(dp(30), dp(30));
+                    if (k > 0) cl.leftMargin = dp(8);
+                    sw.addView(chip, cl);
+                }
+                addRow(dmBox, OverlayService.DM_MODE_NAMES[i], null, sw);
+            }
+        }
+        final boolean white = prefs.getBoolean(OverlayService.K_SMALL_WHITE, false);
+        LinearLayout sr = row();
+        Button sTheme = seg("테마 따라감", !white), sWhite = seg("흰색", white);
+        sTheme.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                prefs.edit().putBoolean(OverlayService.K_SMALL_WHITE, false).commit();
+                changed();
+            }
+        });
+        sWhite.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                prefs.edit().putBoolean(OverlayService.K_SMALL_WHITE, true).commit();
+                changed();
+            }
+        });
+        sr.addView(sTheme);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, -2);
+        sl.leftMargin = dp(6);
+        sr.addView(sWhite, sl);
+        addRow(dmBox, "작은 값 글자색", null, sr);
+        final boolean en = I18n.wen;
+        LinearLayout lr = row();
+        Button lKo = seg("한글", !en), lEn = seg("English", en);
+        lKo.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                setLang("ko");
+            }
+        });
+        lEn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                setLang("en");
+            }
+        });
+        lr.addView(lKo);
+        LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(-2, -2);
+        ll.leftMargin = dp(6);
+        lr.addView(lEn, ll);
+        addRow(dmBox, "위젯 글자 언어", "위젯·팝업 글자만 바뀌어요. 설정 화면 언어는 일반 → 언어.", lr);
+    }
+
+    /** 1.4.1: 위젯 글자 언어만 바꿉니다 (설정 화면은 그대로). */
+    private void setLang(String l) {
+        prefs.edit().putString(I18n.K_WIDGET_LANG, l).commit();
+        I18n.load(prefs);
+        changed();
     }
 
     private void colorRow(LinearLayout r, final String key, String[] names) {
@@ -2027,15 +2370,15 @@ public class SettingsActivity extends Activity {
         return bt;
     }
 
-    static final String[] LINE_NAMES = {"끔", "첫줄", "2줄", "3줄"};
+    static final String[] LINE_NAMES = {"끔", "첫줄", "2줄", "3줄", "4줄", "5줄"};
 
     private void pickLine(final String[] it, int cur, int curPg, int pages) {
-        final int n = pages * 3 + 1;
+        final int n = pages * 5 + 1;
         final int[] lines = new int[n], pgs = new int[n];
         String[] names = new String[n];
         int checked = n - 1;
         for (int p = 1, i = 0; p <= pages; p++) {
-            for (int l = 1; l <= 3; l++, i++) {
+            for (int l = 1; l <= 5; l++, i++) {
                 lines[i] = l;
                 pgs[i] = p;
                 names[i] = pages > 1 ? "Page " + p + " · " + LINE_NAMES[l] : LINE_NAMES[l];
@@ -2156,13 +2499,15 @@ public class SettingsActivity extends Activity {
                 .show();
     }
 
-    static final String[] CATS = {"기본 차량", "주행", "OBD 엔진", "타이어 · 배터리", "DPF · 요소수"};
+    static final String[] CATS = {"기본 차량", "주행", "OBD 엔진", "타이어 · 배터리", "DPF · 요소수", "제어 버튼 (개인빌드)"};
     static final String[][] CAT_KEYS = {
-            {"range", "fuel", "outside", "battery", "ambient", "coolant", "odo", "seats", "epb", "belts", "climate", "fanLevel", "media"},
+            // (마지막 줄 = 1.2.9 제어 버튼, 아래 끝에 붙임)
+            {"range", "fuel", "outside", "battery", "ambient", "coolant", "odo", "seats", "epb", "belts", "climate", "fanLevel", "media", "turnSig"},
             {"gear", "drive", "rpm", "driveMode", "trip", "runTime", "driveTime", "idleTime", "eco", "accel", "steer", "longAcc", "lights", "camera", "obdSpeed", "obdRpm", "obdGearNo"},
             {"obdToggle", "catTemp", "fuelTrim", "timing", "fuelPct", "boost", "fuelRate", "intake", "instEco", "load", "throttle", "maf", "rail", "egr", "ecuVolt", "torque", "crankTq", "fuelTemp", "atfTemp", "egt", "oilTemp", "exhFlow", "baro", "map", "injTiming", "demandTq", "egrErr", "clrDist"},
             {"tpms", "tireTemp", "batSoh", "batSoc", "batTemp", "batCharge", "batAmp", "batVolt", "clusterV", "fuelL"},
             {"dpf", "dpfDist", "dpfDp", "dpfReq", "dpfCnt", "dpfFuel", "ureaLvl", "soot", "sulfur", "dpfLastKm", "regen"},
+            {"c_ac", "c_tempDn", "c_tempUp", "c_seatDrv", "c_seatAst", "c_htrstr", "c_defrost", "c_hazard"},
     };
 
     static final String K_ENGINE = "engineType";
@@ -2187,7 +2532,62 @@ public class SettingsActivity extends Activity {
 
     static final String K_NO_ANSWER = "obdNoAnswer";
 
+    // 1.2.6 개인빌드 (allsignals=yes): 값이 한 번이라도 나온 항목만 목록에 보입니다.
+    static final String K_SEEN = "allsigSeen", K_SEENX = "allsigSeenX", K_ALLSIG_FIRST = "allsigFirst";
+    /** 1.3.4: 형 요청으로 1.2.6~1.3.3 에 넣은 순정 전체 신호·차량 제어·방향지시등·문 열림은 모두 껐습니다. */
+    static final boolean PERSONAL_SIGNALS = false;
+    /** 이 시간 동안은 아무것도 숨기지 않고 값이 나오는지 지켜봅니다. */
+    static final long ALLSIG_WATCH_MS = 5 * 60 * 1000L;
+    /** 값이 없어도 숨기지 않는 항목: OBD 값(OBD 를 꺼 두고 시험해도 사라지지 않게), 버튼·사건 항목. */
+    static final java.util.Set<String> ALLSIG_KEEP = new java.util.HashSet<String>(java.util.Arrays.asList(
+            "obdToggle", "camera", "media", "seats", "climate", "fanLevel", "driveMode", "gear", "drive", "range", "fuel"));
+
+    static boolean allsigKeep(String key) {
+        if (ALLSIG_KEEP.contains(key) || VehicleState.isCtl(key)) return true;
+        for (String[] it : VehicleState.BASE_VALUES)
+            if (it[0].equals(key)) return it[1].contains("OBD");
+        return true; // 목록에 없는 키는 건드리지 않음
+    }
+
+    /** 수집기가 allsig=1 을 보낼 때, 값이 나온 항목 키를 기억합니다. 바뀐 게 있을 때만 저장. */
+    static void noteSeen(SharedPreferences p, VehicleState s) {
+        if (s == null || !"1".equals(s.v.get("allsig"))) return;
+        if (!s.isFresh(System.currentTimeMillis())) return;
+        allsigAt = System.currentTimeMillis();
+        java.util.Set<String> seen = new java.util.HashSet<String>(p.getStringSet(K_SEEN, new java.util.HashSet<String>()));
+        java.util.Set<String> seenX = new java.util.HashSet<String>(p.getStringSet(K_SEENX, new java.util.HashSet<String>()));
+        int n0 = seen.size(), x0 = seenX.size();
+        int full = p.getInt(OverlayService.K_FUEL_FULL, 0);
+        for (String[] it : VehicleState.BASE_VALUES) {
+            if (seen.contains(it[0])) continue;
+            try {
+                String v = s.big(it[0], full);
+                if (v != null && v.length() > 0 && !"-".equals(v) && !"--".equals(v)) seen.add(it[0]);
+            } catch (Throwable ignored) {
+            }
+        }
+        for (String k : s.v.keySet()) if (VehicleState.isX(k)) seenX.add(k);
+        SharedPreferences.Editor e = null;
+        if (p.getLong(K_ALLSIG_FIRST, 0) == 0) e = p.edit().putLong(K_ALLSIG_FIRST, System.currentTimeMillis());
+        if (seen.size() != n0) e = (e == null ? p.edit() : e).putStringSet(K_SEEN, seen);
+        if (seenX.size() != x0) e = (e == null ? p.edit() : e).putStringSet(K_SEENX, seenX);
+        if (e != null) e.apply();
+    }
+
+    /** 수집기가 마지막으로 allsig=1 을 보낸 때 (이 프로세스 안). 일반 빌드로 돌아가면 숨김이 풀립니다. */
+    static volatile long allsigAt;
+
+    static boolean allsigHiding(SharedPreferences p) {
+        if (!PERSONAL_SIGNALS) return false;
+        long f = p.getLong(K_ALLSIG_FIRST, 0), now = System.currentTimeMillis();
+        return f > 0 && now - f > ALLSIG_WATCH_MS && allsigAt > 0 && now - allsigAt < 10 * 60 * 1000L;
+    }
+
     static boolean fits(SharedPreferences p, String key) {
+        if (VehicleState.isX(key)) return PERSONAL_SIGNALS; // 값이 나온 것만 목록에 붙어 있음
+        if (VehicleState.isCtl(key)) return PERSONAL_SIGNALS; // 1.2.9 개인빌드 제어 버튼
+        if (allsigHiding(p) && !allsigKeep(key)
+                && !p.getStringSet(K_SEEN, new java.util.HashSet<String>()).contains(key)) return false;
         String na = p.getString(K_NO_ANSWER, "");
         if (na.length() > 0 && java.util.Arrays.asList(na.split(",")).contains(key)) return false;
         if (ev(p)) return !DIESEL_ONLY.contains(key) && !GAS_ONLY.contains(key) && !EV_HIDE.contains(key);
@@ -2203,7 +2603,9 @@ public class SettingsActivity extends Activity {
         }
         java.util.Set<String> known = new java.util.HashSet<String>();
         for (String[] ks : CAT_KEYS) known.addAll(java.util.Arrays.asList(ks));
-        for (String[] it : VehicleState.VALUES) if (!known.contains(it[0]) && fits(prefs, it[0])) out.add(it);
+        boolean xs = c > CAT_KEYS.length; // 1.2.6: 마지막 묶음 = 순정 신호 (개인빌드)
+        for (String[] it : VehicleState.VALUES)
+            if (!known.contains(it[0]) && VehicleState.isX(it[0]) == xs && fits(prefs, it[0])) out.add(it);
         return out;
     }
 
@@ -2214,10 +2616,11 @@ public class SettingsActivity extends Activity {
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(24, 8, 24, 8);
         sv.addView(col);
-        for (int c = 0; c <= CATS.length; c++) {
+        VehicleState.setExtras(prefs.getStringSet(K_SEENX, null)); // 1.2.6
+        for (int c = 0; c <= CATS.length + 1; c++) {
             java.util.List<String[]> list = catItems(c);
             if (list.isEmpty()) continue;
-            TextView h2 = small(c < CATS.length ? CATS[c] : "기타");
+            TextView h2 = small(c < CATS.length ? CATS[c] : c == CATS.length ? "기타" : "순정 신호 (값이 나온 것만)");
             h2.setTextColor(0xFFF59E0B);
             h2.setPadding(0, 14, 0, 2);
             col.addView(h2);
@@ -2228,7 +2631,7 @@ public class SettingsActivity extends Activity {
                     r = row();
                     col.addView(r, new LinearLayout.LayoutParams(-1, -2));
                 }
-                final Button bt = outBtn(it[2]);
+                final Button bt = outBtn(VehicleState.isX(it[0]) ? it[0].substring(2) : it[2]);
                 paintAdd(bt, it[0], page, pages);
                 bt.setOnClickListener(new View.OnClickListener() {
                     public void onClick(View v) {

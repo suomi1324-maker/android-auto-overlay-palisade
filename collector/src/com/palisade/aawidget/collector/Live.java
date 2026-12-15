@@ -32,13 +32,21 @@ final class Live {
             {Main.HSCAN, "addAdvancedACNListener", "onChangedAdvancedAcn", "engineTemperature_value:coolant,rpm:rpm", "engineTemperature_unit"},
             {"com.hkmc.micom.datc", "registerDATCListener", "onDatcStatus",
                     // 1.0.3: 공조 상태도 (풍량·바람 방향·AUTO·A/C·내외기·운전석 설정 온도). 바뀔 때만 옵니다.
-                    "mAmbientTempC:ambient,mMainBlowerLevel:datcFan,mDrMode:datcMode,mAuto:datcAuto,mAcOnOff:datcAc,mIntake:datcIntake,mDrTempC:datcDrT,mPsTempC:datcPsT,mSync:datcSync,mDual:datcDual", ""},
+                    "mAmbientTempC:ambient,mMainBlowerLevel:datcFan,mDrMode:datcMode,mAuto:datcAuto,mAcOnOff:datcAc,mIntake:datcIntake,mDrTempC:datcDrT,mPsTempC:datcPsT,mSyncDisp:datcSync,mDual:datcDual", ""},
+                    // 1.2.5: SYNC 칸 이름은 mSyncDisp 입니다 (순정 DatcStatus 에 mSync 는 없음, 순정 공조 앱은 getSyncDisp 를 씀).
                     // 1.2.3: 동승석 설정 온도(mPsTempC)와 SYNC(mSync, 순정 공조 앱이 쓰는 칸) 추가.
             // 드라이브 모드가 바뀔 때 오는 알림 (int 하나). 계기판 조사 0.1.1 에서 주차 중 -1 이 한 번 왔습니다.
             // 1.0.3: 같은 BCM 알림에서 좌석 열선 알림도 받습니다 (원래 값, 뜻은 실차 확인 전). int 알림은 쉼표로 여러 개.
             {"com.hkmc.micom.bcm", "registerBCMListener",
                     "onDriveModeChanged,onDrvSeatHeaterStatusChanged,onAstSeatHeaterStatusChanged,onRLSeatHeaterStatusChanged,onRRSeatHeaterStatusChanged",
                     "int:dmBcm,seatEvDr,seatEvAs,seatEvRl,seatEvRr", ""},
+            // 1.2.5: 순정 음성 처리 앱이 쓰는 좌석 열선·통풍 알림 (com.hkmc.vr addListener, IVRListener).
+            // BCM 조회(getDrvSeatHeatOption 등)는 알림이 오기 전에는 0 이라 옵션이 "없음"으로 보였습니다.
+            {"com.hkmc.vr", "addListener",
+                    "onDrvSeatHeatOption,onDrvSeatHeatState,onAstSeatHeatOption,onAstSeatHeatState",
+                    "int:vrDrvOpt,vrDrvSeat,vrAstOpt,vrAstSeat", ""},
+            // 1.2.5: 드라이브 모드가 바뀔 때 오는 순정 알림 (ISystemService registerNModeListener).
+            {Main.SYSTEM, "registerNModeListener", "onIndividualDriveModeChanged", "mCurrentDrviceMode:dmEv", ""},
             // 경고등 상태 (1.0.2, 디지털 계기판용): 1 = 꺼짐, 2 = 켜짐 (HSMILContant.MILStatus). 바뀔 때만 옵니다.
             {Main.HSCAN, "addMILStatusListener", "onNotiMILStatus",
                     "mABSStatus:milAbs,mACUStatus:milAirbag,mECSStatus:milEcs,mEMSStatus:milEngine,mEPBStatus:milEpb,"
@@ -200,6 +208,14 @@ final class Live {
                     if (pt != null && pt.length == 1 && pt[0] == int.class) {
                         values.put(ik[1], String.valueOf(data.readInt()));
                         times.put(ik[1], System.currentTimeMillis());
+                    } else if (pt != null && pt.length > 1 && allInts(pt)) {
+                        StringBuilder v = new StringBuilder();
+                        for (int i = 0; i < pt.length; i++) {
+                            if (i > 0) v.append(',');
+                            v.append(data.readInt());
+                        }
+                        values.put(ik[1], v.toString());
+                        times.put(ik[1], System.currentTimeMillis());
                     }
                 } else if (c == code) {
                     data.enforceInterface(descriptor);
@@ -253,8 +269,14 @@ final class Live {
                 if (v == null) continue;
                 values.put(fk[1], String.valueOf(v));
                 times.put(fk[1], now);
+                if ("dmEv".equals(fk[1])) Main.kick(); // 1.3.7: show a drive-mode change right away
             }
         }
+    }
+
+    static boolean allInts(Class<?>[] pt) {
+        for (Class<?> c : pt) if (c != int.class) return false;
+        return true;
     }
 
     static Object field(Object o, String name) throws Exception {
@@ -273,7 +295,7 @@ final class Live {
     static void append(StringBuilder sb, long now) {
         for (Map.Entry<String, String> e : values.entrySet()) {
             Long t = times.get(e.getKey());
-            if (!"ambient".equals(e.getKey()) && !"dmBcm".equals(e.getKey()) && !e.getKey().startsWith("mil") && !e.getKey().startsWith("datc") && !e.getKey().startsWith("dz") && !e.getKey().startsWith("seatEv")
+            if (!"ambient".equals(e.getKey()) && !"dmBcm".equals(e.getKey()) && !e.getKey().startsWith("mil") && !e.getKey().startsWith("datc") && !e.getKey().startsWith("dz") && !e.getKey().startsWith("seatEv") && !e.getKey().startsWith("vr") && !"dmEv".equals(e.getKey())
                     && (t == null || now - t > 20000L)) continue;
             sb.append(';').append(e.getKey()).append('=').append(e.getValue().replace(';', ',').replace('=', ':'));
         }

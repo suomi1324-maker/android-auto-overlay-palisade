@@ -14,12 +14,17 @@ public final class I18n {
     public static final String[] LANGS = {"ko", "en"};
     public static final String[] LANG_NAMES = {"한국어", "English"};
     static volatile boolean en;
+    /** 1.4.1: 위젯(창·팝업) 글자 언어. 설정 화면 언어(K_LANG)와 따로. 없으면 K_LANG 을 따름. */
+    public static final String K_WIDGET_LANG = "widgetLang";
+    static volatile boolean wen;
 
     private I18n() {
     }
 
     public static void load(SharedPreferences p) {
         en = "en".equals(p.getString(K_LANG, "ko"));
+        String w = p.getString(K_WIDGET_LANG, null);
+        wen = w == null ? en : "en".equals(w);
     }
 
     public static boolean english() {
@@ -28,6 +33,24 @@ public final class I18n {
 
     /** 긴 말부터 바꿉니다 (예: "주행가능거리" 를 "주행" 보다 먼저). */
     static final String[][] D = {
+            // 1.4.1: 1.4.0 에서 더한 설정 문구 (긴 말부터)
+            {"디지털 테마의 빛 줄·게이지·그래프·모드 이름이 모드마다 색이 바뀌어요.", "The Digital theme's glow line, gauges, trend lines and mode name change colour with the drive mode."},
+            {"일반 → 언어와 같은 설정이에요 (설정 화면도 함께 바뀜).", "Same as General → Language (the settings screen changes too)."},
+            {"꺼짐: 테마 기본색 하나로 고정", "Off: one fixed theme colour"},
+            {"드라이브 모드별 색 · 이름표", "Drive-mode colours · labels"},
+            {"드라이브 모드별 색", "Drive-mode colours"},
+            {"작은 값 글자색", "Small value colour"},
+            {"테마 따라감", "Follow theme"},
+            {"위젯·팝업 글자만 바뀌어요. 설정 화면 언어는 일반 → 언어.", "Only the widget and popups change. Settings language is General → Language."},
+            {"위젯 글자 언어", "Widget text language"},
+            {"이름표 언어", "Label language"},
+            {"흰색", "White"},
+            {"켜기", "On"},
+            {"주행 가능", "Range"},
+            {"컴포트", "Comfort"},
+            {"스마트", "Smart"},
+            {"스포츠", "Sport"},
+            {"에코", "Eco"},
             {"단속 카메라·구간단속 (순정 내비)", "Speed camera·section control (stock navi)"},
             {"12V 배터리 전류 (OBD, 시험)", "12V battery current (OBD, beta)"}, {"12V 충전·방전 전류 (OBD)", "12V charge/discharge current (OBD)"}, {"차속 (OBD)", "Speed (OBD)"}, {"엔진 회전수 (OBD)", "Engine RPM (OBD)"}, {"대기압 (OBD)", "Barometric pressure (OBD)"}, {"흡기 압력 절대값 (OBD)", "Intake manifold pressure (OBD)"}, {"DPF 재생 상태 (OBD)", "DPF regeneration (OBD)"}, {"변속 단수 (OBD)", "Gear number (OBD)"}, {"OBD 값 모두 켜기", "Turn on all OBD values"}, {"미디어 팝업 (곡이 바뀌면 위 가운데)", "Media popup (top centre when the song changes)"}, {"고정 (계속 표시)", "Pinned (always shown)"}, {"초 표시", "s shown"}, {"앨범아트 켜짐", "Album art on"}, {"1. 유리 알약", "1. Glass pill"}, {"2. 앨범 색 카드", "2. Album colour card"}, {"3. 한 줄 배너", "3. One-line banner"}, {"앨범아트 꺼짐", "Album art off"}, {"앨범아트는 블루투스 음악만 나와요 (안드로이드 오토·라디오는 헤드유닛이 그림을 파일로 남기지 않아 음표 그림).", "Album art is shown for Bluetooth music only (Android Auto and radio art is not saved by the head unit, so a note icon is shown)."}, {"OBD 값 ", "OBD values: "}, {"개를 셋째 줄에 켰어요", " turned on in line 3"}, {"충전 전류", "Charge current"},
             {"12V 배터리 전압 (OBD 센서)", "12V battery voltage (OBD sensor)"},
@@ -449,6 +472,15 @@ public final class I18n {
     };
 
     public static String t(String s) {
+        return tr(s, en);
+    }
+
+    /** 위젯 글자용 (위젯 언어 설정을 따름). */
+    public static String tw(String s) {
+        return tr(s, wen);
+    }
+
+    static String tr(String s, boolean en) {
         if (!en || s == null || s.length() == 0) return s;
         boolean ko = false;
         for (int i = 0; i < s.length() && !ko; i++) ko = s.charAt(i) >= 0xAC00 && s.charAt(i) <= 0xD7A3;
@@ -478,6 +510,18 @@ public final class I18n {
         @Override
         public void setText(CharSequence text, BufferType type) {
             super.setText(t(text), type);
+        }
+    }
+
+    /** 위젯 창 글자: 위젯 언어 설정을 따름 (1.4.1) */
+    public static class WText extends TextView {
+        public WText(Context c) {
+            super(c);
+        }
+
+        @Override
+        public void setText(CharSequence text, BufferType type) {
+            super.setText(text instanceof String ? tw((String) text) : text, type);
         }
     }
 

@@ -12,6 +12,19 @@ toast() {
     --ez com.hkmc.intent.extra.TOAST_POPUPSHOWING true >/dev/null 2>&1
 }
 msg="안드로이드 오토 상태 창 설치됨"
+# 1.2.6 개인빌드: USB 의 palisade-obd.conf 에 allsignals=yes 가 있으면 순정 전체 신호 읽기를 켭니다 (읽기만).
+rm -f /data/local/tmp/palisade-aawidget/allsignals 2>/dev/null
+while read dev mnt fstype rest; do
+  case "$mnt" in *usb*|*USB*) ;; *) continue ;; esac
+  [ -f "$mnt/palisade-obd.conf" ] || continue
+  while read -r l; do
+    case "$l" in allsignals=yes*)
+      echo 1 > /data/local/tmp/palisade-aawidget/allsignals
+      chmod 644 /data/local/tmp/palisade-aawidget/allsignals
+      msg="$msg (전체 신호 읽기 켜짐)" ;;
+    esac
+  done < "$mnt/palisade-obd.conf"
+done < /proc/mounts
 H=${ROOT:-}/system/bin/hmgapid
 if [ -x "$H" ] && [ -f mod/id ] && [ -f mod/package.zip ]; then
   "$H" ping >/dev/null 2>&1 || "$H" daemon >/dev/null 2>&1

@@ -200,7 +200,7 @@ public final class VehicleState {
             String tn = TERRAIN_NAMES.get(t);
             return "험로 " + (tn != null ? tn : String.valueOf(t));
         }
-        Integer m = i("dmBcm");
+        Integer m = i("dm"); // 1.2.5: 수집기가 고른 가장 최근 값
         if (!validMode(m)) m = i("dmCur");
         if (!validMode(m)) return null;
         String n = DRIVE_MODE_NAMES.get(m);
@@ -258,13 +258,24 @@ public final class VehicleState {
         return null;
     }
 
+    /** 1.2.5: 앞좌석은 순정 음성 처리 앱처럼 VR 알림 값을 먼저 씁니다 (BCM 조회는 알림 전엔 0). */
+    Integer seatState(String key) {
+        Integer v = "drvSeat".equals(key) ? i("vrDrvSeat") : "astSeat".equals(key) ? i("vrAstSeat") : null;
+        return v != null ? v : i(key);
+    }
+
+    Integer seatOpt(String key) {
+        Integer v = "drvSeatOpt".equals(key) ? i("vrDrvOpt") : "astSeatOpt".equals(key) ? i("vrAstOpt") : null;
+        return v != null ? v : i(key);
+    }
+
     /** "운전석 열선2 · 조수석 통풍1" (켜진 것이 없으면 null) */
     public String seats() {
         String[][] seats = {{"drvSeat", "drvSeatOpt", "운전석"}, {"astSeat", "astSeatOpt", "조수석"},
                 {"rlSeat", "rlSeatOpt", "뒷좌석 왼쪽"}, {"rrSeat", "rrSeatOpt", "뒷좌석 오른쪽"}};
         StringBuilder sb = new StringBuilder();
         for (String[] x : seats) {
-            String v = seat(i(x[0]), i(x[1]));
+            String v = seat(seatState(x[0]), seatOpt(x[1]));
             if (v == null) continue;
             if (sb.length() > 0) sb.append(" · ");
             sb.append(x[2]).append(' ').append(v);
@@ -314,7 +325,44 @@ public final class VehicleState {
         return VALUES.length;
     }
 
-    public static final String[][] VALUES = {
+    /** 1.2.6: 위젯 항목 목록. 기본 목록 + (개인빌드) 순정 신호 중 값이 나온 것 (x_ 키). */
+    public static volatile String[][] VALUES;
+
+    /** 1.2.6 개인빌드: 값이 나온 순정 신호 x_<서비스>_<함수> 를 항목 목록 끝에 붙입니다 (기본은 끔). */
+    public static synchronized void setExtras(java.util.Collection<String> xkeys) {
+        java.util.List<String[]> l = new java.util.ArrayList<String[]>(java.util.Arrays.asList(BASE_VALUES));
+        if (xkeys != null) for (String k : new java.util.TreeSet<String>(xkeys)) {
+            if (k == null || !k.startsWith("x_")) continue;
+            l.add(new String[]{k, xName(k), xShort(k), "0"});
+        }
+        VALUES = l.toArray(new String[0][]);
+    }
+
+    static final String[][] X_SVC = {{"bcm", "차체(BCM)"}, {"datc", "공조"}, {"usm", "차량설정"}, {"clu", "계기판"},
+            {"tmu", "텔레매틱스"}, {"sys", "시스템"}, {"pgs", "주차"}, {"hev", "하이브리드"}, {"vop", "차량옵션"},
+            {"vr", "음성"}, {"spt", "스포츠"}, {"hs", "CAN"}};
+
+    /** "x_bcm_getBatSoc_M" → "순정 차체(BCM) · getBatSoc_M" */
+    public static String xName(String k) {
+        String[] p = k.split("_", 3);
+        if (p.length < 3) return k;
+        String svc = p[1];
+        for (String[] x : X_SVC) if (x[0].equals(p[1])) svc = x[1];
+        return "순정 " + svc + " · " + p[2];
+    }
+
+    /** 칸 아래 작은 이름: 함수 이름에서 get/is/has 를 뗀 앞 12자. */
+    public static String xShort(String k) {
+        String[] p = k.split("_", 3);
+        String m = p.length < 3 ? k : p[2].replaceFirst("^(get|is|has)", "");
+        return m.length() > 12 ? m.substring(0, 12) : m;
+    }
+
+    public static boolean isX(String k) {
+        return k != null && k.startsWith("x_");
+    }
+
+    public static final String[][] BASE_VALUES = {
             {"range", "주행가능거리", "주행가능", "1"}, {"fuel", "연료", "연료(추정)", "1"},
             {"media", "곡 정보 (제목 - 가수)", "곡", "0"},
             {"outside", "에어컨 설정 온도", "에어컨 설정", "1"}, {"battery", "12V 배터리", "12V 배터리", "1"},
@@ -361,7 +409,81 @@ public final class VehicleState {
             {"timing", "점화 시기 (OBD, 가솔린)", "점화 시기", "0"}, {"fuelPct", "연료 잔량 % (OBD, 가솔린)", "연료 잔량", "0"},
             {"lights", "전조등 상향·하향 (OBD)", "전조등", "0"},
             {"climate", "공조 상태 (풍량·방향·AUTO·A/C)", "공조", "0"}, {"fanLevel", "공조 풍량", "풍량", "0"},
+            {"turnSig", "방향지시등·비상등 (개인빌드, 시험)", "방향지시등", "0"},
+            // 1.2.9 개인빌드 전용 제어 버튼 (누를 때 한 번만 보냄). 일반 빌드 목록에는 안 나옴.
+            // 1.3.3: 공조 제어(에어컨·온도·시트·핸들 열선·김서림) 버튼은 실차에서 안 먹혀 뺐습니다 (형 2026-12-16).
+            {"c_hazard", "비상등 켜기/끄기 버튼 (개인빌드)", "", "0"},
     };
+
+    /**
+     * 1.2.9 개인빌드: 방향지시등·비상등 (조회만). 순정 CAN 서비스의 램프 상태 조회
+     * getLeft/RightFrontLampStatus·RearLampStatus (전체 신호 x_hs_…) 를 씁니다. 1 = 켜짐으로 봅니다 (실차 확인 전).
+     * 깜빡이므로 마지막으로 켜진 뒤 1.2초 동안은 켜진 것으로 봅니다. 값이 하나도 없으면 null (칸 숨김).
+     */
+    static long turnL, turnR;
+
+    public String turnSig() {
+        String[] lk = {"x_hs_getLeftFrontLampStatus", "x_hs_getLeftRearLampStatus"};
+        String[] rk = {"x_hs_getRightFrontLampStatus", "x_hs_getRightRearLampStatus"};
+        boolean any = false;
+        long now = System.currentTimeMillis();
+        for (String k : lk) {
+            Integer x = i(k);
+            if (x == null) continue;
+            any = true;
+            if (x == 1) turnL = now;
+        }
+        for (String k : rk) {
+            Integer x = i(k);
+            if (x == null) continue;
+            any = true;
+            if (x == 1) turnR = now;
+        }
+        if (!any) return null;
+        boolean l = now - turnL < 1200, r = now - turnR < 1200;
+        if (l && r) return "비상등";
+        if (l) return "◀ 좌";
+        if (r) return "우 ▶";
+        return "꺼짐";
+    }
+
+    public static boolean isCtl(String k) {
+        return k != null && k.startsWith("c_");
+    }
+
+    /** 제어 버튼 칸 글자. OverlayService 가 눌린 상태·색을 덧입힙니다. */
+    public String ctlText(String k) {
+        if ("c_seatDrv".equals(k) || "c_seatAst".equals(k)) {
+            String who = "c_seatDrv".equals(k) ? "운전석" : "동승석";
+            Integer st = seatState("c_seatDrv".equals(k) ? "drvSeat" : "astSeat");
+            String lv = seat(st, null);
+            return who + " " + (lv == null ? "꺼짐" : lv);
+        }
+        if ("c_tempDn".equals(k)) return "온도 ▼";
+        if ("c_tempUp".equals(k)) return "온도 ▲";
+        if ("c_ac".equals(k)) return "에어컨";
+        if ("c_htrstr".equals(k)) return "핸들 열선";
+        if ("c_defrost".equals(k)) return "김서림";
+        if ("c_hazard".equals(k)) return "비상등";
+        return k;
+    }
+
+    /** 다음 시트 단계: 꺼짐 → 열선1·2·3 → 통풍1·2·3 → 꺼짐 (값 2 끔, 3~5 통풍, 6~8 열선). */
+    public int nextSeat(String k) {
+        Integer st = seatState("c_seatDrv".equals(k) ? "drvSeat" : "astSeat");
+        int c = st == null ? 2 : st;
+        if (c == 6) return 7;
+        if (c == 7) return 8;
+        if (c == 8) return 3;
+        if (c == 3) return 4;
+        if (c == 4) return 5;
+        if (c == 5) return 2;
+        return 6;
+    }
+
+    static {
+        setExtras(null); // BASE_VALUES 뒤에 있어야 합니다 (정적 초기화 순서)
+    }
 
     /** 켜고 끄기만 하는 항목 {키, 설정 화면 이름, 처음 설치했을 때 켜짐/꺼짐} */
     public static final String[][] ITEMS = {
@@ -446,6 +568,9 @@ public final class VehicleState {
 
     /** 작은 글씨 줄에 쓰는 글자 ("외기 14°"). 값이 없으면 null. fullRangeKm 은 연료 계산용. */
     public String small(String key, int fullRangeKm) {
+        if (isCtl(key)) return ctlText(key);
+        if ("turnSig".equals(key)) return turnSig() == null ? null : "방향지시등 " + turnSig();
+        if (isX(key)) return v.get(key) == null ? null : xShort(key) + " " + v.get(key);
         if ("obdToggle".equals(key)) return obdToggle();
         if ("range".equals(key)) return rangeKm() == null ? null : "주행가능 " + range();
         if ("fuel".equals(key)) return fuelFraction(fullRangeKm) < 0 ? null : "연료 " + fuel(fullRangeKm);
@@ -479,6 +604,9 @@ public final class VehicleState {
     }
 
     public String big(String key, int fullRangeKm) {
+        if (isCtl(key)) return ctlText(key);
+        if ("turnSig".equals(key)) return turnSig();
+        if (isX(key)) return v.get(key);
         String ty = tyreLines(key);
         if (ty != null) return ty;
         if ("camera".equals(key)) return cameraCell();
@@ -664,7 +792,7 @@ public final class VehicleState {
         if ("climate".equals(key)) return climate();
         if ("fanLevel".equals(key)) {
             Integer f = i("datcFan");
-            return f == null || f < 0 || f > 20 ? null : f == 0 ? "풍량 꺼짐" : "풍량 " + f;
+            return fanText(f);
         }
         if ("lights".equals(key)) { // IBU 22 BC09: 상향등이 켜져 있으면 상향, 아니면 하향/꺼짐
             Integer hi = i("obdHiBeam"), lo = i("obdLoBeam");
@@ -701,7 +829,8 @@ public final class VehicleState {
         java.util.List<String> p = new java.util.ArrayList<String>();
         if (auto != null && auto == 1) p.add("AUTO");
         if (ac != null && ac == 1) p.add("A/C");
-        if (fan != null && fan >= 0 && fan <= 20) p.add(fan == 0 ? "풍량 꺼짐" : "풍량 " + fan);
+        String ft = fanText(fan);
+        if (ft != null) p.add(ft);
         String mn = mode == null ? null : modeName(mode);
         if (mn != null) p.add(mn);
         String inn = in == null ? null : intakeName(in);
@@ -712,7 +841,7 @@ public final class VehicleState {
         }
         Boolean sy = climateSync();
         if (sy != null && sy) p.add("SYNC");
-        p.addAll(seatHeat());
+        // 1.3.8: seat heat/vent no longer part of the climate popup trigger
         if (p.isEmpty()) return null;
         StringBuilder b = new StringBuilder();
         for (String x : p) b.append(b.length() > 0 ? " · " : "").append(x);
@@ -725,7 +854,7 @@ public final class VehicleState {
                 {"rlSeat", "rlSeatOpt", "뒷좌석 왼쪽"}, {"rrSeat", "rrSeatOpt", "뒷좌석 오른쪽"}};
         java.util.List<String> p = new java.util.ArrayList<String>();
         for (String[] x : seats) {
-            String v = seat(i(x[0]), i(x[1]));
+            String v = seat(seatState(x[0]), seatOpt(x[1]));
             if (v != null) p.add(x[2] + " " + v);
         }
         return p;
@@ -739,7 +868,22 @@ public final class VehicleState {
         return (a > 0 ? "충전 " : "방전 ") + trim(Math.round(Math.abs(a) * 10) / 10.0) + " A";
     }
 
-    /** 바람 방향 이름 (DatcStatus.mDrMode 추정: 1 얼굴, 2 얼굴·발, 3 발, 4 발·앞유리, 5 앞유리). */
+    /**
+     * 풍량 (순정 DATCConstants.DatcBlowerLevel: 0 꺼짐, 1~9 단계, 10 AUTO, 11~15 예약·무효).
+     * 1.2.5: 전엔 10 이상도 "풍량 10" 처럼 숫자로 보였습니다.
+     */
+    static String fanText(Integer f) {
+        if (f == null || f < 0) return null;
+        if (f == 0) return "풍량 꺼짐";
+        if (f <= 9) return "풍량 " + f;
+        if (f == 10) return "풍량 AUTO";
+        return null;
+    }
+
+    /**
+     * 바람 방향 이름 (순정 DATCConstants.DatcModeDisp: 1 VENT, 2 BL, 3 FLOOR, 4 MIX, 5 DEF, 6 AUTODEFOG,
+     * 7 DEF+VENT, 9 DEF+VENT+FLOOR, 15 무효). 1.2.5: 6·7·9 를 추가했습니다.
+     */
     static String modeName(int mode) {
         switch (mode) {
             case 1: return "얼굴";
@@ -747,6 +891,9 @@ public final class VehicleState {
             case 3: return "발";
             case 4: return "발·앞유리";
             case 5: return "앞유리";
+            case 6: return "자동 김서림";
+            case 7: return "얼굴·앞유리";
+            case 9: return "얼굴·발·앞유리";
             default: return null;
         }
     }
@@ -828,7 +975,7 @@ public final class VehicleState {
     }
 
     /** 한 줄에 최대 이만큼만 넣고 다음 줄로 넘깁니다 (사용자 요청 2026-12-03). */
-    public static final int PER_LINE = 3;
+    public static final int PER_LINE = 4; // 1.4.0: 형 "한 줄에 4개까지"
 
     /** "a · b · c\nd · e" */
     public static String lines(List<String> parts) {

@@ -28,17 +28,27 @@ public class HostTest {
         eq("212 km", s.range(), "주행가능");
         eq("24.5°", s.acTemp(), "에어컨 설정 온도 (getTemperatureC)");
         eq("67%", s.battery(), "12V");
-        eq("D · 92 km/h · 운전석 열선2\n누적 48,214 km", s.detailLine(), "둘째 줄 (한 줄에 3개)");
+        eq("D · 92 km/h · 운전석 열선2 · 누적 48,214 km", s.detailLine(), "둘째 줄 (한 줄에 4개, 1.4.0)");
         eq("[]", s.warnings(), "경고 (창문 열림은 경고 아님, 1.0.3)");
         {
             VehicleState c = VehicleState.parse("v=1;datcFan=2;datcMode=3;datcAuto=0;datcAc=1;datcIntake=2;datcDrT=23.0;obdHiBeam=0;obdLoBeam=1");
             eq("A/C · 풍량 2 · 발 · 외기 · 23°", c.climate(), "공조 상태 (1.0.3)");
             eq("[운전석 열선2, 조수석 통풍1]", VehicleState.parse("v=1;datcFan=2;drvSeat=7;astSeat=3;rlSeat=2").seatHeat().toString(), "공조 팝업 시트 (1.0.3)");
-            eq("A/C · 풍량 2 · 발 · 외기 · 23° · 운전석 열선2", VehicleState.parse("v=1;datcFan=2;datcMode=3;datcAc=1;datcIntake=2;datcDrT=23.0;drvSeat=7").climate(), "공조 + 시트 (1.0.3)");
+            eq("A/C · 풍량 2 · 발 · 외기 · 23°", VehicleState.parse("v=1;datcFan=2;datcMode=3;datcAc=1;datcIntake=2;datcDrT=23.0;drvSeat=7").climate(), "공조 팝업에 시트 없음 (1.3.8)");
+            eq("스포츠", VehicleState.parse("v=1;dm=1;dmBcm=0;dmCur=1").driveMode(), "드라이브 모드 dm 우선 (1.2.5)");
+            Main.dmLast = null; Main.dmBcmSeen = null; Main.dmCurSeen = null;
+            eq("0", Main.pickDriveMode("0", null), "모드: 조회값만");
+            eq("1", Main.pickDriveMode("0", "1"), "모드: 알림이 바뀌면 알림");
+            eq("2", Main.pickDriveMode("2", "1"), "모드: 조회값이 바뀌면 조회값");
+            eq("2", Main.pickDriveMode("15", "-1"), "모드: 둘 다 값 없음이면 마지막 값 유지");
             eq("풍량 2 · 내기 · 23°", VehicleState.parse("v=1;datcFan=2;datcIntake=1;datcDrT=23.0").climate(), "내기 = 1 (1.2.3)");
             eq("풍량 2 · 운전석 23° · 동승석 21°", VehicleState.parse("v=1;datcFan=2;datcDrT=23.0;datcPsT=21.0;datcSync=0").climate(), "동승석 온도 (1.2.3)");
             eq("풍량 2 · 운전석 23° · 동승석 23° · SYNC", VehicleState.parse("v=1;datcFan=2;datcDrT=23.0;datcPsT=23.0;datcSync=1").climate(), "SYNC (1.2.3)");
             eq("풍량 2 · 23°", VehicleState.parse("v=1;datcFan=2;datcDrT=23.0;datcPsT=255.0").climate(), "동승석 비어 있음 (1.2.3)");
+            eq("풍량 AUTO · 얼굴·앞유리", VehicleState.parse("v=1;datcFan=10;datcMode=7").climate(), "풍량 AUTO·방향 7 (1.2.5 순정 상수)");
+            eq(null, VehicleState.parse("v=1;datcFan=15").small("fanLevel", 0), "풍량 무효 15 (1.2.5)");
+            eq("운전석 통풍2", VehicleState.parse("v=1;drvSeat=0;drvSeatOpt=0;vrDrvSeat=4;vrDrvOpt=0").seats(), "VR 좌석 알림 우선 (1.2.5)");
+            eq("운전석 열선3", VehicleState.parse("v=1;drvSeat=8").seats(), "VR 알림 없으면 BCM 조회 (1.2.5)");
             eq("전조등 켜짐", c.small("lights", 0), "전조등 (1.0.3)");
             NaviLive.media("12-13 15:09:27.110 D/SplitScreenViewBTAudio( 1162): onBtAudioStatusUpdate ...Artist name.. Amelia Moore, ASTNsong name.. next doorplay status.. 1tune key.. falsedevice name.. Phone", 0);
             eq("next door / Amelia Moore, ASTN", NaviLive.mTitle + " / " + NaviLive.mArtist, "블루투스 곡 정보 (실차 로그)");
@@ -57,7 +67,7 @@ public class HostTest {
                 + ";bat12v=68;range=198;outC=24.5;acSet=21;drvBelt=0;speed=0.0;park=1;drvSeat=0;astSeat=0;wFl=3;wFr=3;wRl=3;wRr=3;sunroof=0;lowFuel=0;washer=0;epb=2;pgsP=true;pgsR=false;pgsN=false");
         eq("P · 주차브레이크", p.detailLine(), "주차 둘째 줄");
         eq("R · 3 km/h", VehicleState.parse("t=1;pgsP=false;pgsR=true;pgsN=false;speed=3").detailLine(), "후진");
-        eq("P · 외기 14° · 냉각수 84°\n주차브레이크", VehicleState.parse("t=1;pgsP=true;epb=2;ambient=14.0;coolant=83.75").detailLine(), "외기온·냉각수");
+        eq("P · 외기 14° · 냉각수 84° · 주차브레이크", VehicleState.parse("t=1;pgsP=true;epb=2;ambient=14.0;coolant=83.75").detailLine(), "외기온·냉각수");
         eq("D · 92 km/h", VehicleState.parse("t=1;pgsP=false;pgsR=false;pgsN=false;speed=92;ambient=65535").detailLine(), "외기온 이상값 빼기");
         eq("[타이어 공기압 앞왼, 엔진오일 경고]", String.valueOf(VehicleState.parse("t=1;tpFl=1;tpFr=0;tpRl=0;tpRr=0;tread=0;engOil=1").warnings()), "타이어·엔진오일 경고");
         eq("[]", String.valueOf(VehicleState.parse("t=1;tpFl=0;tpFr=0;tpRl=0;tpRr=0;tread=0;engOil=0").warnings()), "정상 차 경고 없음");
@@ -113,6 +123,18 @@ public class HostTest {
             a4[27] = 6;
             eq(6, ObdParse.tcuGear(a4, 0), "01A4 2025 단수 (1.0.6)");
         }
+        { // 1.2.6 개인빌드 순정 신호 항목
+            int base = com.palisade.aawidget.VehicleState.BASE_VALUES.length;
+            eq(base, com.palisade.aawidget.VehicleState.VALUES.length, "기본 항목 수");
+            com.palisade.aawidget.VehicleState.setExtras(java.util.Arrays.asList("x_bcm_getBatSoc_M", "range", "x_hs_getTpmsType"));
+            eq(base + 2, com.palisade.aawidget.VehicleState.VALUES.length, "x_ 항목만 붙음");
+            eq("순정 차체(BCM) · getBatSoc_M", com.palisade.aawidget.VehicleState.xName("x_bcm_getBatSoc_M"), "x_ 이름");
+            com.palisade.aawidget.VehicleState xs = com.palisade.aawidget.VehicleState.parse("v=1;t=1;x_bcm_getBatSoc_M=87");
+            eq("87", xs.big("x_bcm_getBatSoc_M", 0), "x_ 큰 값");
+            eq("BatSoc_M 87", xs.small("x_bcm_getBatSoc_M", 0), "x_ 작은 값");
+            eq(0, com.palisade.aawidget.VehicleState.defaultLine("x_bcm_getBatSoc_M"), "x_ 기본 끔");
+            com.palisade.aawidget.VehicleState.setExtras(null);
+        }
         System.out.println(fail == 0 ? "ALL PASS" : fail + " FAILED");
         System.exit(fail == 0 ? 0 : 1);
     }
@@ -156,7 +178,7 @@ public class HostTest {
                 + ";obdThr=18.4;obdMaf=6.63;obdRail=29480;obdEgr=17.3;obdVolt=12.14;obdTorque=9;obdDpf=116.9;obdEgt=123.6");
         eq("부스트 -0.02 bar · 연료 소비 0.6 L/h · 흡기 27°",
                 o.lineText(java.util.Arrays.asList("boost", "fuelRate", "intake", "instEco"), 0), "OBD 셋째 줄 (정차 중 순간 연비 없음)");
-        eq("부하 9% · 스로틀 18% · 공기 유량 6.6 g/s\n레일 압력 29.5 MPa · EGR 17% · 전압 12.1 V\n토크 9% · DPF 117° · 배기 124°",
+        eq("부하 9% · 스로틀 18% · 공기 유량 6.6 g/s · 레일 압력 29.5 MPa\nEGR 17% · 전압 12.1 V · 토크 9% · DPF 117°\n배기 124°",
                 o.lineText(java.util.Arrays.asList("load", "throttle", "maf", "rail", "egr", "ecuVolt", "torque", "dpf", "egt"), 0), "OBD 나머지");
         eq("-0.02 bar", o.big("boost", 0), "큰 칸 부스트");
         eq("순간 연비 12.5 km/L", VehicleState.parse("t=1;obdFuel=6.4;obdSpeed=80").small("instEco", 0), "순간 연비");
@@ -196,7 +218,8 @@ public class HostTest {
             eq("123456", String.valueOf(ObdParse.bitsL(b, 360, 0)), "ED03 재생 후 거리");
         }
         eq("null", String.valueOf(VehicleState.parse("t=1;terrain=0;dmCur=15;dmBcm=-1").driveMode()), "드라이브 모드 값 없음 (15, -1)");
-        eq("에코", VehicleState.parse("t=1;terrain=0;dmCur=15;dmBcm=2").driveMode(), "드라이브 모드 알림 값");
+        eq("null", String.valueOf(VehicleState.parse("t=1;terrain=0;dmCur=15;dmBcm=2").driveMode()), "BCM 알림은 번호 체계가 달라 안 씀 (1.3.5)");
+        eq("스포츠", VehicleState.parse("t=1;terrain=0;dmCur=1;dmBcm=3").driveMode(), "조회값 체계 1 = 스포츠 (1.3.5)");
         eq("스포츠", VehicleState.parse("t=1;terrain=0;dmCur=1").driveMode(), "드라이브 모드 조회 값");
         eq("험로 SAND", VehicleState.parse("t=1;terrain=2;dmCur=1").driveMode(), "험로 모드");
         eq("험로 MUD", VehicleState.parse("t=1;terrain=3").driveMode(), "험로 MUD");
