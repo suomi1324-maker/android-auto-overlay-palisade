@@ -1389,9 +1389,46 @@ public class SettingsActivity extends Activity {
         if (prefs.getLong(K_ALLSIG_FIRST, 0) > 0) // 1.2.9 개인빌드
             addPosRows(card(popupBox, 2, "방향지시등 · 비상등", "켜지면 방향 화살표가 깜빡입니다 (조회만)", popupSwitch(OverlayService.K_TURN_POP, true)), "turn");
         LinearLayout ac = card(popupBox, 2, "공조", "풍량 · 바람 방향 · AUTO · A/C 가 바뀌면 4초", popupSwitch(OverlayService.K_AC_POP, true));
+        final boolean personal = prefs.getLong(K_ALLSIG_FIRST, 0) > 0;
+        final int lay = prefs.getInt(OverlayService.K_AC_LAYOUT, personal ? 1 : 0);
+        LinearLayout layRow = row();
+        String[] lays = {"띠", "반 화면", "전체 화면"};
+        for (int i = 0; i < 3; i++) {
+            final int li = i;
+            Button b = seg(lays[i], i == lay);
+            b.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    prefs.edit().putInt(OverlayService.K_AC_LAYOUT, li).commit();
+                    rebuild();
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+            lp.rightMargin = dp(6);
+            layRow.addView(b, lp);
+        }
+        addStack(ac, "모양", personal ? "개인빌드: 팝업 안에서 온도·풍량·시트·핸들 열선·A/C·김서림 조절" : null, layRow);
+        if (lay == 1) {
+            final int edge = prefs.getInt(OverlayService.K_AC_EDGE, 0);
+            LinearLayout er = row();
+            String[] es = {"아래", "위"};
+            for (int i = 0; i < 2; i++) {
+                final int ei = i;
+                Button b = seg(es[i], i == edge);
+                b.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        prefs.edit().putInt(OverlayService.K_AC_EDGE, ei).commit();
+                        rebuild();
+                    }
+                });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+                lp.rightMargin = dp(6);
+                er.addView(b, lp);
+            }
+            addStack(ac, "붙일 쪽", null, er);
+        }
         addStepRow(ac, "크기", OverlayService.AC_POP_N);
         addSecRow(ac, OverlayService.K_AC_SEC, OverlayService.AC_SEC_DEFAULT);
-        addPosRows(ac, "ac");
+        if (lay == 0) addPosRows(ac, "ac");
         // 미디어
         LinearLayout md = card(popupBox, 2, "미디어", "곡이 바뀌면 화면 위 가운데 · 블루투스·안드로이드 오토", popupSwitch(OverlayService.K_MEDIA_POP, true));
         addStepRow(md, "크기", OverlayService.MEDIA_POP_N);
