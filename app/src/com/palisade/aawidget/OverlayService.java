@@ -1939,6 +1939,7 @@ public class OverlayService extends Service {
                 m.values[k].setTextColor(orange ? 0xFFF59E0B : m.color);
                 m.labels[k].setVisibility(hidden.contains("labels") || VehicleState.bigLabel(ks[k]).length() == 0 ? View.GONE : View.VISIBLE);
                 if ("obdToggle".equals(ks[k])) styleObdToggle(m.values[k], s, m.values[k].getTextSize());
+                if (VehicleState.isCtl(ks[k])) styleCtl(m.values[k], ks[k], s, m.values[k].getTextSize());
                 boldRoom(m.values[k]);
                 boldRoom(m.labels[k]);
             }
@@ -2110,6 +2111,7 @@ public class OverlayService extends Service {
                     || ("camera".equals(k) && s.cameraOver());
             tv.setTextColor(orange ? 0xFFF59E0B : mainColor);
             if ("obdToggle".equals(k)) styleObdToggle(tv, s, px(22 * fs(1)));
+            if (VehicleState.isCtl(k)) styleCtl(tv, k, s, px(22 * fs(1)));
             RingView rv = rings.get(k);
             if (rv != null) {
                 rv.set(Theme.ringFraction(k, v, fr), orange ? 0xFFF59E0B : ringColor(k));
@@ -2234,6 +2236,7 @@ public class OverlayService extends Service {
             fitCell(tv, cs != null ? v + "  " : v, 21 * fs(line));
             if ("camera".equals(k)) tv.setTextColor(s.cameraOver() ? 0xFFF59E0B : mainColor);
             if ("obdToggle".equals(k)) styleObdToggle(tv, s, px(18 * fs(line)));
+            if (VehicleState.isCtl(k)) styleCtl(tv, k, s, px(18 * fs(line)));
         }
         String f = layoutCells(box, shown, cells, old);
         box.setVisibility(shown.isEmpty() ? View.GONE : View.VISIBLE);
@@ -2248,6 +2251,64 @@ public class OverlayService extends Service {
      * 위젯 칸의 OBD 연결 버튼 (1.0.4): 켜짐 = 초록 칸, 꺼짐 = 회색 칸. 누르면 수집기에 끄기/켜기를 보냅니다
      * (설정 → 고급의 "OBD 연결" 과 같음). 차에는 아무것도 보내지 않습니다.
      */
+    /** 1.2.9 개인빌드 제어 버튼: 켜짐/꺼짐은 마지막으로 보낸 값 (차가 알려 주는 값이 없는 것들). */
+    static final java.util.Map<String, Boolean> ctlOn = new java.util.HashMap<String, Boolean>();
+    static long ctlFlashUntil;
+    static String ctlFlashKey;
+
+    private void styleCtl(final TextView tv, final String k, VehicleState s, float textPx) {
+        boolean seat = "c_seatDrv".equals(k) || "c_seatAst".equals(k);
+        boolean temp = "c_tempDn".equals(k) || "c_tempUp".equals(k);
+        boolean on;
+        String txt = s.ctlText(k);
+        if (seat) on = !txt.endsWith("꺼짐");
+        else if (temp) on = false;
+        else on = Boolean.TRUE.equals(ctlOn.get(k));
+        if (temp) txt = txt + "  " + (14 + prefs.getInt("ctlTempCode", 16) / 2.0) + "°";
+        else if (!seat) txt = (on ? "● " : "○ ") + txt;
+        boolean flash = k.equals(ctlFlashKey) && SystemClock.uptimeMillis() < ctlFlashUntil;
+        tv.setText(txt);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, textPx);
+        tv.setTextColor(on ? 0xFFFCD34D : 0xFFCBD5E1);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(flash ? 0xE6F59E0B : on ? 0xE6713F12 : 0xE61E293B);
+        bg.setCornerRadius(px(12));
+        bg.setStroke(Math.max(2, px(2)), on ? 0xFFF59E0B : 0xFF475569);
+        tv.setBackgroundDrawable(bg);
+        tv.setPadding(px(14), px(10), px(14), px(10));
+        tv.setGravity(Gravity.CENTER);
+        if (tv.isClickable()) return;
+        tv.setClickable(true);
+        tv.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                VehicleState cur = state;
+                String cmd;
+                if ("c_seatDrv".equals(k)) cmd = "seatdrv " + cur.nextSeat(k);
+                else if ("c_seatAst".equals(k)) cmd = "seatast " + cur.nextSeat(k);
+                else if ("c_tempDn".equals(k) || "c_tempUp".equals(k)) {
+                    int c = prefs.getInt("ctlTempCode", 16) + ("c_tempUp".equals(k) ? 1 : -1);
+                    c = Math.max(2, Math.min(32, c));
+                    prefs.edit().putInt("ctlTempCode", c).apply();
+                    cmd = "temp " + c;
+                } else {
+                    boolean want = !Boolean.TRUE.equals(ctlOn.get(k));
+                    ctlOn.put(k, want);
+                    String name = k.substring(2);
+                    cmd = "c_hazard".equals(k) ? (want ? "hazard 0 1" : "hazard 0 2") : name + (want ? " 1" : " 0");
+                }
+                ctlFlashKey = k;
+                ctlFlashUntil = SystemClock.uptimeMillis() + 600;
+                render();
+                final String fcmd = cmd;
+                new Thread(new Runnable() {
+                    public void run() {
+                        SettingsActivity.sendFor(47829, fcmd, 3000);
+                    }
+                }).start();
+            }
+        });
+    }
+
     private void styleObdToggle(final TextView tv, VehicleState s, float textPx) {
         boolean off = s.obdDisabled();
         if (obdWantOff != null) {

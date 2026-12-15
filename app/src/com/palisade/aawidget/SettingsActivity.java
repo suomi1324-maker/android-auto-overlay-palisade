@@ -2331,13 +2331,15 @@ public class SettingsActivity extends Activity {
                 .show();
     }
 
-    static final String[] CATS = {"기본 차량", "주행", "OBD 엔진", "타이어 · 배터리", "DPF · 요소수"};
+    static final String[] CATS = {"기본 차량", "주행", "OBD 엔진", "타이어 · 배터리", "DPF · 요소수", "제어 버튼 (개인빌드)"};
     static final String[][] CAT_KEYS = {
+            // (마지막 줄 = 1.2.9 제어 버튼, 아래 끝에 붙임)
             {"range", "fuel", "outside", "battery", "ambient", "coolant", "odo", "seats", "epb", "belts", "climate", "fanLevel", "media"},
             {"gear", "drive", "rpm", "driveMode", "trip", "runTime", "driveTime", "idleTime", "eco", "accel", "steer", "longAcc", "lights", "camera", "obdSpeed", "obdRpm", "obdGearNo"},
             {"obdToggle", "catTemp", "fuelTrim", "timing", "fuelPct", "boost", "fuelRate", "intake", "instEco", "load", "throttle", "maf", "rail", "egr", "ecuVolt", "torque", "crankTq", "fuelTemp", "atfTemp", "egt", "oilTemp", "exhFlow", "baro", "map", "injTiming", "demandTq", "egrErr", "clrDist"},
             {"tpms", "tireTemp", "batSoh", "batSoc", "batTemp", "batCharge", "batAmp", "batVolt", "clusterV", "fuelL"},
             {"dpf", "dpfDist", "dpfDp", "dpfReq", "dpfCnt", "dpfFuel", "ureaLvl", "soot", "sulfur", "dpfLastKm", "regen"},
+            {"c_ac", "c_tempDn", "c_tempUp", "c_seatDrv", "c_seatAst", "c_htrstr", "c_defrost", "c_hazard"},
     };
 
     static final String K_ENGINE = "engineType";
@@ -2371,7 +2373,7 @@ public class SettingsActivity extends Activity {
             "obdToggle", "camera", "media", "seats", "climate", "fanLevel", "driveMode", "gear", "drive", "range", "fuel"));
 
     static boolean allsigKeep(String key) {
-        if (ALLSIG_KEEP.contains(key)) return true;
+        if (ALLSIG_KEEP.contains(key) || VehicleState.isCtl(key)) return true;
         for (String[] it : VehicleState.BASE_VALUES)
             if (it[0].equals(key)) return it[1].contains("OBD");
         return true; // 목록에 없는 키는 건드리지 않음
@@ -2412,6 +2414,7 @@ public class SettingsActivity extends Activity {
 
     static boolean fits(SharedPreferences p, String key) {
         if (VehicleState.isX(key)) return true; // 값이 나온 것만 목록에 붙어 있음
+        if (VehicleState.isCtl(key)) return p.getLong(K_ALLSIG_FIRST, 0) > 0; // 1.2.9 개인빌드 제어 버튼
         if (allsigHiding(p) && !allsigKeep(key)
                 && !p.getStringSet(K_SEEN, new java.util.HashSet<String>()).contains(key)) return false;
         String na = p.getString(K_NO_ANSWER, "");
