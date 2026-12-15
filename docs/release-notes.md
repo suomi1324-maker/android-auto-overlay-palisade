@@ -69,71 +69,23 @@
 - KR: 드라이브 모드가 가끔 틀리게(예: 스포츠로 바꿨는데 에코) 뜨던 문제를 고쳤습니다. 순정 BCM 알림은 번호 체계가 달라서(1 NORMAL, 2 SPORT, 3 ECO) 조회값 체계(0 컴포트, 1 스포츠, 2 에코, 5 스마트)와 섞이면 엉뚱한 이름이 나왔습니다. 이제 같은 체계인 조회값과 순정 드라이브 모드 알림만 씁니다. 조회도 0.6초 → 0.2초마다로 빨라졌습니다.
 - EN: Fixed the drive mode sometimes showing the wrong name (e.g. Eco after switching to Sport). The stock BCM notification uses a different numbering (1 NORMAL, 2 SPORT, 3 ECO) from the polled value (0 Comfort, 1 Sport, 2 Eco, 5 Smart), and mixing them picked the wrong name. Only the polled value and the stock drive-mode notification (same numbering) are used now, and the poll runs every 0.2 s instead of 0.6 s.
 
-## 5W AA/CarPlay Widget 1.3.4
-
-**Personal-build experiments removed**
-- KR: 실차에서 동작하지 않은 시험 기능을 모두 뺐습니다: 문·트렁크 열림 팝업, 차량 제어(트렁크·비상등 버튼), 순정 전체 신호("순정 신호" 묶음, 정보 요청 포함), 방향지시등 팝업. 수집기는 이 기능들을 더 이상 시작하지 않습니다. 공조 팝업(보기 전용)은 그대로입니다.
-- EN: Removed every experiment that did not work on the car: the door and tailgate popup, vehicle controls (tailgate and hazard buttons), the full stock-signal scan ("stock signals" group, including info requests) and the turn-signal popup. The collector no longer starts them. The view-only climate popup stays.
-
 ## 5W AA/CarPlay Widget 1.3.3
 
-**Climate popup fix, climate controls removed**
-- KR: 공조 팝업을 다시 그릴 때 배경이 투명해져 지도 위에 온도 글자만 뜨던 문제를 고쳤습니다 (그라디언트가 직전 색의 투명도를 물려받던 버그). 문 열림 팝업도 같이 고침. 공조 조절(에어컨·온도·풍량·시트·핸들 열선·김서림)은 실차에서 동작하지 않아 뺐습니다. 공조 팝업은 보기만 하고 터치는 아래 화면으로 넘어갑니다.
-- EN: Fixed the climate popup background turning transparent on redraw, which left only the temperatures floating over the map (gradients inherited the previous paint alpha). Same fix in the door popup. Climate controls (A/C, temperature, fan, seats, steering heater, defrost) did not work on the car and are removed; the climate popup is view-only and passes touches through.
-
-## 5W AA/CarPlay Widget 1.3.2
-
-**Door, tailgate and hood open popup**
-- KR: 문·트렁크·보닛이 열려 있으면 차를 위에서 본 그림에 열린 곳을 그린 팝업을 닫힐 때까지 띄웁니다. 주행 중(P 아님)은 빨강 + 음성 한 번, P 상태는 주황 그림만. 설정 → 팝업 → "문 · 트렁크 열림"에서 끄기, 음성 끄기, 위치 조절. 값은 순정 BCM 알림 onDoorAllStateChanged 에서 받습니다 (열림 = 1).
-- EN: While a door, the tailgate or the hood is open, a popup shows a top-down car with the open part drawn until it closes. Red with one voice alert while driving (not in P), amber picture only in P. Settings → Popups → "Doors · tailgate" toggles it, the voice and its position. Read from the stock BCM onDoorAllStateChanged callback (open = 1).
+**Climate popup background fix**
+- KR: 공조 팝업을 다시 그릴 때 배경이 투명해져 지도 위에 온도 글자만 뜨던 문제를 고쳤습니다 (그라디언트가 직전 색의 투명도를 물려받던 버그). 공조 팝업은 보기 전용이고 터치는 아래 화면으로 넘어갑니다.
+- EN: Fixed the climate popup background turning transparent on redraw, which left only the temperatures floating over the map (gradients inherited the previous paint alpha). The climate popup is view-only and passes touches through.
 
 ## 5W AA/CarPlay Widget 1.3.1
 
-**New climate panel (새 공조 팝업).** The climate popup is redrawn in a dark-glass style: large thin temperatures on both sides, line icons for the steering-wheel heater, fan, airflow and intake, and AUTO · A/C · SYNC · defroster as text toggles with a glowing bar when on. It can be a band, half the screen (top or bottom) or the full screen, with the size setting on top. In personal builds the panel is touchable and works as a control panel: ︿/﹀ on the temperature, − / + for the fan (test: `IDATCService.setFrontClimateControl(5, level)`, which no stock app on this firmware sends), the seat in the middle with ▲ for heat 1–3 and ▼ for vent 1–3 (tap the seat for off), and tap to toggle the steering-wheel heater, A/C and defroster. Touches on the panel stay on the panel; the rest of the screen still works. A short notice at the top says what was changed and that part glows.
+**New climate popup (새 공조 팝업).** The climate popup is redrawn in a dark-glass style: large thin temperatures on both sides, line icons for the fan, airflow and intake, and AUTO · A/C · SYNC · defroster as text with a glowing bar when on. It can be a strip, half the screen (top or bottom) or the full screen, with a size setting.
 
 **TPMS cell like the cluster (TPMS 칸).** The tyre pressure item is drawn as the car seen from above with each wheel's pressure beside it, in psi; wheels under 30 psi are amber with "저압".
 
-공조 팝업을 새로 그렸습니다. 띠 / 반 화면(위·아래) / 전체 화면 중 고르고 크기도 조절합니다. 개인빌드에서는 팝업을 눌러 온도, 풍량(시험), 시트(의자 가운데, ▲ 열선 · ▼ 통풍, 의자 누르면 꺼짐), 핸들 열선, A/C, 김서림을 바로 조절합니다. 팝업 위 터치는 아래 화면으로 넘어가지 않습니다. 위젯의 타이어 공기압 칸은 차를 위에서 본 그림에 바퀴별 공기압을 표시하고, 30 psi 미만은 주황 "저압"으로 보입니다.
+**Move every popup where you want it (모든 팝업 위치 직접 조절).** Settings → Popups has a position section on each popup card (climate, media, warning/DPF). Pick one of nine anchor spots, then nudge it 20 px at a time; each change shows a five-second sample, and "기본값" puts it back. The speed camera popup keeps its drag-to-move.
 
-**Move every popup where you want it (모든 팝업 위치 직접 조절).** Settings → 팝업 now has a position section on each popup card: the turn signal/hazard popup, the climate popup, the media popup and the warning/DPF alert. Pick one of nine anchor spots (corners, edges, centre), then nudge it 20 px at a time with the arrow buttons. Each change shows a five-second sample at the new spot; "기본값" puts it back where it was. The speed camera popup keeps its existing drag-to-move.
+**Popup time can be unlimited (팝업 시간 무제한).** The climate and warning/DPF popups can stay 1 to 60 seconds or "무제한"; unlimited popups stay open and refresh when values change.
 
-**Climate popup follows the control buttons (공조 팝업 ↔ 제어 버튼 연동, personal builds).** Tapping a climate control cell on the widget (air conditioning, temperature ▼▲, driver/passenger seat heat/vent, steering-wheel heater, defroster) opens the climate popup right away with a "방금: …" line saying what was just changed, and that part of the popup is outlined in yellow. The popup now also shows the steering-wheel heater and defroster (from the stock `getHeatStrWheelStatus` / `getFrontDefrosterOnOffStatus`, value 1 taken as on and not yet confirmed on the car; the last state sent is used when those are missing).
-
-**Popup time can be unlimited (팝업 시간 무제한).** The climate and warning/DPF popups have a "보이는 시간" setting from 1 to 60 seconds or "무제한". Unlimited popups stay open and just refresh when values change.
-
-설정 → 팝업의 방향지시등·비상등, 공조, 미디어, 경고·DPF 알림 팝업마다 위치를 정할 수 있습니다. 9칸 중 기준 자리를 고르고 화살표로 20px씩 옮기면, 바뀐 자리에 5초 동안 미리 띄워 보여 줍니다. "기본값"을 누르면 원래 자리로 돌아갑니다. 단속 카메라 팝업은 지금처럼 끌어서 옮깁니다.
-
-개인빌드에서 위젯의 공조 제어 버튼(에어컨, 온도, 시트 열선·통풍, 핸들 열선, 김서림)을 누르면 공조 팝업이 바로 뜨고, 맨 위에 "방금: …"으로 무엇을 바꿨는지, 바꾼 칸은 노란 테두리로 보여 줍니다. 공조 팝업에 핸들 열선·김서림도 나옵니다. 공조·경고 팝업의 보이는 시간은 1~60초 또는 무제한으로 정할 수 있고, 무제한이면 닫히지 않고 값이 바뀔 때 새로 고칩니다.
-
-## 5W AA/CarPlay Widget 1.2.9
-
-**Personal builds: control buttons as widget items (개인빌드: 제어 버튼을 위젯 칸으로).** A new item group "제어 버튼 (개인빌드)" adds tappable cells for air conditioning, set temperature down/up, driver and passenger seat heat/vent (each tap steps off → heat 1·2·3 → vent 1·2·3 → off, starting from the level the car reports), steering-wheel heater, front defroster and hazard lamps. Each tap sends one command through the same collector port as the settings buttons; the cell flashes on tap and shows the last state sent (seats show the state the car reports). The group only appears in personal builds. The tailgate stays in settings only, behind its confirmation and P/stopped check.
-
-**Personal builds: turn signal and hazard popup (개인빌드: 방향지시등·비상등 팝업).** Reads the lamp-status getters of the stock CAN service (`getLeft/RightFrontLampStatus`, `getLeft/RightRearLampStatus`, value 1 taken as lit; not yet confirmed on the car). While a side is lit, a popup at the top centre shows that side's arrow blinking every 0.4 s like the cluster; hazards show both arrows and a red triangle. It closes one second after the lamps stop. There is also a widget item "방향지시등·비상등" and a switch in the popup settings. Read-only; the hazard control button is separate.
-
-위젯 항목에 "제어 버튼 (개인빌드)" 묶음을 넣었습니다. 방향지시등·비상등은 켜지면 화면 위 가운데에 해당 방향 화살표가 0.4초마다 깜빡이는 팝업으로 뜹니다(조회만, 램프 상태 1=켜짐은 실차 확인 전). 에어컨, 온도 ▼▲, 운전석·동승석 시트(누를 때마다 꺼짐 → 열선1·2·3 → 통풍1·2·3 → 꺼짐), 핸들 열선, 앞유리 김서림, 비상등을 위젯 칸에서 바로 누를 수 있습니다. 누를 때 한 번만 보내고, 트렁크는 확인창과 P단·정차 확인 때문에 설정에만 둡니다.
-
-## 5W AA/CarPlay Widget 1.2.8
-
-**Personal builds: vehicle control buttons, sent only when pressed (개인빌드: 누를 때만 보내는 차량 제어 버튼).** Settings → 점검·진단 → 차량 제어 has on/off buttons for air conditioning (`ITMUService.requestAirConOnOff`), the whole climate system (`requestFATCOnOff`), heater (`requestHTROnOff`), steering-wheel heater (`requestHTRStrOnOff`), front defroster (`ITM_HSCANService.requestFrontDefrosterOnOff`) and the tailgate (`IVRService.set_TrunkTlgt_Cmd_AVN`, 1/0 as the stock voice app sends), plus a set-temperature control (`ITMUService.requestFATCTempSet`, 15.0–30.0 °C in 0.5 °C steps; the stock service accepts codes 2–32, code = (°C − 14) × 2), and driver/passenger seat vent and heat levels (`IVRService.set_FLSeatHeatVRcmd_Cmd_AVN` / `set_FRSeatHeatVRcmd_Cmd_AVN`, the path the stock voice app uses; 2 = off, 3–5 = vent 1–3, 6–8 = heat 1–3, matching the seat state the car reports), and hazard lamps (`IBCMService.requestTailHazardLampCmd(tail, hazard)`, the remote lights command; the meaning of each value is still being tested, so the buttons show the raw values). There is no stock command for the turn signals; their state is readable through the lamp-status getters in the all-signals list. Each press sends one command; nothing is sent automatically. The collector refuses every command unless the personal `allsignals=yes` gate is on, and refuses the tailgate unless the car is in P and stopped; the tailgate also asks for confirmation. Whether each command takes effect on this car is still being tested.
-
-설정 → 점검·진단 → 차량 제어에 에어컨·공조 전체·히터·핸들 열선·앞유리 김서림 켜기/끄기와 트렁크 열기/닫기 버튼과 설정 온도(15.0~30.0°C, 0.5도 단위) 보내기, 운전석·동승석 시트 통풍1~3·열선1~3·끔 버튼(순정 음성 앱과 같은 경로), 비상등 버튼(순정 원격 라이트 명령, 값 뜻은 시험 중)을 넣었습니다. 방향지시등은 순정에 켜는 명령이 없고, 켜짐 상태는 순정 신호의 램프 상태 조회로 읽습니다. 누를 때 한 번만 보내고 자동으로는 보내지 않습니다. 개인빌드 설정이 없으면 수집기가 거절하고, 트렁크는 P단·정차 중에만 확인창을 거쳐 보냅니다. 이 차에서 실제로 먹히는지는 시험 중입니다.
-
-## 5W AA/CarPlay Widget 1.2.7
-
-**Personal builds: also ask for information and read the answers (개인빌드: 정보 요청과 응답도 읽기).** Every minute the collector sends 19 no-argument information requests picked by hand from the 140 request methods in the stock firmware (cluster battery/range/HDA/smart cruise/speed-limit info, drive-mode, seat-wheel temperature, oil and coolant temperature, AVM status, BCM "send all"). Requests that start, stop, reset, control, diagnose, sleep or shut down anything, or touch VIN/modem/digital-key data, are excluded. Answers are received with listeners on the cluster, system, BCM, parking, CAN and climate services (the same registration the event recorder uses since 1.2.2) and appear as `x_` items field by field once they carry a value. Listeners are removed when the car is switched off.
-
-개인빌드에서 1분마다 정보 요청 19개를 보내고 응답을 받아 항목으로 보여 줍니다. 순정 펌웨어의 요청 함수 140개 중 인자 없이 정보만 달라는 것만 손으로 골랐습니다(계기판 배터리·주행가능거리·HDA·스마트크루즈·제한속도, 드라이브 모드, 시트·핸들 온도, 오일·냉각수 온도, AVM 상태, BCM 전체 응답). 시동·정지·초기화·제어·진단·절전·종료, VIN·모뎀·디지털키 관련 요청은 넣지 않았습니다. 응답은 1.2.2 계기판 값 찾기와 같은 방식으로 알림을 등록해 받고, 시동을 끄면 등록을 풉니다.
-
-**Personal all-signals list widened from 548 to 607 stock getters (개인빌드 순정 신호 548 → 607개).** The filter that drops getters with control words now looks only at the first word after get/is/has, so status getters such as smart cruise control reaction speed and acceleration (`getAssistance_SCCReactionSpeed`, `getAssistance_SCCAcceleration`), seat heat options and air-con status are no longer dropped by mistake. Still no-argument getters only.
-
-개인빌드 순정 신호 목록을 548개에서 607개로 늘렸습니다. 제어 낱말을 거르는 규칙이 이름 가운데의 On·Off 까지 걸러 스마트 크루즈 반응 속도·가속, 시트 열선 옵션, 에어컨 상태 같은 조회 함수가 빠졌던 것을 고쳤습니다. 여전히 인자 없는 조회 함수만 읽습니다.
-
-## 5W AA/CarPlay Widget 1.2.6
-
-**Personal builds only: read every stock signal, list only items that answer (개인빌드 전용: 순정 전체 신호 읽기, 값이 나온 항목만 표시).** Off unless the USB `palisade-obd.conf` holds `allsignals=yes`, so public installs behave exactly like 1.2.5. When on, the collector reads 548 (607 from 1.2.7) no-argument stock getters taken from the stock firmware (`get`/`is`/`has` names only, nothing with control or personal-data words; no setters, no listener registration), 30 calls every 2 seconds, 0.3 s timeout per call, a slow getter is never called again, and nothing is read while the car is off. A getter is offered as a widget item (new "순정 신호" group, off by default) once it shows a real value or changes. After 5 minutes of watching, built-in items that never produced a value are hidden from the item list; OBD items and button/event items are never hidden, so testing with OBD switched off does not remove them.
-
-개인빌드(USB `palisade-obd.conf` 에 `allsignals=yes`)에서만 켜집니다. 순정 펌웨어에서 뽑은 인자 없는 조회 함수 548개(get/is/has, 제어·개인정보 낱말 제외)를 2초에 30개씩 읽기만 하고, 0.3초 안에 답이 없으면 다시 부르지 않으며, 시동이 꺼지면 멈춥니다. 값이 나오거나 바뀐 함수는 항목 "순정 신호" 묶음에 생기고(기본 끔), 5분 지켜본 뒤 값이 한 번도 안 나온 기본 항목은 목록에서 숨깁니다. OBD 항목과 버튼·사건 항목은 숨기지 않아 OBD 를 끄고 시험해도 사라지지 않습니다.
+공조 팝업을 새로 그렸습니다. 띠 / 반 화면(위·아래) / 전체 화면 중 고르고 크기도 조절합니다. 위젯의 타이어 공기압 칸은 차를 위에서 본 그림에 바퀴별 공기압을 표시하고, 30 psi 미만은 주황 "저압"으로 보입니다. 설정 → 팝업에서 공조, 미디어, 경고·DPF 팝업마다 위치(9칸 + 20px씩)와 보이는 시간(1~60초 또는 무제한)을 정합니다.
 
 ## 5W AA/CarPlay Widget 1.2.5
 
@@ -154,7 +106,7 @@
 - "Find cluster values" now also records listeners registered with a token argument (BCM, climate) and the VR and system services.
 - Records the head unit's own TPMS values (`getTpmsPress`, `getTpmsTemp`, `getTpmsType`, `getTpmsWP`) as raw diagnostics, for cars whose OBD modules do not answer the TPMS request (a gasoline LX2 answered on none of 7A0, 770, 7DF with C00B or C002).
 
-순정 펌웨어(형 디젤 차의 framework·공조·차량설정·음성 앱)를 디컴파일해 위젯이 부르는 호출을 전부 대조했습니다. 위젯은 조회(get/is)와 알림 등록만 하고 차에 제어 명령은 보내지 않습니다. 고친 것: SYNC 칸 이름(mSyncDisp), 좌석 열선·통풍 옵션을 순정 음성 앱처럼 VR 알림으로 받기, 요소수 경고 조회 인자, 드라이브 모드 순정 알림 추가, 풍량 10 = AUTO, 바람 방향 6·7·9 이름, 값 찾기 기록기에 BCM·공조·VR·시스템 알림 포함. OBD 로 TPMS 가 안 나오는 차를 위해 헤드유닛이 직접 받는 TPMS 원래 값(getTpmsPress 등)도 기록합니다.
+순정 펌웨어(디젤 차의 framework·공조·차량설정·음성 앱)를 디컴파일해 위젯이 부르는 호출을 전부 대조했습니다. 위젯은 조회(get/is)와 알림 등록만 하고 차에 제어 명령은 보내지 않습니다. 고친 것: SYNC 칸 이름(mSyncDisp), 좌석 열선·통풍 옵션을 순정 음성 앱처럼 VR 알림으로 받기, 요소수 경고 조회 인자, 드라이브 모드 순정 알림 추가, 풍량 10 = AUTO, 바람 방향 6·7·9 이름, 값 찾기 기록기에 BCM·공조·VR·시스템 알림 포함. OBD 로 TPMS 가 안 나오는 차를 위해 헤드유닛이 직접 받는 TPMS 원래 값(getTpmsPress 등)도 기록합니다.
 
 ## 5W AA/CarPlay Widget 1.2.4
 
