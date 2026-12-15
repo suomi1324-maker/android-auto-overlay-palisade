@@ -37,7 +37,7 @@ public final class EventRecorder {
             "tm_hscan_service", "com.hkmc.micom.bcm", "com.hkmc.micom.datc",
             "com.hkmc.micom.cluster", "com.hkmc.micom.micomdata", "com.hkmc.micom.pgs",
             "com.hkmc.micom.hscanmicomservice", "com.hkmc.telematics.sports",
-            "com.hkmc.micom.vr", "com.hkmc.micom.system", // 1.2.5: 좌석 열선·통풍 알림, 드라이브 모드 알림
+            "com.hkmc.vr", "com.hkmc.micom.system", // 1.2.5: 좌석 열선·통풍 알림, 드라이브 모드 알림
     };
 
     /** 서비스 하나를 등록하기 직전마다 USB 에 남기는 진행 기록. 리셋되면 마지막 줄이 원인입니다. */

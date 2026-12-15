@@ -40,9 +40,9 @@ final class Live {
             {"com.hkmc.micom.bcm", "registerBCMListener",
                     "onDriveModeChanged,onDrvSeatHeaterStatusChanged,onAstSeatHeaterStatusChanged,onRLSeatHeaterStatusChanged,onRRSeatHeaterStatusChanged",
                     "int:dmBcm,seatEvDr,seatEvAs,seatEvRl,seatEvRr", ""},
-            // 1.2.5: 순정 음성 처리 앱이 쓰는 좌석 열선·통풍 알림 (com.hkmc.micom.vr addListener, IVRListener).
+            // 1.2.5: 순정 음성 처리 앱이 쓰는 좌석 열선·통풍 알림 (com.hkmc.vr addListener, IVRListener).
             // BCM 조회(getDrvSeatHeatOption 등)는 알림이 오기 전에는 0 이라 옵션이 "없음"으로 보였습니다.
-            {"com.hkmc.micom.vr", "addListener",
+            {"com.hkmc.vr", "addListener",
                     "onDrvSeatHeatOption,onDrvSeatHeatState,onAstSeatHeatOption,onAstSeatHeatState",
                     "int:vrDrvOpt,vrDrvSeat,vrAstOpt,vrAstSeat", ""},
             // 1.2.5: 드라이브 모드가 바뀔 때 오는 순정 알림 (ISystemService registerNModeListener).
