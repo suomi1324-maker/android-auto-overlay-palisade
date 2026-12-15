@@ -1,6 +1,12 @@
+## 5W AA/CarPlay Widget 1.2.7
+
+**Personal all-signals list widened from 548 to 607 stock getters (개인빌드 순정 신호 548 → 607개).** The filter that drops getters with control words now looks only at the first word after get/is/has, so status getters such as smart cruise control reaction speed and acceleration (`getAssistance_SCCReactionSpeed`, `getAssistance_SCCAcceleration`), seat heat options and air-con status are no longer dropped by mistake. Still no-argument getters only.
+
+개인빌드 순정 신호 목록을 548개에서 607개로 늘렸습니다. 제어 낱말을 거르는 규칙이 이름 가운데의 On·Off 까지 걸러 스마트 크루즈 반응 속도·가속, 시트 열선 옵션, 에어컨 상태 같은 조회 함수가 빠졌던 것을 고쳤습니다. 여전히 인자 없는 조회 함수만 읽습니다.
+
 ## 5W AA/CarPlay Widget 1.2.6
 
-**Personal builds only: read every stock signal, list only items that answer (개인빌드 전용: 순정 전체 신호 읽기, 값이 나온 항목만 표시).** Off unless the USB `palisade-obd.conf` holds `allsignals=yes`, so public installs behave exactly like 1.2.5. When on, the collector reads 548 no-argument stock getters taken from the stock firmware (`get`/`is`/`has` names only, nothing with control or personal-data words; no setters, no listener registration), 30 calls every 2 seconds, 0.3 s timeout per call, a slow getter is never called again, and nothing is read while the car is off. A getter is offered as a widget item (new "순정 신호" group, off by default) once it shows a real value or changes. After 5 minutes of watching, built-in items that never produced a value are hidden from the item list; OBD items and button/event items are never hidden, so testing with OBD switched off does not remove them.
+**Personal builds only: read every stock signal, list only items that answer (개인빌드 전용: 순정 전체 신호 읽기, 값이 나온 항목만 표시).** Off unless the USB `palisade-obd.conf` holds `allsignals=yes`, so public installs behave exactly like 1.2.5. When on, the collector reads 548 (607 from 1.2.7) no-argument stock getters taken from the stock firmware (`get`/`is`/`has` names only, nothing with control or personal-data words; no setters, no listener registration), 30 calls every 2 seconds, 0.3 s timeout per call, a slow getter is never called again, and nothing is read while the car is off. A getter is offered as a widget item (new "순정 신호" group, off by default) once it shows a real value or changes. After 5 minutes of watching, built-in items that never produced a value are hidden from the item list; OBD items and button/event items are never hidden, so testing with OBD switched off does not remove them.
 
 개인빌드(USB `palisade-obd.conf` 에 `allsignals=yes`)에서만 켜집니다. 순정 펌웨어에서 뽑은 인자 없는 조회 함수 548개(get/is/has, 제어·개인정보 낱말 제외)를 2초에 30개씩 읽기만 하고, 0.3초 안에 답이 없으면 다시 부르지 않으며, 시동이 꺼지면 멈춥니다. 값이 나오거나 바뀐 함수는 항목 "순정 신호" 묶음에 생기고(기본 끔), 5분 지켜본 뒤 값이 한 번도 안 나온 기본 항목은 목록에서 숨깁니다. OBD 항목과 버튼·사건 항목은 숨기지 않아 OBD 를 끄고 시험해도 사라지지 않습니다.
 
