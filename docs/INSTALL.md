@@ -92,7 +92,7 @@ This file holds your adapter's address: do not share or upload it.
 
 1. In **Widget items**, add items from the OBD groups (for example Boost, DPF soot load, Tyre pressure, Transmission oil temperature) and place them on a line.
 2. From then on the widget connects to the adapter by itself at every engine start.
-3. Tyre pressure and other manufacturer values find the module that answers on the first drive and remember it. Values your car never answers are hidden automatically.
+3. Tyre pressure tries six routes on the first drive (`22 C00B` and `22 C002` at 7A0, 770 and 7DF) and remembers the one that answers; other manufacturer values do the same. Values your car never answers are hidden automatically.
 
 | OBD status | Meaning and what to do |
 | --- | --- |
