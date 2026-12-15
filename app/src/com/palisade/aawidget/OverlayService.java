@@ -1915,12 +1915,17 @@ public class OverlayService extends Service {
     }
 
     private void renderMinis(VehicleState s, int full, boolean lowFuel, java.util.Set<String> hidden) {
+        java.util.Set<String> unsup = s.unsupported();
         for (Mini m : minis) {
             if (m.view == null) continue;
             String[] ks = miniKeys(prefs, m.n);
             for (int k = 0; k < MINI_SLOTS; k++) {
                 if (m.values[k] == null) continue;
                 String v = s.big(ks[k], full);
+                // 1.2.4: 이 차가 답하지 않는 항목(TPMS·확장 코드)은 작은 위젯에서 칸을 숨깁니다.
+                boolean gone = v == null && unsup.contains(ks[k]);
+                ((View) m.values[k].getParent()).setVisibility(gone ? View.GONE : View.VISIBLE);
+                if (gone) continue;
                 CharSequence cs = "camera".equals(ks[k]) ? CameraSign.cell(s) : null;
                 if (cs != null) m.values[k].setText(cs);
                 else m.values[k].setText(v == null ? "--" : v);

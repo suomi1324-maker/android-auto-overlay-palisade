@@ -24,6 +24,11 @@ public final class Elm {
 
     public interface Log { void line(String s); }
 
+    /** 1.2.4: 타이어 공기압 후보 경로 (헤더, DID). 모두 읽기 서비스 22. Live 도 이 순서를 씁니다. */
+    static final String[][] TPMS_PATHS = {
+            {"7A0", "C00B"}, {"770", "C00B"}, {"7DF", "C00B"},
+            {"7A0", "C002"}, {"770", "C002"}, {"7DF", "C002"}};
+
     /** 결과. */
     public static final class Result {
         public boolean adapterOk;        // ATZ 에 답이 옴
@@ -257,15 +262,17 @@ public final class Elm {
         }
         readDtcs(r.dtcStored, r.dtcPending, r.dtcPermanent);
         r.dtcRead = true;
-        // 타이어 공기압: 표준 OBD 에 없어 BCM 에 읽기(22 C00B)만 묻습니다. 끝나면 기본 헤더로 되돌립니다.
+        // 타이어 공기압: 표준 OBD 에 없어 읽기(22)만 묻습니다. 1.2.4: 차마다 답하는 곳이 달라 후보 경로를 모두 묻고
+        // 경로별 답을 그대로 남깁니다 (어느 경로가 답했는지 보고서에서 확인). 끝나면 기본 헤더로 되돌립니다.
         try {
-            cmd("ATSH7A0", 2000);
-            r.tpmsRaw = cmd("22C00B", 3000);
-            // 1.0.5: BCM 이 답하지 않으면 IBU(770)에도 같은 읽기를 물어 봅니다 (가솔린 실차 로그 2026-12-14: 7A0 NO DATA).
-            if (!r.tpmsRaw.replace(" ", "").toUpperCase(java.util.Locale.US).contains("62C00B")) {
-                cmd("ATSH770", 2000);
-                r.tpmsRaw = r.tpmsRaw.trim() + " | 770: " + cmd("22C00B", 3000);
+            StringBuilder t = new StringBuilder();
+            for (String[] hd : TPMS_PATHS) {
+                cmd("ATSH" + hd[0], 2000);
+                String a = cmd("22" + hd[1], 3000);
+                if (t.length() > 0) t.append(" | ");
+                t.append(hd[0]).append(' ').append(hd[1]).append(": ").append(a.trim());
             }
+            r.tpmsRaw = t.toString();
         } finally {
             cmd("ATSH7DF", 2000);
         }
@@ -361,9 +368,26 @@ public final class Elm {
             for (String s : r.noAnswer) o.append("  ").append(s).append('\n');
         }
         if (r.dtcRead) dtcReport(r, o);
-        o.append("\n== 타이어 공기압 (BCM 7A0, 없으면 IBU 770, 22 C00B 읽기)\n");
+        o.append("\n== 타이어 공기압 (경로별: 7A0·770·7DF 에 22 C00B, 22 C002 읽기)\n");
         o.append(r.tpmsRaw.isEmpty() ? "(묻지 않음)" : pretty(r.tpmsRaw)).append('\n');
         tpmsReport(r.tpmsRaw, o);
+        // 1.2.4: 위젯이 자동으로 찾은 경로 기록 (헤드유닛 상태 폴더)
+        for (String f : new String[]{"tpms-path", "tpms-probe.txt", "did-paths", "did-probe.txt"}) {
+            java.io.File x = new java.io.File("/data/local/tmp/palisade-obd", f);
+            if (!x.isFile()) continue;
+            o.append("\n== 자동 찾기 기록: ").append(f).append('\n');
+            try {
+                java.io.BufferedReader in = new java.io.BufferedReader(new java.io.FileReader(x));
+                try {
+                    String l;
+                    int n = 0;
+                    while ((l = in.readLine()) != null && n++ < 200) o.append(l).append('\n');
+                } finally {
+                    in.close();
+                }
+            } catch (java.io.IOException ignored) {
+            }
+        }
         tcuReport(r, o);
         ed05Report(r, o);
         o.append(String.format(Locale.US, "\n걸린 시간 %.1f초, 보낸 명령 %d개 (모두 읽기 전용 허용 목록 통과)\n", r.millis / 1000.0, r.commands));
@@ -371,6 +395,19 @@ public final class Elm {
 
     /** OBDb 배치(2020~2025년식)로 푼 바퀴별 값. bix 기준이 확실하지 않아 두 기준을 다 적습니다. */
     static void tpmsReport(String raw, StringBuilder o) {
+        // 1.2.4: 어느 경로가 답했는지 한 줄로
+        StringBuilder via = new StringBuilder();
+        for (String seg : (raw == null ? "" : raw).split(" \\| ")) {
+            int c = seg.indexOf(':');
+            if (c < 0) continue;
+            String path = seg.substring(0, c).trim(), body = seg.substring(c + 1).replace(" ", "");
+            String did = path.endsWith("C002") ? "C002" : "C00B";
+            int[] q = com.palisade.aawidget.collector.ObdParse.uds(body, null, did);
+            if (q == null) continue;
+            via.append(via.length() > 0 ? ", " : "").append(path)
+               .append(com.palisade.aawidget.collector.ObdParse.tpmsLayout(q) != null ? " (공기압 풀이 됨)" : " (답은 있으나 공기압 아님)");
+        }
+        o.append("답한 경로: ").append(via.length() > 0 ? via.toString() : "없음").append('\n');
         int[] p = com.palisade.aawidget.collector.ObdParse.uds(raw == null ? "" : raw.replace(" ", ""), null, "C00B");
         if (p == null) {
             o.append("풀이: 62 C00B 답 없음\n");
