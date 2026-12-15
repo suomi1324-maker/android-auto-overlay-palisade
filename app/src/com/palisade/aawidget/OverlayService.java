@@ -1960,7 +1960,7 @@ public class OverlayService extends Service {
         VehicleState s = state;
         String c = s == null ? null : s.climate();
         if (c == null) return;
-        c = c + (steerHeatOn(s) ? "|steer" : "") + (defrostOn(s) ? "|defrost" : "");
+        c = c + (defrostOn(s) ? "|defrost" : ""); // 1.3.8: steering heat no longer pops the panel
         String old = lastClimate;
         lastClimate = c;
         if (old == null || old.equals(c) || !shown || !prefs.getBoolean(K_AC_POP, true)) return;

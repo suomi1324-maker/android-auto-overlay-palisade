@@ -156,10 +156,9 @@ final class ClimatePanel extends View {
         float seatX = side + 30 * u;
         float tempX = seatX + (band ? 120 * u : 150 * u);
         float rSeatX = w - side - 30 * u, rTempX = rSeatX - (band ? 120 * u : 150 * u);
-        if (d.drvOpt) seat(c, seatX, cy, d.seatDrv, "운전석", "seatDrv", false);
-        else tempX = seatX + 40 * u;
-        if (d.astOpt) seat(c, rSeatX, cy, d.seatAst, "동승석", "seatAst", true);
-        else rTempX = rSeatX - 40 * u;
+        // 1.3.8: seats are not shown (형: no heated/ventilated seats on the popup)
+        tempX = seatX + 40 * u;
+        rTempX = rSeatX - 40 * u;
         temp(c, tempX, cy, d.drT, "운전석", "temp");
         if (d.dual && !d.sync) temp(c, rTempX, cy, d.psT, "동승석", "pstemp");
         else temp(c, rTempX, cy, d.drT, d.sync ? "SYNC" : "동승석", "pstemp");
@@ -167,7 +166,6 @@ final class ClimatePanel extends View {
         // center row
         float mid = w / 2;
         float gap = band ? 70 * u : 90 * u;
-        icon(c, mid - gap * 2.1f, cy - 6 * u, "wheel", d.steer, "핸들 열선", "htrstr");
         fan(c, mid, cy);
         icon(c, mid + gap * 1.9f, cy - 6 * u, "mode", true, modeName(d.mode), null);
         icon(c, mid + gap * 2.8f, cy - 6 * u, "intake", d.intake != null, d.intake == null ? "" : d.intake == 1 ? "내기" : "외기", null);
