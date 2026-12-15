@@ -1,3 +1,9 @@
+## 5W AA/CarPlay Widget 1.3.3
+
+**Climate popup fix, climate controls removed**
+- KR: 공조 팝업을 다시 그릴 때 배경이 투명해져 지도 위에 온도 글자만 뜨던 문제를 고쳤습니다 (그라디언트가 직전 색의 투명도를 물려받던 버그). 문 열림 팝업도 같이 고침. 공조 조절(에어컨·온도·풍량·시트·핸들 열선·김서림)은 실차에서 동작하지 않아 뺐습니다. 공조 팝업은 보기만 하고 터치는 아래 화면으로 넘어갑니다.
+- EN: Fixed the climate popup background turning transparent on redraw, which left only the temperatures floating over the map (gradients inherited the previous paint alpha). Same fix in the door popup. Climate controls (A/C, temperature, fan, seats, steering heater, defrost) did not work on the car and are removed; the climate popup is view-only and passes touches through.
+
 ## 5W AA/CarPlay Widget 1.3.2
 
 **Door, tailgate and hood open popup**

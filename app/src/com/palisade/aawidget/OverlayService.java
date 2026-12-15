@@ -2052,8 +2052,9 @@ public class OverlayService extends Service {
         acWant.put(k, new long[]{v, SystemClock.uptimeMillis() + 5000});
     }
 
+    /** 1.3.3: 공조 조절은 실차에서 안 먹혀 취소. 공조 팝업은 보기만 하고 터치는 아래로 넘깁니다. */
     private boolean acControls() {
-        return prefs.getLong(SettingsActivity.K_ALLSIG_FIRST, 0) > 0;
+        return false;
     }
 
     private int acLayout() {
