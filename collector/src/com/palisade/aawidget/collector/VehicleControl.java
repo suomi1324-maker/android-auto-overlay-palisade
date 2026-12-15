@@ -56,10 +56,72 @@ final class VehicleControl {
         }
     }
 
+    /**
+     * 1.2.8: climate set temperature through the stock telematics path, ITMUService.requestFATCTempSet(code).
+     * The stock TMUService only accepts codes 2..32 ("CELSIUS Temp"); code = (°C - 14) × 2, so 15.0 … 30.0 °C in 0.5 steps.
+     */
+    static String temp(String arg) {
+        if (!AllSignals.gate()) return "개인빌드 설정(allsignals=yes)이 없어 보내지 않았습니다.";
+        int code;
+        try {
+            code = Integer.parseInt(arg);
+        } catch (Throwable t) {
+            return "온도 값이 잘못됨: " + arg;
+        }
+        if (code < 2 || code > 32) return "온도 범위 밖 (15.0~30.0°C): " + arg;
+        try {
+            IBinder b = Main.getService("com.hkmc.micom.tmu");
+            if (b == null) return "requestFATCTempSet: 서비스 없음";
+            String desc = b.getInterfaceDescriptor();
+            Object proxy = Main.findClass(desc + "$Stub").getMethod("asInterface", IBinder.class).invoke(null, b);
+            Main.findClass(desc).getMethod("requestFATCTempSet", int.class).invoke(proxy, code);
+            System.err.println("aawidget: control requestFATCTempSet(" + code + ")");
+            return "보냄: requestFATCTempSet(" + code + ") = " + (14 + code / 2.0) + "°C";
+        } catch (NoSuchMethodException e) {
+            return "requestFATCTempSet: 이 헤드유닛에 없는 함수";
+        } catch (Throwable t) {
+            Throwable x = t.getCause() != null ? t.getCause() : t;
+            return "requestFATCTempSet: 실패 " + x.getClass().getSimpleName();
+        }
+    }
+
+    /**
+     * 1.2.8: front seat heat/vent through the stock voice path, IVRService.set_FLSeatHeatVRcmd_Cmd_AVN / set_FRSeatHeatVRcmd_Cmd_AVN
+     * (CAN signal HU_FLSeatHeatVRcmd / HU_FRSeatHeatVRcmd). Values follow the seat state the car reports:
+     * 2 = off (the stock voice app's fallback), 3..5 = vent 1..3, 6..8 = heat 1..3 (the voice app's test signal is 6).
+     */
+    static String seat(boolean drv, String arg) {
+        if (!AllSignals.gate()) return "개인빌드 설정(allsignals=yes)이 없어 보내지 않았습니다.";
+        int v;
+        try {
+            v = Integer.parseInt(arg);
+        } catch (Throwable t) {
+            return "값이 잘못됨: " + arg;
+        }
+        if (v < 2 || v > 8) return "값 범위 밖 (2~8): " + arg;
+        String m = drv ? "set_FLSeatHeatVRcmd_Cmd_AVN" : "set_FRSeatHeatVRcmd_Cmd_AVN";
+        try {
+            IBinder b = Main.getService("com.hkmc.vr");
+            if (b == null) return m + ": 서비스 없음";
+            String desc = b.getInterfaceDescriptor();
+            Object proxy = Main.findClass(desc + "$Stub").getMethod("asInterface", IBinder.class).invoke(null, b);
+            Main.findClass(desc).getMethod(m, int.class).invoke(proxy, v);
+            System.err.println("aawidget: control " + m + "(" + v + ")");
+            return "보냄: " + m + "(" + v + ")";
+        } catch (NoSuchMethodException e) {
+            return m + ": 이 헤드유닛에 없는 함수";
+        } catch (Throwable t) {
+            Throwable x = t.getCause() != null ? t.getCause() : t;
+            return m + ": 실패 " + x.getClass().getSimpleName();
+        }
+    }
+
     /** "ac 1" / "trunk 0" … */
     static String handle(String line) {
         if (!AllSignals.gate()) return "개인빌드 설정(allsignals=yes)이 없어 보내지 않았습니다.";
         String[] p = line.split("\\s+");
+        if (p.length == 2 && p[0].equals("temp")) return temp(p[1]);
+        if (p.length == 2 && (p[0].equals("seatdrv") || p[0].equals("seatast"))) return seat(p[0].equals("seatdrv"), p[1]);
         if (p.length != 2 || !(p[1].equals("0") || p[1].equals("1"))) return "알 수 없는 명령: " + line;
         String[] c = null;
         for (String[] x : CMDS) if (x[0].equals(p[0])) c = x;

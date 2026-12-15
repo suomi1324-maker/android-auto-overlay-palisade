@@ -601,6 +601,91 @@ public class SettingsActivity extends Activity {
             }
             addBtnRow(c, on, off);
         }
+        // 시트 열선·통풍 (앞 두 자리): 순정 음성 앱이 쓰는 값 그대로. 2 끔, 3~5 통풍 1~3, 6~8 열선 1~3.
+        String[][] seats = {{"seatdrv", "운전석 시트"}, {"seatast", "동승석 시트"}};
+        String[][] lv = {{"2", "끔"}, {"3", "통풍1"}, {"4", "통풍2"}, {"5", "통풍3"}, {"6", "열선1"}, {"7", "열선2"}, {"8", "열선3"}};
+        for (final String[] st : seats) {
+            TextView name = small(st[1] + " (통풍·열선)");
+            name.setPadding(0, dp(10), 0, 0);
+            c.addView(name);
+            LinearLayout r = null;
+            for (int i = 0; i < lv.length; i++) {
+                final String[] l = lv[i];
+                Button bt = outBtn(l[1]);
+                final String cmd = st[0] + " " + l[0];
+                final String label = st[1] + " " + l[1];
+                bt.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        res.setText(label + " 보내는 중…");
+                        new Thread(new Runnable() {
+                            public void run() {
+                                final String rr = sendFor(47829, cmd, 3000);
+                                final String t = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
+                                runOnUiThread(new Runnable() {
+                                    public void run() {
+                                        res.setText(label + ": " + rr + " (" + t + ")");
+                                    }
+                                });
+                            }
+                        }).start();
+                    }
+                });
+                if (i % 4 == 0) {
+                    r = row();
+                    c.addView(r, new LinearLayout.LayoutParams(-1, -2));
+                }
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+                lp.topMargin = dp(8);
+                lp.rightMargin = dp(6);
+                r.addView(bt, lp);
+            }
+        }
+        // 온도: 15.0~30.0°C, 0.5 단위. 고른 뒤 "온도 보내기"를 눌러야 보냅니다.
+        final TextView tv = small("");
+        tv.setPadding(0, dp(10), 0, 0);
+        c.addView(tv);
+        final int[] code = {prefs.getInt("ctlTempCode", 16)}; // 16 = 22.0°C
+        final Runnable show = new Runnable() {
+            public void run() {
+                tv.setText("설정 온도 " + (14 + code[0] / 2.0) + "°C  (보내기를 눌러야 바뀝니다)");
+            }
+        };
+        show.run();
+        Button dn = outBtn("▼ 0.5"), up = outBtn("▲ 0.5");
+        dn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (code[0] > 2) code[0]--;
+                show.run();
+            }
+        });
+        up.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (code[0] < 32) code[0]++;
+                show.run();
+            }
+        });
+        addBtnRow(c, dn, up);
+        Button sendT = outBtn("온도 보내기");
+        sendT.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                prefs.edit().putInt("ctlTempCode", code[0]).apply();
+                final String label = "온도 " + (14 + code[0] / 2.0) + "°C";
+                final String cmd = "temp " + code[0];
+                res.setText(label + " 보내는 중…");
+                new Thread(new Runnable() {
+                    public void run() {
+                        final String r = sendFor(47829, cmd, 3000);
+                        final String t = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
+                        runOnUiThread(new Runnable() {
+                            public void run() {
+                                res.setText(label + ": " + r + " (" + t + ")");
+                            }
+                        });
+                    }
+                }).start();
+            }
+        });
+        addBtnRow(c, sendT, null);
     }
 
     private void buildCheck() {
