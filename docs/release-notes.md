@@ -1,3 +1,10 @@
+## 5W AA/CarPlay Widget 1.3.8
+
+**공조 팝업에서 시트·핸들 열선 제거 / Seats and steering heat removed from the climate popup**
+
+- 공조 팝업에 운전석·동승석 열선/통풍 시트와 핸들 열선을 그리지 않고, 이 값이 바뀌어도 팝업이 뜨지 않습니다. 온도·풍량·바람 방향·내외기·AUTO·A/C·SYNC·김서림만 남습니다.
+- The climate popup no longer shows seat heat/vent or steering-wheel heat, and changes to them no longer open it.
+
 ## 5W AA/CarPlay Widget 1.3.7
 
 **드라이브 모드 즉시 반영 · 공조 팝업 조절 표시 제거 / Instant drive-mode update, no control marks on the climate popup**

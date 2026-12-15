@@ -841,7 +841,7 @@ public final class VehicleState {
         }
         Boolean sy = climateSync();
         if (sy != null && sy) p.add("SYNC");
-        p.addAll(seatHeat());
+        // 1.3.8: seat heat/vent no longer part of the climate popup trigger
         if (p.isEmpty()) return null;
         StringBuilder b = new StringBuilder();
         for (String x : p) b.append(b.length() > 0 ? " · " : "").append(x);
