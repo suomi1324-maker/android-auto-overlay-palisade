@@ -1,3 +1,9 @@
+## 5W AA/CarPlay Widget 1.3.4
+
+**Personal-build experiments removed**
+- KR: 실차에서 동작하지 않은 시험 기능을 모두 뺐습니다: 문·트렁크 열림 팝업, 차량 제어(트렁크·비상등 버튼), 순정 전체 신호("순정 신호" 묶음, 정보 요청 포함), 방향지시등 팝업. 수집기는 이 기능들을 더 이상 시작하지 않습니다. 공조 팝업(보기 전용)은 그대로입니다.
+- EN: Removed every experiment that did not work on the car: the door and tailgate popup, vehicle controls (tailgate and hazard buttons), the full stock-signal scan ("stock signals" group, including info requests) and the turn-signal popup. The collector no longer starts them. The view-only climate popup stays.
+
 ## 5W AA/CarPlay Widget 1.3.3
 
 **Climate popup fix, climate controls removed**
