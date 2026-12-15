@@ -1388,6 +1388,13 @@ public class SettingsActivity extends Activity {
         // 공조
         if (prefs.getLong(K_ALLSIG_FIRST, 0) > 0) // 1.2.9 개인빌드
             addPosRows(card(popupBox, 2, "방향지시등 · 비상등", "켜지면 방향 화살표가 깜빡입니다 (조회만)", popupSwitch(OverlayService.K_TURN_POP, true)), "turn");
+        // 1.3.2 문 열림
+        LinearLayout door = card(popupBox, 2, "문 · 트렁크 열림", "열려 있는 동안 그 곳을 그림으로 · 주행 중 빨강, P 주황", popupSwitch(OverlayService.K_DOOR_POP, true));
+        LinearLayout doorSnd = row();
+        doorSnd.addView(rowLabel("주행 중 음성 안내"), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        doorSnd.addView(popupSwitch(OverlayService.K_DOOR_SOUND, true));
+        door.addView(doorSnd);
+        addPosRows(door, "door");
         LinearLayout ac = card(popupBox, 2, "공조", "풍량 · 바람 방향 · AUTO · A/C 가 바뀌면 4초", popupSwitch(OverlayService.K_AC_POP, true));
         final boolean personal = prefs.getLong(K_ALLSIG_FIRST, 0) > 0;
         final int lay = prefs.getInt(OverlayService.K_AC_LAYOUT, personal ? 1 : 0);

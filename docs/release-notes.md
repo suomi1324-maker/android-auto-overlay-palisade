@@ -1,3 +1,9 @@
+## 5W AA/CarPlay Widget 1.3.2
+
+**Door, tailgate and hood open popup**
+- KR: 문·트렁크·보닛이 열려 있으면 차를 위에서 본 그림에 열린 곳을 그린 팝업을 닫힐 때까지 띄웁니다. 주행 중(P 아님)은 빨강 + 음성 한 번, P 상태는 주황 그림만. 설정 → 팝업 → "문 · 트렁크 열림"에서 끄기, 음성 끄기, 위치 조절. 값은 순정 BCM 알림 onDoorAllStateChanged 에서 받습니다 (열림 = 1).
+- EN: While a door, the tailgate or the hood is open, a popup shows a top-down car with the open part drawn until it closes. Red with one voice alert while driving (not in P), amber picture only in P. Settings → Popups → "Doors · tailgate" toggles it, the voice and its position. Read from the stock BCM onDoorAllStateChanged callback (open = 1).
+
 ## 5W AA/CarPlay Widget 1.3.1
 
 **New climate panel (새 공조 팝업).** The climate popup is redrawn in a dark-glass style: large thin temperatures on both sides, line icons for the steering-wheel heater, fan, airflow and intake, and AUTO · A/C · SYNC · defroster as text toggles with a glowing bar when on. It can be a band, half the screen (top or bottom) or the full screen, with the size setting on top. In personal builds the panel is touchable and works as a control panel: ︿/﹀ on the temperature, − / + for the fan (test: `IDATCService.setFrontClimateControl(5, level)`, which no stock app on this firmware sends), the seat in the middle with ▲ for heat 1–3 and ▼ for vent 1–3 (tap the seat for off), and tap to toggle the steering-wheel heater, A/C and defroster. Touches on the panel stay on the panel; the rest of the screen still works. A short notice at the top says what was changed and that part glows.
