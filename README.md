@@ -2,68 +2,103 @@
 
 **English** · [한국어](README.ko.md)
 
-Shows your car's status as a small widget on top of Android Auto.
+A NEMESIS package for the Gen5W head unit (Android 4.4) in the Hyundai Palisade LX2. It draws a **small vehicle status widget on top of Android Auto and CarPlay**, with values from the car's own services and, optionally, a Bluetooth OBD2 adapter.
 
-![Status widget example](docs/preview.png)
+Current version: **1.4.3** · [Releases](../../releases) · [Installation guide](docs/INSTALL.md) · [Changes](docs/release-notes.md)
 
-![Widget pages in English](docs/pages-en.png)
+![Digital theme over Android Auto](docs/images/en/preview.png)
 
-![Section control and speed camera (stock navi)](docs/camera.png)
+![Drive-mode colours](docs/images/en/drive-modes.png)
 
-![Media popup: three designs](docs/media.png)
+![Climate popup: strip, half screen, full screen](docs/images/en/climate-popup.png)
 
-![Digital cluster theme (hide and one-tap restore)](docs/cluster.png)
+![Tyre pressure cell](docs/images/en/tpms.png)
 
-![Choosing the line for each item](docs/lines.png)
+![Warnings and DPF regeneration prediction](docs/images/en/alerts.png)
 
-![Text colour, background colour, transparency and window size](docs/style.png)
+![Settings](docs/images/en/settings.png)
 
-![Warning popup](docs/alert.png)
+_The images are drawings of the real screens. The background stands in for Android Auto and the numbers are sample values._
 
-![Settings in tabs with text size per line](docs/settings.png)
+## What it shows
 
-_Example images: the background is a simplified drawing of the Android Auto screen, and the box is this app's status widget. Numbers are sample values. The older images show the Korean interface; English can be chosen in the settings since 0.3.19._
+### Vehicle values (no adapter needed)
+Range, fuel level (estimated from range, with a "full tank" calibration), driver and passenger set temperature, outside temperature, coolant temperature, engine RPM, 12 V battery, gear P/R/N/D, speed, drive mode (Comfort / Eco / Sport / Smart), parking brake, recirculation or fresh air, A/C, AUTO, SYNC, odometer, trip distance and drive time.
 
-A NEMESIS package for the Gen5W head unit (Android 4.4, Hyundai Palisade LX2 with NEMESIS installed) that draws a **small vehicle status window over the Android Auto screen**.
+### Warnings
+Seat belt, low fuel, washer fluid, open windows, urea (DEF), tyre pressure, engine oil and DPF regeneration. A new warning also opens a popup in the middle of the screen; DPF regeneration can be announced by voice.
 
-## Features
+### Bluetooth OBD2 values (optional, read-only)
+Boost, fuel rate, intake temperature, instant economy, engine load, throttle, air flow, rail pressure, EGR, ECU voltage, torque, exhaust and DPF temperatures, DPF soot load and differential pressure, distance since regeneration, regeneration count, transmission oil temperature, tyre pressures and temperatures, 12 V battery health and charge, fuel temperature and the engine ECU's gear number.
 
-- **Vehicle values**: range, fuel (estimated from range), A/C set temperature, outside temperature, coolant temperature, engine RPM, 12V battery, gear P/R/N/D, speed, drive mode, parking brake, seat heating/ventilation, odometer, trip distance and times.
-- **Warnings**: seat belt, low fuel, washer fluid, open windows, urea (DEF), tyre pressure, engine oil, DPF regeneration. A new warning also pops up in the middle of the screen for 5 seconds, and DPF regeneration can be announced by voice.
-- **Optional Bluetooth OBD (ELM327, read-only)**: boost, fuel rate, intake temperature, instant economy, load, throttle, MAF, rail pressure, EGR, ECU voltage, torque, DPF and exhaust temperature, ATF temperature, tyre pressures and temperatures, 12V battery health/charge, DPF record (distance since regeneration, differential pressure, regeneration count), fuel temperature, crank torque, and the gear number from the engine ECU when the car provides it. Put the adapter's address in `palisade-obd.conf` (`mac=...`) on the USB stick.
-- **Widget pages (1-3)**: give every item a page and a line (big line, line 2, line 3 or off; up to 3 values per line) and flip pages with the ◀ ▶ buttons under the widget. Warnings show on every page.
-- **Themes**: Default, Glass, Ring gauge, One-line capsule, Cluster, Tiles and Stock, plus text and background colour, transparency (0-100%), window size (60-140%), text size per line, a draggable position and small extra widgets.
-- **Language**: 한국어 (default) or English, under Settings → Basic → Language. Spoken alerts stay in Korean.
+- **Tyre pressure** is read from whichever module answers (7A0, then 770, then broadcast). The answering route is remembered, so the next start is fast. Other manufacturer values (`22` reads) are found the same way; values the car never answers are hidden.
+- **DPF regeneration prediction (diesel)**: the soot level at each of the last three regenerations is learned automatically. When the soot load gets close to that average, you get a voice message, a popup and a warning line ("DPF regeneration soon"). Each of the three can be switched off, and the average can be reset under *Check · Diagnose*.
 
-Tap the widget to shrink/enlarge it, drag it to move it, and long-press it to open the settings.
+## Layout and look
 
-The app only **reads** values from the stock vehicle services and the OBD adapter and never changes any vehicle setting. OBD commands are limited to an allowlist of adapter setup, Mode 01 current values and a few read-only manufacturer data requests (`22` reads). Vehicle values are exchanged only inside the head unit (127.0.0.1) and are never sent anywhere else. **No data is sent to the internet or to any server**: OBD check results, drive logs and diagnostic logs are stored only on the head unit and your USB stick, and the developer collects no user data. The one exception to read-only is the trouble-code clear, which runs only when you press it yourself in Settings → Advanced.
+- **Up to five lines, four items per line**: a big line plus lines 2 to 5. Every item gets a page (up to three pages, flipped with ◀ ▶) and a line.
+- **Drag to arrange**: in *Widget items*, long-press an item and drag it to change its order or move it to another line.
+- **14 themes**, including **Digital**: very thin large numerals, labels above values, a glow line along the top, thin gauges (fuel, battery, coolant) and trend lines (economy), and two-row chips on lines 2 to 5.
+- **Drive-mode colours**: the glow line, labels, gauges and trend lines take the colour of the current drive mode (Comfort blue, Eco green, Sport red, Smart purple by default). Each colour can be changed, or the feature turned off.
+- Text and background colour, transparency (0–100 %), window size, text size per line, width to fit Android Auto's media card, and small extra widgets.
+- **Language**: the settings screen and the widget text each have their own language (Korean or English). Spoken alerts are in Korean.
 
-## Layout
+## Popups
 
-| Folder | Contents |
+- **Climate popup (view only)**: opens when the climate settings change and shows both temperatures, fan level, air direction, recirculation or fresh air, AUTO, A/C, SYNC and defrost. Choose strip, half screen or full screen.
+- **Warning popup**, **DPF popup**, **section control and speed camera** (from the stock navigation) and **media popup**.
+- Every popup's position and display time can be changed; time 0 keeps it on screen.
+
+## Using it
+
+| Action | Result |
 | --- | --- |
-| `collector/` | Collector running as root (app_process). Calls only argument-free getters and status callbacks of the stock binder services |
-| `app/` | Widget app (API 19): overlay window and settings screen |
-| `obd/` | Bluetooth OBD reader: one-off check report and live values, with a command allowlist |
-| `package/` | NEMESIS 1.1 package definition and install/uninstall scripts |
-| `hmgapi-shortcut/` | HMG-API mod adding a stock-menu and star (★) button shortcut. Ships inside the widget package and is installed with it when HMG-API is present |
-| `test/` | Tests that run on a PC against fake vehicle services |
+| Tap the widget | Small / large |
+| Drag the widget | Move it |
+| Long-press the widget | Open settings |
+| ◀ ▶ under the widget | Change page |
+
+Settings has seven sections in a scrollable side menu: **Vehicle · OBD**, **Widget items**, **Popups**, **Small widgets**, **Look**, **General** and **Check · Diagnose**.
+
+## Read-only and privacy
+
+- The app only **reads** values from the stock vehicle services and the OBD adapter and never changes a vehicle setting. OBD commands are limited to an allowlist: adapter setup, Mode 01 current values and read-only manufacturer requests (`22`). The only exception is *clear trouble codes*, which runs only when you press it.
+- Values are exchanged only inside the head unit (127.0.0.1). **Nothing is sent to the internet or to any server.** OBD reports and diagnostic logs are saved only on the head unit and your USB stick. The developer collects no data.
+
+## Vehicle status for other packages
+
+The collector publishes everything it reads, so other NEMESIS packages can use it without reading the car themselves:
+
+- File: `/data/local/tmp/nemesis/vstatus.json` (flat JSON, written atomically, readable by all)
+- Socket: `127.0.0.1:47828` (connect and read the same JSON)
+
+Field list: [docs/vstatus-bridge.md](docs/vstatus-bridge.md).
 
 ## Install
 
-**Step-by-step installation, usage and Bluetooth OBD2 adapter setup: [docs/INSTALL.md](docs/INSTALL.md).**
+**Step by step, including the Bluetooth OBD2 adapter: [docs/INSTALL.md](docs/INSTALL.md).**
 
-Unzip `palisade-aawidget-usb-<version>.zip`, copy its contents to the root of a FAT32 USB stick and plug it in; NEMESIS installs it. `palisade.aawidget-<version>.zip` is the bare package for the NEMESIS package portal.
+In short: unzip `palisade-aawidget-usb-<version>.zip` to the root of a FAT32 USB stick and plug it in; NEMESIS installs it. `palisade.aawidget-<version>.zip` is the bare package for the NEMESIS package portal. Updating keeps your settings.
+
+## Repository layout
+
+| Folder | Contents |
+| --- | --- |
+| `collector/` | Collector running as root (app_process). Calls only argument-free getters and status callbacks of the stock binder services, and publishes the vehicle status bridge |
+| `app/` | Widget app (API 19): overlay, popups and settings |
+| `obd/` | Bluetooth OBD reader: one-off check report and live values, with a command allowlist |
+| `package/` | NEMESIS 1.1 package definition and install/uninstall scripts |
+| `hmgapi-shortcut/` | HMG-API mod adding a stock-menu and star (★) button shortcut, installed with the widget when HMG-API is present |
+| `test/` | Tests that run on a PC against fake vehicle services |
 
 ## Build
 
-GitHub Actions builds every push. The APK signing key is not in the repository; Actions reads it from the `APK_SIGN_KEY_PEM` secret. To build yourself, make your own key, pass it with `SIGN_KEY=key.pem sh build.sh`, and replace `sign/release-cert.pem` with that key's certificate. (With a different key, uninstall the existing install before installing yours.)
+GitHub Actions builds and signs every push. The signing key is not in the repository; Actions reads it from the `APK_SIGN_KEY_PEM` secret. To build yourself, make your own key, run `SIGN_KEY=key.pem sh build.sh`, and replace `sign/release-cert.pem` with your key's certificate. An APK signed with a different key needs the existing install removed first.
+
+## Version numbers
+
+1.0.0 is the first public version. The last digit runs from 1 to 9; after 9 the middle digit goes up (1.2.9 → 1.3.0). Every change is listed in [docs/release-notes.md](docs/release-notes.md).
 
 ## Disclaimer
 
 This is an unofficial modification. Behaviour may differ between cars and head unit software versions, and you use it at your own risk. Do not operate it while driving.
-
-## Version numbers
-
-1.0.0 is the first public version. The last digit runs from 1 to 9; after 9 the middle digit goes up (1.0.9 is followed by 1.1.0). Changes are listed in [docs/release-notes.md](docs/release-notes.md).

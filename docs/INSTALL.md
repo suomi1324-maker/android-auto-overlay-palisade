@@ -2,140 +2,139 @@
 
 **English** · [한국어](INSTALL.ko.md)
 
-This guide is for 5W AA/CarPlay Widget 1.0.0 (the 1.0.1 beta option is in 4-6).
+This guide is for 5W AA/CarPlay Widget **1.4.3**.
 
 ## 1. What you need
 
 | Item | Notes |
 | --- | --- |
-| Car | Hyundai Palisade LX2 with a Gen5W head unit (Android 4.4) |
-| NEMESIS | NEMESIS must already be installed on the head unit. This app installs as a NEMESIS package. |
-| USB stick | Formatted FAT32. Leave it plugged in after installing: OBD check results are saved to it. |
-| Bluetooth OBD2 adapter (optional) | ELM327-compatible, **Bluetooth Classic (SPP)**. For example OBDLink, Vgate iCar or vLinker: names containing OBD, ELM, Vgate or vLinker. Bluetooth LE-only and Wi-Fi adapters do not work for the widget's live values. |
+| Car | Hyundai Palisade LX2 with a Gen5W head unit (Android 4.4). Diesel and petrol both work; some values (DPF, urea, rail pressure) exist only on the diesel. |
+| NEMESIS | Must already be installed on the head unit. The widget installs as a NEMESIS package. |
+| USB stick | Formatted FAT32. Leave it plugged in after installing: OBD reports and diagnostic files are saved to it. |
+| Bluetooth OBD2 adapter (optional) | ELM327-compatible, **Bluetooth Classic (SPP)**, e.g. OBDLink, Vgate iCar or vLinker. Bluetooth LE-only and Wi-Fi adapters do not work. |
 
-Without an OBD adapter the overlay still works with the car's own values (range, outside temperature, gear, warnings and so on). The adapter is needed only for extra values such as boost, DPF and tyre pressure.
+Without an adapter the widget still shows the car's own values (range, temperatures, gear, drive mode, warnings, climate popup). The adapter adds boost, DPF, tyre pressure and the other OBD values.
 
-## 2. Installing the overlay
+## 2. Install or update
 
-1. Download `palisade-aawidget-usb-<version>.zip` from the GitHub release.
+1. Download `palisade-aawidget-usb-<version>.zip` from the [latest release](../../../releases/latest).
 2. Unzip it to the **root of the USB stick**. The root must look like this:
    ```
    NEMESIS.data
    packages/palisade.aawidget.zip
    ```
-3. Start the car (or switch to IGN ON) and wait for the head unit to finish booting, then plug in the USB stick. NEMESIS finds the package and installs it. Follow the NEMESIS prompts on screen.
-4. When it is done, a "안드로이드 오토 상태 창 설치됨" (installed) notice appears. If HMG-API is installed, an "5W AA/CarPlay Widget" shortcut is also added to the stock menu.
-5. Start Android Auto. The overlay appears on top of it.
+3. Start the car and wait until the head unit has finished booting, then plug in the USB stick. NEMESIS finds the package and installs it; follow its prompts.
+4. When it is done, a notice appears. If HMG-API is installed, a "5W AA/CarPlay Widget" shortcut is also added to the stock menu.
+5. Start Android Auto or CarPlay. The widget appears on top.
 
-Updating works the same way. Your settings (items, lines, size, position) are kept.
+Updating works the same way and keeps your settings (items, lines, theme, colours, positions).
 
-Removing: remove "Palisade 안드로이드 오토 상태 창" in the NEMESIS package manager.
+`palisade.aawidget-<version>.zip` is the same package without the USB wrapper, for the NEMESIS package portal.
 
-## 3. Using the overlay
+To remove it, uninstall "5W AA/CarPlay Widget" in the NEMESIS package manager.
+
+## 3. Using the widget
 
 | Action | Result |
 | --- | --- |
 | Tap the widget | Small / large |
 | Drag the widget | Move it |
 | Long-press the widget | Open settings |
-| ◀ ▶ under the widget | Change page (when you use 2 or 3 pages) |
+| ◀ ▶ under the widget | Change page (with 2 or 3 pages) |
 
-Settings has four tabs. Switch the language to English in the first tab under "언어 / Language".
+### Settings
 
-- **Default**: language (한국어/English), display mode, theme, widget width (fit to media panel), number of pages, fuel settings.
-- **Items**: only the items that are on, page by page. Pick a line (large, second, third) for each, or ✕ to turn it off. "+ Add item" adds items; "Turn all items off" clears everything so you can turn on just the ones you want.
-- **Look**: text colour, background colour, transparency, window size, text size per line.
-- **Advanced**: OBD check, clear trouble codes, event recording, voice alerts.
+The side menu scrolls; the last sections are further down.
 
-To fit the widget over Android Auto's media panel, set "Widget width" in the Default tab to the panel's width and drag the widget over the top of the media card. The playback controls below stay visible.
+| Section | What is there |
+| --- | --- |
+| **Vehicle · OBD** | Car and engine type, OBD connection on/off, adapter search and address, adapter sleep after engine off |
+| **Widget items** | Pages, and the items on each line. Long-press an item and drag it to reorder or move it to another line (big line and lines 2–5, up to 4 per line). ✕ turns an item off |
+| **Popups** | Climate popup (strip / half / full), warning, DPF, speed camera and media popups: on/off, position and display time (0 = stay) |
+| **Small widgets** | Extra small windows |
+| **Look** | Theme (14, including Digital), text and background colour, transparency, size, width, text size per line, drive-mode colours, small value colour, widget text language |
+| **General** | Settings language (언어 / Language), display mode, corner position, fuel 100 % calibration, voice alerts |
+| **Check · Diagnose** | Collector status, live values, DPF regeneration average and reset, cluster value finder, OBD check, clear trouble codes, media diagnostics |
 
-## 4. Connecting a Bluetooth OBD2 adapter
+**Fitting the media card**: set *Look → Widget width* to the width of Android Auto's media card and drag the widget over the top of the card. The playback buttons stay visible.
 
-### 4-1. Find the adapter's address
+**Languages**: *General → 언어 / Language* changes the settings screen. *Look → Drive-mode colours · labels → Widget text language* changes only the widget and popups.
 
-You need the adapter's Bluetooth address (MAC, in the form `00:11:22:33:44:55`). Use whichever is easiest:
+## 4. Bluetooth OBD2 adapter
 
-- The address printed on the adapter or its box.
-- On an Android phone, with the adapter plugged into the car: Bluetooth scan, then tap the adapter's name to see its address (or use the device list of an app such as "Serial Bluetooth Terminal").
-- The device information screen in the adapter maker's app.
+### 4-1. Choose the adapter
 
-If the adapter's name contains OBD, ELM, Vgate, vLinker or iCar, it can be found without the address, but writing the address is more reliable.
+Easiest: **Settings → Vehicle · OBD → Search for adapter (about 20 s)**. Nearby devices are listed (★ = looks like an OBD adapter); tap yours. You can also type the address with *Enter address*.
 
-> **From 1.0.1 beta**: instead of the USB file you can use Settings → Advanced → **OBD adapter (Bluetooth)**. "Search for adapter (~20 s)" lists nearby devices (★ = looks like an OBD adapter); tap one to choose it, or use "Enter address" to type the MAC. The chosen address is used before the USB config file. Then press "Run OBD check" once (4-3) to pair. With this, 4-2 is only needed when the PIN is not 1234 or 0000.
-
-### 4-2. Create the config file
-
-Create a text file named `palisade-obd.conf` in the root of the USB stick:
+Or put a file named `palisade-obd.conf` in the USB root:
 
 ```
 mac=00:11:22:33:44:55
 pin=1234
 ```
 
-- `mac=`: the adapter address from 4-1.
-- `pin=`: the adapter's pairing PIN. Most use `1234` or `0000`. If left empty, 1234 and then 0000 are tried.
-- The other keys (`scan`, `ble`, `pair`, `way`, `widget`) are normally not needed. `widget=no` turns off only the widget's live OBD reading. A commented example is in the package at `obd/conf/palisade-obd.conf.sample`.
+- `mac=`: the adapter's Bluetooth address (printed on it, or shown by a phone's Bluetooth scan).
+- `pin=`: the pairing PIN, usually `1234` or `0000`. Left empty, both are tried.
+- `widget=no` turns off only the widget's live OBD reading.
 
-This file contains your adapter's address: do not share the USB stick's contents or upload the file.
+This file holds your adapter's address: do not share or upload it.
 
-### 4-3. First connection (pairing)
+### 4-2. First connection
 
-1. Park and **start the engine** (values such as DPF and tyres need the engine running).
-2. Plug the adapter into the OBD2 port under the driver's side of the dashboard. Check that its light comes on.
-3. **Turn off Bluetooth on your phone, or disconnect the phone from the adapter.** The adapter accepts only one device at a time; if a phone OBD app is connected, the head unit cannot connect.
-4. Make sure the head unit's Bluetooth is on.
-5. With the USB stick holding `palisade-obd.conf` plugged in, long-press the widget to open settings, then **Advanced → Run OBD check**.
-6. Wait 1 to 5 minutes. The checker finds the adapter, pairs with the PIN, and reads supported PIDs, current values and fault codes once. A "OBD 점검: …" notice appears when it is done.
-7. Results are saved on the USB stick in `palisade-obd/obd-<date-time>/`. Addresses are partly masked.
+1. Park and **start the engine**.
+2. Plug the adapter into the OBD2 port under the driver's side of the dashboard.
+3. **Turn off Bluetooth on your phone** or disconnect it from the adapter. The adapter accepts one device at a time.
+4. Check that the head unit's Bluetooth is on.
+5. **Settings → Check · Diagnose → Run OBD check**. In 1 to 5 minutes the adapter is paired, the supported values and trouble codes are read once, and a notice appears.
+6. The report is saved on the USB stick in `palisade-obd/obd-<date-time>/` (addresses partly masked).
 
-### 4-4. Live values in the widget
+### 4-3. Live values
 
-1. In settings → **Items → + Add item**, turn on items from the "OBD engine", "Tyres · battery" and "DPF · DEF" groups (for example boost, DPF soot load, tyre pressure, transmission oil temperature).
-2. After pairing, the overlay connects to the adapter by itself every time you start the car. No button is needed.
-3. The widget's OBD status text tells you the connection state:
+1. In **Widget items**, add items from the OBD groups (for example Boost, DPF soot load, Tyre pressure, Transmission oil temperature) and place them on a line.
+2. From then on the widget connects to the adapter by itself at every engine start.
+3. Tyre pressure and other manufacturer values find the module that answers on the first drive and remember it. Values your car never answers are hidden automatically.
 
-| Status | Meaning and what to do |
+| OBD status | Meaning and what to do |
 | --- | --- |
-| OBD: connected | Working |
-| OBD: connecting to adapter | Wait a moment |
-| OBD: can't reach the adapter | Check the engine and adapter power, turn off phone Bluetooth, unplug and replug the adapter |
-| OBD: adapter connected, no reply from the car | Engine off, or the adapter is not fully seated |
-| OBD: the check package is using the adapter | An OBD check is running; live reading resumes by itself |
-| OBD: off in settings | Remove `widget=no` from `palisade-obd.conf` |
-| OBD: adapter unknown | Put `mac=` in `palisade-obd.conf` on the USB stick and run the OBD check once |
+| connected | Working |
+| connecting to adapter | Wait a moment |
+| can't reach the adapter | Check engine and adapter power, phone Bluetooth off, replug the adapter |
+| adapter connected, no reply from the car | Engine off, or the adapter is not fully seated |
+| the check package is using the adapter | An OBD check is running; live reading resumes by itself |
+| off in settings | Turn it on in Vehicle · OBD, or remove `widget=no` |
+| adapter unknown | Choose the adapter (4-1) and run the OBD check once |
+
+### 4-4. DPF regeneration prediction (diesel)
+
+Nothing to set up. Put *DPF soot load* on the widget if you want to see it. After three regenerations have been seen, you are warned when the soot load nears the learned average: voice, popup and warning line, each of which can be turned off. **Check · Diagnose → DPF regeneration timing** shows the average and the samples and has the reset button.
 
 ### 4-5. Clearing trouble codes (optional, manual only)
 
-Clearing trouble codes is the only clear command this app ever sends to the car, and only when you press it yourself.
-
-1. Park, **switch the engine off and turn the ignition on (IGN ON)**. Leave the adapter plugged in. With the USB stick plugged in, the codes are saved to it before clearing.
-2. Long-press the widget to open settings → **Advanced → Clear trouble codes**, then press "Clear" in the confirmation.
-3. The trouble codes are recorded first, then cleared once. Nothing is cleared while the engine runs or the car moves. A "OBD 고장코드 지우기: …" notice appears after 1 to 5 minutes.
-4. If the fault has not been fixed, the warning light comes back.
-
-Putting `palisade-obd-clear.txt` with a single `CLEAR` line in the USB root and pressing "Run OBD check" does the same clear (the older way; the file is renamed after use).
+1. Park, **engine off, ignition on**. Leave the adapter and the USB stick plugged in.
+2. **Check · Diagnose → Clear trouble codes**, then confirm.
+3. The codes are saved to USB first, then cleared once. Nothing is cleared while the engine runs or the car moves. If the fault is still there, the warning light comes back.
 
 ### 4-6. Cautions
 
-- An adapter left plugged in draws a little 12 V battery power with the engine off (the OBD port is always powered). Unplug it or use an extension cable with a switch if the car will stand for a long time. Adapters with automatic sleep are fine.
-- **Adapter sleep when engine off (beta, 1.0.1)**: turn it on in Settings → Advanced. Once the car stops answering after the engine is switched off, the adapter gets the sleep command (`AT LP`) and is not reconnected until the engine starts again. The command goes to the adapter only; nothing is sent to the car. Cheap clones may ignore it, so check that the adapter's light goes out after switching off.
-- Make sure it cannot catch your leg or the pedals.
+- An adapter left plugged in draws a little 12 V current with the engine off. Turn on *adapter sleep after engine off* (Vehicle · OBD), use an adapter with auto-sleep, or unplug it when the car stands for long.
+- Make sure the adapter cannot catch your leg or the pedals.
 - Do not use the settings while driving.
 
 ## 5. Read-only and privacy
 
-- The overlay only **reads** values from the car's own services and the OBD adapter. OBD commands are limited to an allowlist (adapter setup, Mode 01 current values, a few read-only manufacturer requests `22`). The only exception is the manual trouble-code clear in 4-5.
-- **No data is sent to the internet or to any server.** OBD check results, drive logs and diagnostic logs are stored only on the head unit and on your USB stick. The developer does not collect any user data.
-- Logs saved to USB have Bluetooth addresses partly masked.
+- The widget only **reads** from the car's own services and the OBD adapter. OBD commands are limited to an allowlist (adapter setup, Mode 01 values, read-only `22` requests). The only exception is the manual trouble-code clear in 4-5.
+- **No data is sent to the internet or to any server.** Reports and logs stay on the head unit and your USB stick. The developer collects nothing.
 
 ## 6. Troubleshooting
 
 | Problem | Check |
 | --- | --- |
-| Nothing installs when the USB stick is plugged in | The stick is FAT32, and `NEMESIS.data` and `packages/` are directly in the root (not inside another folder) |
-| Widget not shown in Android Auto | Restart the head unit once; check that Display mode in the Default tab is AA/CARPLAY |
-| Widget covers more than the media panel | Lower "Widget width" in the Default tab |
-| OBD check says it could not connect | Step 3 of 4-3 (phone Bluetooth off), replug the adapter, typo in `mac=`, check `pin=` |
-| Some OBD values show "--" | The car does not report that value, or the engine is off. Start the engine and wait 1–2 minutes |
+| Nothing installs from the USB stick | FAT32, and `NEMESIS.data` and `packages/` directly in the root |
+| No widget over Android Auto | Restart the head unit once; check *General → Display mode* |
+| A settings section is missing | Scroll the side menu down: Look, General and Check · Diagnose are below |
+| Settings suddenly in English | *General → 언어 / Language → 한국어*. The widget's own language is under Look |
+| Widget covers more than the media card | Lower *Look → Widget width* |
+| Some OBD values show "--" or are missing | The car does not report that value, or the engine is off. Values the car never answers are hidden |
+| Climate popup does not open | *Popups → Climate popup* is on, and the climate setting actually changed |
 
-This is an unofficial modification. It may behave differently with other car or head unit software versions. Use at your own risk.
+This is an unofficial modification. It may behave differently with other cars or head unit software. Use at your own risk.
