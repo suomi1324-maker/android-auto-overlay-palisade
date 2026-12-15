@@ -593,22 +593,17 @@ public class OverlayService extends Service {
         l.setGravity(Gravity.CENTER_HORIZONTAL);
         LinearLayout.LayoutParams fill = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
-        if (theme.digital) { // 1.4.0: 알약 칩, 이름표(포인트색)를 값 앞에
-            c.setOrientation(LinearLayout.HORIZONTAL);
-            c.setGravity(Gravity.CENTER);
+        if (theme.digital) { // 1.4.3: 둥근 칩, 이름표(포인트색) 위·값 아래 (옆으로 붙이면 값이 잘렸음, 형 실차 사진)
             GradientDrawable pill = new GradientDrawable();
             pill.setColor(0x0DFFFFFF);
             pill.setStroke(Math.max(1, px(1)), 0x17FFFFFF);
-            pill.setCornerRadius(px(14)); // 1.4.1: 키 큰 칸(TPMS)이 원이 되지 않게
+            pill.setCornerRadius(px(12));
             c.setBackgroundDrawable(pill);
-            c.setPadding(px(12), px(5), px(12), px(5));
+            c.setPadding(px(6), px(4), px(6), px(5));
             l.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(11 * fs(line)));
-            l.setPadding(0, 0, px(8), 0);
             value.setTypeface(Typeface.DEFAULT);
-            LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            wl.gravity = Gravity.CENTER_VERTICAL;
-            c.addView(l, wl);
-            c.addView(value, new LinearLayout.LayoutParams(wl));
+            c.addView(l, fill);
+            c.addView(value, new LinearLayout.LayoutParams(fill));
             if (label.length() > 0) chipLabels.add(l);
             else l.setVisibility(View.GONE);
             return c;
@@ -631,7 +626,7 @@ public class OverlayService extends Service {
 
     /** 칸 안에 들어가게 글자를 줄입니다. */
     private void fitCell(TextView tv, String v, float designSize) {
-        float base = px(designSize), inner = cellW - px(10);
+        float base = px(designSize), inner = cellW - px(theme != null && theme.digital ? 26 : 10); // 1.4.3: 칩 여백만큼 더 좁게
         android.graphics.Paint p = new android.graphics.Paint(tv.getPaint());
         p.setTextSize(base);
         float w = 0;
@@ -655,7 +650,13 @@ public class OverlayService extends Service {
                 r.setGravity(Gravity.CENTER_HORIZONTAL);
                 box.addView(r);
             }
-            r.addView(cells.get(keys.get(k)), new LinearLayout.LayoutParams(cellW, LinearLayout.LayoutParams.WRAP_CONTENT));
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(theme.digital ? cellW - px(6) : cellW, LinearLayout.LayoutParams.WRAP_CONTENT);
+            if (theme.digital) { // 칩 사이 틈
+                cp.leftMargin = px(3);
+                cp.rightMargin = px(3);
+                cp.bottomMargin = px(4);
+            }
+            r.addView(cells.get(keys.get(k)), cp);
         }
         return flow;
     }
