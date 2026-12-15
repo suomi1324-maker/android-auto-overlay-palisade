@@ -1,3 +1,10 @@
+## 5W AA/CarPlay Widget 1.4.3
+
+**디지털 칩 글자 잘림 수정 / Digital chips no longer clip values**
+
+- 디지털 테마 둘째~다섯째 줄 칩에서 이름표와 값을 옆으로 붙여 값이 잘리던 것을, 이름표 위·값 아래로 바꾸고 칩 여백만큼 글자 크기를 맞췄습니다. 칩 사이에 틈을 두었습니다.
+- Digital theme chips now stack label over value and size the value to fit, with gaps between chips.
+
 ## 5W AA/CarPlay Widget 1.4.2
 
 **위젯 글자 언어 따로 · 다섯째 줄까지 / Separate widget language, up to five lines**
