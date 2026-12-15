@@ -269,6 +269,7 @@ final class Live {
                 if (v == null) continue;
                 values.put(fk[1], String.valueOf(v));
                 times.put(fk[1], now);
+                if ("dmEv".equals(fk[1])) Main.kick(); // 1.3.7: show a drive-mode change right away
             }
         }
     }
