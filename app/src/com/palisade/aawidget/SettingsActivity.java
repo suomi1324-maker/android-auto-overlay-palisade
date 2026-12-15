@@ -1669,7 +1669,7 @@ public class SettingsActivity extends Activity {
 
     static String seatRaw(VehicleState s) {
         StringBuilder sb = new StringBuilder("시트·공조 원값:");
-        String[] keys = {"drvSeat", "astSeat", "vrDrvSeat", "vrDrvOpt", "vrAstSeat", "vrAstOpt", "seatEvDr", "seatEvAs", "seatWarmUsm",
+        String[] keys = {"huTpP", "huTpT", "huTpType", "huTpWp", "drvSeat", "astSeat", "vrDrvSeat", "vrDrvOpt", "vrAstSeat", "vrAstOpt", "seatEvDr", "seatEvAs", "seatWarmUsm",
                 "vr5", "vr6", "vr7", "vr8", "vr9", "vr10", "vr11", "vr12", "vr13", "vr22", "vr41", "vr42", "vr43"};
         for (String k : keys) {
             String v = s.v.get(k);
