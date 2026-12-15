@@ -1513,6 +1513,12 @@ public class SettingsActivity extends Activity {
                     VehicleState state = line == null || line.length() == 0 ? null : VehicleState.parse(line);
                     final VehicleState fresh = state != null && state.isFresh(System.currentTimeMillis()) ? state : null;
                     if (fresh != null) lastFuelLevel = fresh.rangeKm();
+                    // 1.2.4: 이 차가 답하지 않는 항목(TPMS·확장 코드)을 항목 목록에서 숨기도록 기억.
+                    // OBD 가 연결돼 값을 읽는 중일 때만 갱신합니다 (TPMS 를 찾으면 다시 보임).
+                    if (fresh != null && "on".equals(fresh.v.get("obd"))) {
+                        String u = fresh.unsupportedCsv();
+                        if (!u.equals(prefs.getString(K_NO_ANSWER, ""))) prefs.edit().putString(K_NO_ANSWER, u).apply();
+                    }
                     runOnUiThread(new Runnable() {
                         public void run() {
                             if (info != null) info.setText(txt);
@@ -2179,7 +2185,11 @@ public class SettingsActivity extends Activity {
         return "ev".equals(p.getString(K_ENGINE, "diesel"));
     }
 
+    static final String K_NO_ANSWER = "obdNoAnswer";
+
     static boolean fits(SharedPreferences p, String key) {
+        String na = p.getString(K_NO_ANSWER, "");
+        if (na.length() > 0 && java.util.Arrays.asList(na.split(",")).contains(key)) return false;
         if (ev(p)) return !DIESEL_ONLY.contains(key) && !GAS_ONLY.contains(key) && !EV_HIDE.contains(key);
         return gas(p) ? !DIESEL_ONLY.contains(key) : !GAS_ONLY.contains(key);
     }

@@ -380,6 +380,51 @@ public final class VehicleState {
     }
 
     /** 위젯 칸 버튼 (1.0.4): 설정에서 OBD 연결을 끄면 "○ OBD 꺼짐", 아니면 "● OBD 켜짐". */
+    /** 1.2.4: OBD 가 TPMS 후보 경로를 모두 시험했는데 아무도 답하지 않은 차 (obdTpmsVia=none). 이때 TPMS 항목을 숨깁니다. */
+    public boolean tpmsNone() {
+        return "none".equals(v.get("obdTpmsVia"));
+    }
+
+    /** TPMS 를 답한 경로 ("7A0 C00B" 등) 를 찾은 차. */
+    public boolean tpmsFound() {
+        String x = v.get("obdTpmsVia");
+        return x != null && x.length() > 0 && !"none".equals(x);
+    }
+
+    public static boolean tpmsKey(String k) {
+        return "tpms".equals(k) || "tireTemp".equals(k);
+    }
+
+    /** 1.2.4: 항목이 읽는 확장 코드(22 DID). OBD 가 이 차에서 어느 모듈도 답하지 않는다고 알린 DID 의 항목은 숨깁니다. */
+    static final String[][] ITEM_DID = {
+            {"ED03", "dpfDist", "dpfDp", "dpfReq", "dpfCnt", "dpfFuel", "dpfLastKm"},
+            {"ED27", "batSoh", "batSoc", "batTemp", "batAmp", "batVolt", "batCharge"},
+            {"ED01", "fuelTemp"}, {"ED94", "soot"}, {"ED29", "sulfur"}, {"E0F1", "exhFlow"}, {"ED07", "oilTemp"},
+            {"B002", "fuelL", "clusterV"}, {"BC09", "lights"}, {"ED05", "crankTq"}, {"01A0", "atfTemp"}};
+
+    /** 이 차에서 답이 없어 숨길 항목 키들 (TPMS 포함). */
+    public java.util.Set<String> unsupported() {
+        java.util.Set<String> out = new java.util.HashSet<String>();
+        if (tpmsNone()) {
+            out.add("tpms");
+            out.add("tireTemp");
+        }
+        String nd = v.get("obdNoDid");
+        if (nd != null && nd.length() > 0) {
+            java.util.List<String> dead = java.util.Arrays.asList(nd.split(","));
+            for (String[] row : ITEM_DID)
+                if (dead.contains(row[0])) for (int i = 1; i < row.length; i++) out.add(row[i]);
+        }
+        return out;
+    }
+
+    /** 위 목록을 설정에 저장하는 글자 ("tpms,tireTemp"). */
+    public String unsupportedCsv() {
+        StringBuilder b = new StringBuilder();
+        for (String k : new java.util.TreeSet<String>(unsupported())) b.append(b.length() > 0 ? "," : "").append(k);
+        return b.toString();
+    }
+
     public boolean obdDisabled() {
         return "disabled".equals(v.get("obd"));
     }
