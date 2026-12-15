@@ -2,7 +2,13 @@
 
 **Move every popup where you want it (모든 팝업 위치 직접 조절).** Settings → 팝업 now has a position section on each popup card: the turn signal/hazard popup, the climate popup, the media popup and the warning/DPF alert. Pick one of nine anchor spots (corners, edges, centre), then nudge it 20 px at a time with the arrow buttons. Each change shows a five-second sample at the new spot; "기본값" puts it back where it was. The speed camera popup keeps its existing drag-to-move.
 
+**Climate popup follows the control buttons (공조 팝업 ↔ 제어 버튼 연동, personal builds).** Tapping a climate control cell on the widget (air conditioning, temperature ▼▲, driver/passenger seat heat/vent, steering-wheel heater, defroster) opens the climate popup right away with a "방금: …" line saying what was just changed, and that part of the popup is outlined in yellow. The popup now also shows the steering-wheel heater and defroster (from the stock `getHeatStrWheelStatus` / `getFrontDefrosterOnOffStatus`, value 1 taken as on and not yet confirmed on the car; the last state sent is used when those are missing).
+
+**Popup time can be unlimited (팝업 시간 무제한).** The climate and warning/DPF popups have a "보이는 시간" setting from 1 to 60 seconds or "무제한". Unlimited popups stay open and just refresh when values change.
+
 설정 → 팝업의 방향지시등·비상등, 공조, 미디어, 경고·DPF 알림 팝업마다 위치를 정할 수 있습니다. 9칸 중 기준 자리를 고르고 화살표로 20px씩 옮기면, 바뀐 자리에 5초 동안 미리 띄워 보여 줍니다. "기본값"을 누르면 원래 자리로 돌아갑니다. 단속 카메라 팝업은 지금처럼 끌어서 옮깁니다.
+
+개인빌드에서 위젯의 공조 제어 버튼(에어컨, 온도, 시트 열선·통풍, 핸들 열선, 김서림)을 누르면 공조 팝업이 바로 뜨고, 맨 위에 "방금: …"으로 무엇을 바꿨는지, 바꾼 칸은 노란 테두리로 보여 줍니다. 공조 팝업에 핸들 열선·김서림도 나옵니다. 공조·경고 팝업의 보이는 시간은 1~60초 또는 무제한으로 정할 수 있고, 무제한이면 닫히지 않고 값이 바뀔 때 새로 고칩니다.
 
 ## 5W AA/CarPlay Widget 1.2.9
 

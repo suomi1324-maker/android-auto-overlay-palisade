@@ -84,6 +84,40 @@ public class OverlayService extends Service {
             Gravity.CENTER_VERTICAL | Gravity.LEFT, Gravity.CENTER, Gravity.CENTER_VERTICAL | Gravity.RIGHT,
             Gravity.BOTTOM | Gravity.LEFT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, Gravity.BOTTOM | Gravity.RIGHT};
     public static final int POS_STEP = 20;
+    /** 1.3.0: 공조·경고 팝업 보이는 시간(초). 0 = 무제한. */
+    public static final String K_AC_SEC = "acPopSec", K_ALERT_SEC = "alertPopSec";
+    public static final int AC_SEC_DEFAULT = 4, ALERT_SEC_DEFAULT = 5, POP_SEC_MAX = 60;
+    /** 1.3.0: 위젯 제어 버튼을 누르면 공조 팝업에 "방금: …" 과 바꾼 칸 강조. */
+    private String acNow, acHl;
+    private long acNowUntil;
+
+    private static String seatWord(int st) {
+        if (st >= 3 && st <= 5) return "통풍 " + (st - 2) + "단";
+        if (st >= 6 && st <= 8) return "열선 " + (st - 5) + "단";
+        return "꺼짐";
+    }
+
+    /** 핸들 열선 / 김서림: 순정 신호 값 1 = 켜짐으로 보고(실차 확인 전), 없으면 마지막으로 보낸 상태. */
+    private boolean steerHeatOn(VehicleState s) {
+        Integer v = s == null ? null : s.i("x_tmu_getHeatStrWheelStatus");
+        return v != null ? v == 1 : Boolean.TRUE.equals(ctlOn.get("c_htrstr"));
+    }
+
+    private boolean defrostOn(VehicleState s) {
+        Integer v = s == null ? null : s.i("x_hs_getFrontDefrosterOnOffStatus");
+        return v != null ? v == 1 : Boolean.TRUE.equals(ctlOn.get("c_defrost"));
+    }
+
+    private void hlChip(TextView chip, float k) {
+        ((GradientDrawable) chip.getBackground()).setStroke(Math.max(2, Math.round(4 * k)), 0xFFFDE68A);
+    }
+
+    private TextView offChip(String s, float k) {
+        TextView c = acChip(s, k);
+        ((GradientDrawable) c.getBackground()).setColor(0xFF475569);
+        c.setTextColor(0xFFE5E7EB);
+        return c;
+    }
 
     static int popIdx(String name) {
         for (int i = 0; i < POP_NAMES.length; i++) if (POP_NAMES[i].equals(name)) return i;
@@ -851,7 +885,8 @@ public class OverlayService extends Service {
             lp.setTitle("PalisadeAaWidgetAlert");
             wm.addView(v, lp);
             alertView = v;
-            h.postDelayed(hideAlert, 5000);
+            int asec = prefs.getInt(K_ALERT_SEC, ALERT_SEC_DEFAULT);
+            if (asec > 0) h.postDelayed(hideAlert, asec * 1000L);
         } catch (Throwable ignored) {
             alertView = null;
         }
@@ -1925,6 +1960,7 @@ public class OverlayService extends Service {
         VehicleState s = state;
         String c = s == null ? null : s.climate();
         if (c == null) return;
+        c = c + (steerHeatOn(s) ? "|steer" : "") + (defrostOn(s) ? "|defrost" : "");
         String old = lastClimate;
         lastClimate = c;
         if (old == null || old.equals(c) || !shown || !prefs.getBoolean(K_AC_POP, true)) return;
@@ -1938,15 +1974,22 @@ public class OverlayService extends Service {
             DisplayMetrics dm = getResources().getDisplayMetrics();
             float k = Math.max(dm.widthPixels, dm.heightPixels) / 1920f
                     * Math.max(MINI_SIZE_MIN, Math.min(MINI_SIZE_MAX, miniStyle(prefs, AC_POP_N, MS_SIZE))) / 100f;
-            LinearLayout v = new LinearLayout(this);
-            v.setOrientation(LinearLayout.HORIZONTAL);
-            v.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout outer = new LinearLayout(this);
+            outer.setOrientation(LinearLayout.VERTICAL);
+            outer.setGravity(Gravity.CENTER_HORIZONTAL);
             GradientDrawable bg = new GradientDrawable();
             bg.setColor(0xE60F172A);
             bg.setCornerRadius(Math.round(28 * k));
             bg.setStroke(Math.max(1, Math.round(2 * k)), 0x9938BDF8);
-            v.setBackgroundDrawable(bg);
-            v.setPadding(Math.round(30 * k), Math.round(14 * k), Math.round(30 * k), Math.round(14 * k));
+            outer.setBackgroundDrawable(bg);
+            outer.setPadding(Math.round(30 * k), Math.round(10 * k), Math.round(30 * k), Math.round(14 * k));
+            boolean fresh = acNow != null && SystemClock.uptimeMillis() < acNowUntil;
+            String hl = fresh ? acHl : null;
+            if (fresh) outer.addView(acText(acNow, 20 * k, 0xFFFDE68A));
+            LinearLayout v = new LinearLayout(this);
+            v.setOrientation(LinearLayout.HORIZONTAL);
+            v.setGravity(Gravity.CENTER_VERTICAL);
+            outer.addView(v);
             Integer fan = s.i("datcFan"), auto = s.i("datcAuto"), ac = s.i("datcAc"), mode = s.i("datcMode"), in = s.i("datcIntake");
             Double t = s.d("datcDrT");
             if (t != null && t >= 10 && t <= 35) {
@@ -1963,6 +2006,15 @@ public class OverlayService extends Service {
                     col.addView(acText(I18n.t("운전석 | 동승석"), 16 * k, 0xB3FFFFFF));
                     v.addView(col, acGap(k));
                 }
+            }
+            if ("temp".equals(hl) && v.getChildCount() > 0) {
+                View tv0 = v.getChildAt(v.getChildCount() - 1);
+                GradientDrawable tb = new GradientDrawable();
+                tb.setColor(0);
+                tb.setCornerRadius(Math.round(10 * k));
+                tb.setStroke(Math.max(2, Math.round(4 * k)), 0xFFFDE68A);
+                tv0.setBackgroundDrawable(tb);
+                tv0.setPadding(Math.round(10 * k), Math.round(4 * k), Math.round(10 * k), Math.round(4 * k));
             }
             // 풍량: 8칸 막대 (켜진 칸은 하늘색)
             if (fan != null && fan >= 0 && fan <= 20) {
@@ -2006,13 +2058,36 @@ public class OverlayService extends Service {
                 v.addView(col, acGap(k));
             }
             // 시트 열선(주황)·통풍(하늘색)
+            boolean drvShown = false, astShown = false;
             for (String sh : s.seatHeat()) {
                 TextView chip = acChip(I18n.t(sh), k);
                 if (sh.contains("열선")) ((GradientDrawable) chip.getBackground()).setColor(0xFFFB923C);
+                boolean isDrv = sh.startsWith("운전석"), isAst = sh.startsWith("조수석");
+                drvShown |= isDrv;
+                astShown |= isAst;
+                if (("seatDrv".equals(hl) && isDrv) || ("seatAst".equals(hl) && isAst)) hlChip(chip, k);
                 v.addView(chip, acGap(k));
             }
+            if ("seatDrv".equals(hl) && !drvShown) { TextView c0 = offChip(I18n.t("운전석 꺼짐"), k); hlChip(c0, k); v.addView(c0, acGap(k)); }
+            if ("seatAst".equals(hl) && !astShown) { TextView c0 = offChip(I18n.t("조수석 꺼짐"), k); hlChip(c0, k); v.addView(c0, acGap(k)); }
+            // 핸들 열선 · 김서림 (1.3.0)
+            if (steerHeatOn(s)) {
+                TextView c0 = acChip(I18n.t("핸들 열선"), k);
+                ((GradientDrawable) c0.getBackground()).setColor(0xFFFB923C);
+                if ("htrstr".equals(hl)) hlChip(c0, k);
+                v.addView(c0, acGap(k));
+            } else if ("htrstr".equals(hl)) { TextView c0 = offChip(I18n.t("핸들 열선 꺼짐"), k); hlChip(c0, k); v.addView(c0, acGap(k)); }
+            if (defrostOn(s)) {
+                TextView c0 = acChip(I18n.t("김서림"), k);
+                if ("defrost".equals(hl)) hlChip(c0, k);
+                v.addView(c0, acGap(k));
+            } else if ("defrost".equals(hl)) { TextView c0 = offChip(I18n.t("김서림 꺼짐"), k); hlChip(c0, k); v.addView(c0, acGap(k)); }
             if (auto != null && auto == 1) v.addView(acChip("AUTO", k), acGap(k));
-            if (ac != null && ac == 1) v.addView(acChip("A/C", k), acGap(k));
+            if (ac != null && ac == 1) {
+                TextView c0 = acChip("A/C", k);
+                if ("ac".equals(hl)) hlChip(c0, k);
+                v.addView(c0, acGap(k));
+            } else if ("ac".equals(hl)) { TextView c0 = offChip("A/C " + I18n.t("꺼짐"), k); hlChip(c0, k); v.addView(c0, acGap(k)); }
             Boolean syncOn = s.climateSync();
             if (syncOn != null && syncOn) v.addView(acChip("SYNC", k), acGap(k));
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
@@ -2025,9 +2100,10 @@ public class OverlayService extends Service {
                     PixelFormat.TRANSLUCENT);
             placePopup(lp, "ac");
             lp.setTitle("PalisadeAaWidgetClimate");
-            wm.addView(v, lp);
-            acView = v;
-            h.postDelayed(hideAc, 4000);
+            wm.addView(outer, lp);
+            acView = outer;
+            int csec = prefs.getInt(K_AC_SEC, AC_SEC_DEFAULT);
+            if (csec > 0) h.postDelayed(hideAc, csec * 1000L);
         } catch (Throwable ignored) {
             acView = null;
         }
@@ -2469,6 +2545,28 @@ public class OverlayService extends Service {
                 }
                 ctlFlashKey = k;
                 ctlFlashUntil = SystemClock.uptimeMillis() + 600;
+                // 1.3.0: 공조 계열 버튼은 공조 팝업을 바로 띄워 무엇을 바꿨는지 보여 줌
+                String now = null, hlk = null;
+                if ("c_seatDrv".equals(k) || "c_seatAst".equals(k)) {
+                    int st = Integer.parseInt(cmd.substring(cmd.indexOf(' ') + 1));
+                    boolean drv = "c_seatDrv".equals(k);
+                    now = (drv ? "운전석" : "조수석") + " 시트 " + seatWord(st);
+                    hlk = drv ? "seatDrv" : "seatAst";
+                } else if ("c_tempDn".equals(k) || "c_tempUp".equals(k)) {
+                    now = "설정 온도 " + (14 + prefs.getInt("ctlTempCode", 16) / 2.0) + "°";
+                    hlk = "temp";
+                } else if (!"c_hazard".equals(k)) {
+                    boolean onNow = Boolean.TRUE.equals(ctlOn.get(k));
+                    String nm = "c_ac".equals(k) ? "에어컨" : "c_htrstr".equals(k) ? "핸들 열선" : "c_defrost".equals(k) ? "김서림" : k.substring(2);
+                    now = nm + (onNow ? " 켬" : " 끔");
+                    hlk = k.substring(2);
+                }
+                if (now != null && prefs.getBoolean(K_AC_POP, true) && cur != null) {
+                    acNow = "방금: " + now;
+                    acHl = hlk;
+                    acNowUntil = SystemClock.uptimeMillis() + 6000;
+                    showClimate(cur);
+                }
                 render();
                 final String fcmd = cmd;
                 new Thread(new Runnable() {

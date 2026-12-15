@@ -1390,6 +1390,7 @@ public class SettingsActivity extends Activity {
             addPosRows(card(popupBox, 2, "방향지시등 · 비상등", "켜지면 방향 화살표가 깜빡입니다 (조회만)", popupSwitch(OverlayService.K_TURN_POP, true)), "turn");
         LinearLayout ac = card(popupBox, 2, "공조", "풍량 · 바람 방향 · AUTO · A/C 가 바뀌면 4초", popupSwitch(OverlayService.K_AC_POP, true));
         addStepRow(ac, "크기", OverlayService.AC_POP_N);
+        addSecRow(ac, OverlayService.K_AC_SEC, OverlayService.AC_SEC_DEFAULT);
         addPosRows(ac, "ac");
         // 미디어
         LinearLayout md = card(popupBox, 2, "미디어", "곡이 바뀌면 화면 위 가운데 · 블루투스·안드로이드 오토", popupSwitch(OverlayService.K_MEDIA_POP, true));
@@ -1441,7 +1442,42 @@ public class SettingsActivity extends Activity {
         });
         addRow(md, "앨범아트 (블루투스만)", "곡 표지를 함께 표시", artSw);
         // 경고 · DPF 알림 (1.2.10: 위치만)
-        addPosRows(card(popupBox, 2, "경고 · DPF 알림", "도어·DPF 등 경고가 뜨는 자리", null), "alert");
+        LinearLayout al = card(popupBox, 2, "경고 · DPF 알림", "도어·DPF 등 경고", null);
+        addSecRow(al, OverlayService.K_ALERT_SEC, OverlayService.ALERT_SEC_DEFAULT);
+        addPosRows(al, "alert");
+    }
+
+    /** 1.3.0: 팝업 보이는 시간. 0 = 무제한(바뀌면 내용만 새로 고침). */
+    private void addSecRow(LinearLayout body, final String key, final int def) {
+        final int sec = prefs.getInt(key, def);
+        Button minus = stepBtn("−");
+        minus.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                prefs.edit().putInt(key, sec == 0 ? OverlayService.POP_SEC_MAX : Math.max(1, sec - 1)).commit();
+                rebuild();
+            }
+        });
+        Button plus = stepBtn("+");
+        plus.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                prefs.edit().putInt(key, sec == 0 ? 0 : sec >= OverlayService.POP_SEC_MAX ? 0 : sec + 1).commit();
+                rebuild();
+            }
+        });
+        Button inf = seg("무제한", sec == 0);
+        inf.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                prefs.edit().putInt(key, sec == 0 ? def : 0).commit();
+                rebuild();
+            }
+        });
+        LinearLayout r = row();
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.addView(stepper(sec == 0 ? "무제한" : sec + "초", minus, plus));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.leftMargin = dp(8);
+        r.addView(inf, lp);
+        addRow(body, "보이는 시간", "무제한 = 닫히지 않고 바뀌면 새로 고침", r);
     }
 
     /** 1.2.10: 팝업 자리 = 9칸 기준 위치 + 미세 이동(20px) + 미리보기 + 기본값. */
