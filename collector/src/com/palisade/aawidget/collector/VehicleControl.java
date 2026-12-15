@@ -116,11 +116,42 @@ final class VehicleControl {
         }
     }
 
+    /**
+     * 1.2.8: hazard (and tail) lamps through IBCMService.requestTailHazardLampCmd(tail, hazard), the remote
+     * "lights" command. The stock BCMService puts both bytes into ALL_HU_GW_E_03 as given. Only 0..2 are accepted.
+     */
+    static String hazard(String a, String b) {
+        if (!AllSignals.gate()) return "개인빌드 설정(allsignals=yes)이 없어 보내지 않았습니다.";
+        int tail, hz;
+        try {
+            tail = Integer.parseInt(a);
+            hz = Integer.parseInt(b);
+        } catch (Throwable t) {
+            return "값이 잘못됨";
+        }
+        if (tail < 0 || tail > 2 || hz < 0 || hz > 2) return "값 범위 밖 (0~2)";
+        try {
+            IBinder bb = Main.getService("com.hkmc.micom.bcm");
+            if (bb == null) return "requestTailHazardLampCmd: 서비스 없음";
+            String desc = bb.getInterfaceDescriptor();
+            Object proxy = Main.findClass(desc + "$Stub").getMethod("asInterface", IBinder.class).invoke(null, bb);
+            Main.findClass(desc).getMethod("requestTailHazardLampCmd", int.class, int.class).invoke(proxy, tail, hz);
+            System.err.println("aawidget: control requestTailHazardLampCmd(" + tail + "," + hz + ")");
+            return "보냄: requestTailHazardLampCmd(" + tail + ", " + hz + ")";
+        } catch (NoSuchMethodException e) {
+            return "requestTailHazardLampCmd: 이 헤드유닛에 없는 함수";
+        } catch (Throwable t) {
+            Throwable x = t.getCause() != null ? t.getCause() : t;
+            return "requestTailHazardLampCmd: 실패 " + x.getClass().getSimpleName();
+        }
+    }
+
     /** "ac 1" / "trunk 0" … */
     static String handle(String line) {
         if (!AllSignals.gate()) return "개인빌드 설정(allsignals=yes)이 없어 보내지 않았습니다.";
         String[] p = line.split("\\s+");
         if (p.length == 2 && p[0].equals("temp")) return temp(p[1]);
+        if (p.length == 3 && p[0].equals("hazard")) return hazard(p[1], p[2]);
         if (p.length == 2 && (p[0].equals("seatdrv") || p[0].equals("seatast"))) return seat(p[0].equals("seatdrv"), p[1]);
         if (p.length != 2 || !(p[1].equals("0") || p[1].equals("1"))) return "알 수 없는 명령: " + line;
         String[] c = null;
