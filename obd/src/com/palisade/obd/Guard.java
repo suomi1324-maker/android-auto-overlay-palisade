@@ -37,7 +37,9 @@ public final class Guard {
         // 계기판(7C6) 22 B002 (연료량·계기판 전압) 읽기만. 출처 OBDb.
         + "|ATSH7C6|22B002"
         // IBU(770) 22 BC09 (상향등·하향등 켜짐) 읽기만. 출처 OBDb.
-        + "|ATSH770|22BC09");
+        + "|ATSH770|22BC09"
+        // 1.2.4: 타이어 공기압 다른 경로 읽기만: 22 C002 (OBDb 에선 TPMS 센서 정보). 7DF·770 헤더는 위에 있음.
+        + "|22C002");
 
     public static boolean allowed(String cmd) {
         if (cmd == null) return false;
