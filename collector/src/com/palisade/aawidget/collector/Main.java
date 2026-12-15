@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit;
  */
 public class Main {
 
-    static final String VERSION = "1.3.3";
+    static final String VERSION = "1.3.4";
     static final int DIAG_PORT = 47821;
     static final int EVENT_PORT = 47822; // 설정 화면의 "이벤트 기록": 순정 서비스 알림을 3분 동안 기록
     static final int PORT = 47820;
@@ -364,26 +364,7 @@ public class Main {
             }, "aawidget-climate");
             cl.setDaemon(true);
             cl.start();
-            Thread as = new Thread(new Runnable() { // 1.2.6 개인빌드 전용 전체 신호 (allsignals=yes 일 때만 읽음)
-                public void run() {
-                    try {
-                        Class.forName("com.palisade.aawidget.collector.AllSignals").getDeclaredMethod("loop").invoke(null);
-                    } catch (Throwable ignored) {
-                    }
-                }
-            }, "aawidget-allsig");
-            as.setDaemon(true);
-            as.start();
-            Thread vc = new Thread(new Runnable() { // 1.2.8 개인빌드 전용: 설정에서 누를 때만 켜기/끄기 명령 한 번
-                public void run() {
-                    try {
-                        Class.forName("com.palisade.aawidget.collector.VehicleControl").getDeclaredMethod("serve").invoke(null);
-                    } catch (Throwable ignored) {
-                    }
-                }
-            }, "aawidget-control");
-            vc.setDaemon(true);
-            vc.start();
+            // 1.3.4: 순정 전체 신호(AllSignals)와 차량 제어(VehicleControl)는 형 요청으로 더 이상 시작하지 않습니다.
             int tick = 0;
             long offSince = 0;
             while (true) {

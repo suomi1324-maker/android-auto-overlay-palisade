@@ -74,11 +74,11 @@ public class OverlayService extends Service {
     /** 1.2.10: 팝업 위치 미리 띄워 보기. extra "pop" = POP_NAMES 중 하나. */
     public static final String ACTION_POS_PREVIEW = "com.palisade.aawidget.POS_PREVIEW";
     /** 위치 조절 가능한 팝업 (설정 키 pos_/posx_/posy_ + 이름). */
-    public static final String[] POP_NAMES = {"turn", "ac", "media", "alert", "door"};
-    public static final String[] POP_LABELS = {"◀ 방향지시등 ▶", "❄ 공조", "♪ 미디어", "⚠ 경고 · DPF 알림", "🚪 문 열림"};
+    public static final String[] POP_NAMES = {"turn", "ac", "media", "alert"};
+    public static final String[] POP_LABELS = {"◀ 방향지시등 ▶", "❄ 공조", "♪ 미디어", "⚠ 경고 · DPF 알림"};
     /** 기본 자리: 0 위왼 1 위가운데 2 위오른 3 가운데왼 4 가운데 5 가운데오른 6 아래왼 7 아래가운데 8 아래오른. */
-    public static final int[] POP_DEF_ANCHOR = {1, 7, 1, 4, 4};
-    private static final int[] POP_DEF_MARGIN = {30, 40, 28, 24, 24};
+    public static final int[] POP_DEF_ANCHOR = {1, 7, 1, 4};
+    private static final int[] POP_DEF_MARGIN = {30, 40, 28, 24};
     private static final int[] ANCHOR_G = {
             Gravity.TOP | Gravity.LEFT, Gravity.TOP | Gravity.CENTER_HORIZONTAL, Gravity.TOP | Gravity.RIGHT,
             Gravity.CENTER_VERTICAL | Gravity.LEFT, Gravity.CENTER, Gravity.CENTER_VERTICAL | Gravity.RIGHT,
@@ -343,7 +343,6 @@ public class OverlayService extends Service {
         syncCamPop();
         checkClimate();
         checkTurn();
-        checkDoor();
         checkMedia();
     }
 
@@ -1881,74 +1880,6 @@ public class OverlayService extends Service {
         }
     };
 
-    // ------------------------------------------------------------ 문 열림 팝업 (1.3.2)
-    public static final String K_DOOR_POP = "doorPopup", K_DOOR_SOUND = "doorSound";
-    private DoorView doorView;
-    private String doorShown, doorSaid;
-
-    private void hideDoor() {
-        if (doorView != null) {
-            try {
-                wm.removeView(doorView);
-            } catch (Throwable ignored) {
-            }
-            doorView = null;
-        }
-        doorShown = null;
-    }
-
-    /** 문·트렁크·보닛이 열려 있으면 그 곳을 그린 팝업을 닫힐 때까지 띄웁니다. 주행 중(P 아님)은 빨강 + 음성 한 번. */
-    private void checkDoor() {
-        VehicleState s = state;
-        boolean[] o = s == null ? null : s.doorsOpen();
-        if (!prefs.getBoolean(K_DOOR_POP, true) || o == null || DoorView.count(o) == 0) {
-            hideDoor();
-            doorSaid = null;
-            return;
-        }
-        String g = s.gear();
-        Double sp = s.d("speed");
-        boolean driving = g != null ? !"P".equals(g) : (sp != null && sp >= 3);
-        String sub = driving ? "주행 중" + (sp != null && sp >= 0 && sp < 300 ? " · " + Math.round(sp) + " km/h" : "") : "P · 시동 켜짐";
-        StringBuilder key = new StringBuilder(driving ? "D" : "P");
-        for (boolean b : o) key.append(b ? '1' : '0');
-        String kk = key.toString();
-        if (driving && prefs.getBoolean(K_DOOR_SOUND, true) && !kk.equals(doorSaid)) {
-            doorSaid = kk;
-            say(DoorView.title(o).replace("열림", "이 열려 있습니다").replace("문 이", "문이"));
-        }
-        if (doorView != null && kk.equals(doorShown)) {
-            doorView.set(o, driving, sub); // 속도 글자만 바뀜
-            return;
-        }
-        if (doorView != null) {
-            doorView.set(o, driving, sub);
-            doorShown = kk;
-            return;
-        }
-        try {
-            DisplayMetrics dm = getResources().getDisplayMetrics();
-            float k = Math.max(dm.widthPixels, dm.heightPixels) / 1920f;
-            DoorView v = new DoorView(this, k);
-            v.set(o, driving, sub);
-            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                    WindowManager.LayoutParams.WRAP_CONTENT,
-                    WindowManager.LayoutParams.WRAP_CONTENT,
-                    WindowManager.LayoutParams.TYPE_SYSTEM_ALERT,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                            | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                    PixelFormat.TRANSLUCENT);
-            placePopup(lp, "door");
-            lp.setTitle("PalisadeAaWidgetDoor");
-            wm.addView(v, lp);
-            doorView = v;
-            doorShown = kk;
-        } catch (Throwable ignored) {
-            doorView = null;
-        }
-    }
-
     /** 방향지시등·비상등이 켜지면 화면 위 가운데에 그 방향 화살표를 깜빡이며 띄우고, 꺼지면 1초 뒤 내립니다. */
     private void checkTurn() {
         VehicleState s = state;
@@ -2358,7 +2289,6 @@ public class OverlayService extends Service {
         hideTurn.run();
         h.removeCallbacks(hideMedia);
         hideMedia.run();
-        hideDoor();
         if (!shown || root == null) {
             shown = false;
             if (clusterRight != null) {

@@ -648,7 +648,7 @@ public class SettingsActivity extends Activity {
         cDpf.addView(dpfBox);
         rebuildDpf();
 
-        if (prefs.getLong(K_ALLSIG_FIRST, 0) > 0) buildControl(p); // 1.2.8 개인빌드 전용
+        if (PERSONAL_SIGNALS) buildControl(p); // 1.2.8 개인빌드 전용
 
         recentApps = small("");
         LinearLayout cr = card(p, 6, "최근 화면에 나온 앱", "카플레이에서 안 뜨면 이 목록을 보내 주세요.", null);
@@ -1301,17 +1301,10 @@ public class SettingsActivity extends Activity {
         LinearLayout cam = card(popupBox, 2, "단속 카메라", "순정 내비 · 카메라 앞, 구간단속 안에서만", popupSwitch(OverlayService.K_CAM_POP, true));
         addStepRow(cam, "크기", OverlayService.CAM_POP_N);
         // 공조
-        if (prefs.getLong(K_ALLSIG_FIRST, 0) > 0) // 1.2.9 개인빌드
+        if (PERSONAL_SIGNALS) // 1.2.9 개인빌드
             addPosRows(card(popupBox, 2, "방향지시등 · 비상등", "켜지면 방향 화살표가 깜빡입니다 (조회만)", popupSwitch(OverlayService.K_TURN_POP, true)), "turn");
-        // 1.3.2 문 열림
-        LinearLayout door = card(popupBox, 2, "문 · 트렁크 열림", "열려 있는 동안 그 곳을 그림으로 · 주행 중 빨강, P 주황", popupSwitch(OverlayService.K_DOOR_POP, true));
-        LinearLayout doorSnd = row();
-        doorSnd.addView(rowLabel("주행 중 음성 안내"), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        doorSnd.addView(popupSwitch(OverlayService.K_DOOR_SOUND, true));
-        door.addView(doorSnd);
-        addPosRows(door, "door");
         LinearLayout ac = card(popupBox, 2, "공조", "풍량 · 바람 방향 · AUTO · A/C 가 바뀌면 4초", popupSwitch(OverlayService.K_AC_POP, true));
-        final boolean personal = prefs.getLong(K_ALLSIG_FIRST, 0) > 0;
+        final boolean personal = PERSONAL_SIGNALS;
         final int lay = prefs.getInt(OverlayService.K_AC_LAYOUT, personal ? 1 : 0);
         LinearLayout layRow = row();
         String[] lays = {"띠", "반 화면", "전체 화면"};
@@ -2441,6 +2434,8 @@ public class SettingsActivity extends Activity {
 
     // 1.2.6 개인빌드 (allsignals=yes): 값이 한 번이라도 나온 항목만 목록에 보입니다.
     static final String K_SEEN = "allsigSeen", K_SEENX = "allsigSeenX", K_ALLSIG_FIRST = "allsigFirst";
+    /** 1.3.4: 형 요청으로 1.2.6~1.3.3 에 넣은 순정 전체 신호·차량 제어·방향지시등·문 열림은 모두 껐습니다. */
+    static final boolean PERSONAL_SIGNALS = false;
     /** 이 시간 동안은 아무것도 숨기지 않고 값이 나오는지 지켜봅니다. */
     static final long ALLSIG_WATCH_MS = 5 * 60 * 1000L;
     /** 값이 없어도 숨기지 않는 항목: OBD 값(OBD 를 꺼 두고 시험해도 사라지지 않게), 버튼·사건 항목. */
@@ -2483,13 +2478,14 @@ public class SettingsActivity extends Activity {
     static volatile long allsigAt;
 
     static boolean allsigHiding(SharedPreferences p) {
+        if (!PERSONAL_SIGNALS) return false;
         long f = p.getLong(K_ALLSIG_FIRST, 0), now = System.currentTimeMillis();
         return f > 0 && now - f > ALLSIG_WATCH_MS && allsigAt > 0 && now - allsigAt < 10 * 60 * 1000L;
     }
 
     static boolean fits(SharedPreferences p, String key) {
-        if (VehicleState.isX(key)) return true; // 값이 나온 것만 목록에 붙어 있음
-        if (VehicleState.isCtl(key)) return p.getLong(K_ALLSIG_FIRST, 0) > 0; // 1.2.9 개인빌드 제어 버튼
+        if (VehicleState.isX(key)) return PERSONAL_SIGNALS; // 값이 나온 것만 목록에 붙어 있음
+        if (VehicleState.isCtl(key)) return PERSONAL_SIGNALS; // 1.2.9 개인빌드 제어 버튼
         if (allsigHiding(p) && !allsigKeep(key)
                 && !p.getStringSet(K_SEEN, new java.util.HashSet<String>()).contains(key)) return false;
         String na = p.getString(K_NO_ANSWER, "");
