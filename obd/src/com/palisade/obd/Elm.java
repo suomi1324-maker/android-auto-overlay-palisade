@@ -24,6 +24,11 @@ public final class Elm {
 
     public interface Log { void line(String s); }
 
+    /** 1.2.4: 타이어 공기압 후보 경로 (헤더, DID). 모두 읽기 서비스 22. Live 도 이 순서를 씁니다. */
+    static final String[][] TPMS_PATHS = {
+            {"7A0", "C00B"}, {"770", "C00B"}, {"7DF", "C00B"},
+            {"7A0", "C002"}, {"770", "C002"}, {"7DF", "C002"}};
+
     /** 결과. */
     public static final class Result {
         public boolean adapterOk;        // ATZ 에 답이 옴
@@ -261,7 +266,7 @@ public final class Elm {
         // 경로별 답을 그대로 남깁니다 (어느 경로가 답했는지 보고서에서 확인). 끝나면 기본 헤더로 되돌립니다.
         try {
             StringBuilder t = new StringBuilder();
-            for (String[] hd : Live.TPMS_PATHS) {
+            for (String[] hd : TPMS_PATHS) {
                 cmd("ATSH" + hd[0], 2000);
                 String a = cmd("22" + hd[1], 3000);
                 if (t.length() > 0) t.append(" | ");
@@ -368,7 +373,7 @@ public final class Elm {
         tpmsReport(r.tpmsRaw, o);
         // 1.2.4: 위젯이 자동으로 찾은 경로 기록 (헤드유닛 상태 폴더)
         for (String f : new String[]{"tpms-path", "tpms-probe.txt", "did-paths", "did-probe.txt"}) {
-            java.io.File x = new java.io.File(Live.OBD_STATE, f);
+            java.io.File x = new java.io.File("/data/local/tmp/palisade-obd", f);
             if (!x.isFile()) continue;
             o.append("\n== 자동 찾기 기록: ").append(f).append('\n');
             try {
