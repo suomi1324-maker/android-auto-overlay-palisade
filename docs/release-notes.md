@@ -1,5 +1,9 @@
 ## 5W AA/CarPlay Widget 1.2.7
 
+**Personal builds: also ask for information and read the answers (개인빌드: 정보 요청과 응답도 읽기).** Every minute the collector sends 19 no-argument information requests picked by hand from the 140 request methods in the stock firmware (cluster battery/range/HDA/smart cruise/speed-limit info, drive-mode, seat-wheel temperature, oil and coolant temperature, AVM status, BCM "send all"). Requests that start, stop, reset, control, diagnose, sleep or shut down anything, or touch VIN/modem/digital-key data, are excluded. Answers are received with listeners on the cluster, system, BCM, parking, CAN and climate services (the same registration the event recorder uses since 1.2.2) and appear as `x_` items field by field once they carry a value. Listeners are removed when the car is switched off.
+
+개인빌드에서 1분마다 정보 요청 19개를 보내고 응답을 받아 항목으로 보여 줍니다. 순정 펌웨어의 요청 함수 140개 중 인자 없이 정보만 달라는 것만 손으로 골랐습니다(계기판 배터리·주행가능거리·HDA·스마트크루즈·제한속도, 드라이브 모드, 시트·핸들 온도, 오일·냉각수 온도, AVM 상태, BCM 전체 응답). 시동·정지·초기화·제어·진단·절전·종료, VIN·모뎀·디지털키 관련 요청은 넣지 않았습니다. 응답은 1.2.2 계기판 값 찾기와 같은 방식으로 알림을 등록해 받고, 시동을 끄면 등록을 풉니다.
+
 **Personal all-signals list widened from 548 to 607 stock getters (개인빌드 순정 신호 548 → 607개).** The filter that drops getters with control words now looks only at the first word after get/is/has, so status getters such as smart cruise control reaction speed and acceleration (`getAssistance_SCCReactionSpeed`, `getAssistance_SCCAcceleration`), seat heat options and air-con status are no longer dropped by mistake. Still no-argument getters only.
 
 개인빌드 순정 신호 목록을 548개에서 607개로 늘렸습니다. 제어 낱말을 거르는 규칙이 이름 가운데의 On·Off 까지 걸러 스마트 크루즈 반응 속도·가속, 시트 열선 옵션, 에어컨 상태 같은 조회 함수가 빠졌던 것을 고쳤습니다. 여전히 인자 없는 조회 함수만 읽습니다.
