@@ -48,9 +48,7 @@ public final class Live {
      * TPMS 후보 경로 (모두 읽기 서비스 22). 앞에서부터 시험해 처음 답한 것을 씁니다.
      * 7A0 BCM (디젤 팰리세이드 실차), 770 IBU, 7DF 전체 묻기, 그리고 22 C002 (OBDb 에선 센서 ID, 공기압이 맞는 차만 씀).
      */
-    static final String[][] TPMS_PATHS = {
-            {"7A0", "C00B"}, {"770", "C00B"}, {"7DF", "C00B"},
-            {"7A0", "C002"}, {"770", "C002"}, {"7DF", "C002"}};
+    static final String[][] TPMS_PATHS = Elm.TPMS_PATHS;
     /** 차가 이만큼 연달아 답하지 않으면(시동 꺼짐) 어댑터에 ATLP 를 보냅니다. */
     static final int SLEEP_AFTER = 3;
     static final java.util.UUID SPP = java.util.UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
