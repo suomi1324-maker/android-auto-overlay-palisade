@@ -528,13 +528,13 @@ public class OverlayService extends Service {
         if (theme.digital && !"tpms".equals(key) && !VehicleState.isCtl(key) && !"obdToggle".equals(key)) {
             FuelBar gb = new FuelBar(this);
             gb.setStyle(FuelBar.FLAT, theme.track);
-            LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(Math.round(px(110 * fs(1))), Math.max(2, px(3)));
+            LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(Math.min(Math.round(cellW * 0.8f), Math.round(px(110 * fs(1)))), Math.max(2, px(3)));
             gp.topMargin = px(6);
             gb.setVisibility(View.GONE);
             c.addView(gb, gp);
             gauges.put(key, gb);
             SparkView sv = new SparkView(this);
-            LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(Math.round(px(120 * fs(1))), px(20 * fs(1)));
+            LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(Math.min(Math.round(cellW * 0.8f), Math.round(px(120 * fs(1)))), px(20 * fs(1)));
             sp.topMargin = px(2);
             sv.setVisibility(View.GONE);
             c.addView(sv, sp);
@@ -596,7 +596,7 @@ public class OverlayService extends Service {
             GradientDrawable pill = new GradientDrawable();
             pill.setColor(0x0DFFFFFF);
             pill.setStroke(Math.max(1, px(1)), 0x17FFFFFF);
-            pill.setCornerRadius(px(999));
+            pill.setCornerRadius(px(14)); // 1.4.1: 키 큰 칸(TPMS)이 원이 되지 않게
             c.setBackgroundDrawable(pill);
             c.setPadding(px(12), px(5), px(12), px(5));
             l.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(11 * fs(line)));
@@ -715,10 +715,10 @@ public class OverlayService extends Service {
         if (ww > 0) box.setMinimumWidth(ww);
         if (theme.digital && alpha > 0) { // 1.4.0: 위쪽 빛 줄 (드라이브 모드 색)
             glowLine = new View(this);
-            LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.max(2, px(2)));
-            gl.leftMargin = -box.getPaddingLeft() + px(10);
-            gl.rightMargin = -box.getPaddingRight() + px(10);
-            gl.topMargin = -box.getPaddingTop();
+            // 1.4.1: 음수 여백이 위젯 폭을 화면 전체로 늘려 칸이 다 겹쳤습니다 (형 실차 사진). 여백 안에서만 그립니다.
+            LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(ww > 0 ? ww - box.getPaddingLeft() - box.getPaddingRight()
+                    : LinearLayout.LayoutParams.MATCH_PARENT, Math.max(2, px(2)));
+            gl.bottomMargin = px(4);
             box.addView(glowLine, gl);
         }
         // 오른쪽 위 "▾ 숨기기": 아래 화면을 잠시 만져야 할 때 큰 창을 내리고, 그 자리의 "▴ 위젯" 한 번으로 돌아옵니다.

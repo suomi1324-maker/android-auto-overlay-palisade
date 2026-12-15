@@ -1,3 +1,11 @@
+## 5W AA/CarPlay Widget 1.4.1
+
+**디지털 테마 겹침 수정 / Digital theme overlap fix**
+
+- 디지털 테마의 위쪽 빛 줄이 위젯 폭을 화면 전체로 늘려 칸과 글자가 서로 겹치던 문제를 고쳤습니다. 게이지·그래프 폭도 칸 폭 안으로 줄였습니다.
+- 영어로 볼 때 새 설정 문구가 반만 번역되던 것("작은 value Text colour" 등)과 "주행 가능"을 고쳤습니다.
+- The Digital theme's glow line stretched the widget to full screen width and made cells overlap; fixed. Gauges and trend lines now fit their cell. Half-translated English setting labels fixed.
+
 ## 5W AA/CarPlay Widget 1.4.0
 
 **새 "디지털" 테마 · 드라이브 모드별 색 · 한 줄 4개 / New Digital theme, drive-mode colours, four per line**
