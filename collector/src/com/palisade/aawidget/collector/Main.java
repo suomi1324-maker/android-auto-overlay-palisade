@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit;
  */
 public class Main {
 
-    static final String VERSION = "1.2.4";
+    static final String VERSION = "1.2.5";
     static final int DIAG_PORT = 47821;
     static final int EVENT_PORT = 47822; // 설정 화면의 "이벤트 기록": 순정 서비스 알림을 3분 동안 기록
     static final int PORT = 47820;
@@ -218,6 +218,37 @@ public class Main {
                 else if (lastTerrain != null) r.value = lastTerrain;
             }
         }
+    }
+
+    /*
+     * 1.2.5: 표시할 드라이브 모드 하나 (dm). BCM 알림(dmBcm)과 조회값(dmCur) 중 **가장 최근에 바뀐 쪽**을 씁니다.
+     * 예전에는 BCM 알림을 무조건 먼저 써서, 알림이 오지 않은 모드 변경은 옛 모드가 그대로 남거나
+     * 알림이 -1 을 주면 표시가 사라졌습니다 (형 실차: "모드를 바꿔도 들어왔다 안 들어왔다").
+     */
+    static String dmLast, dmBcmSeen, dmCurSeen;
+
+    static String driveModeNow() {
+        String cur = null, bcm = null;
+        for (Read r : reads) if (r.key.equals("dmCur")) cur = r.value;
+        try {
+            Object m = Class.forName("com.palisade.aawidget.collector.Live").getDeclaredField("values").get(null);
+            Object v = ((java.util.Map<?, ?>) m).get("dmBcm");
+            bcm = v == null ? null : String.valueOf(v);
+        } catch (Throwable ignored) {
+        }
+        return pickDriveMode(cur, bcm);
+    }
+
+    static String pickDriveMode(String cur, String bcm) {
+        if (okMode(bcm) && !bcm.trim().equals(dmBcmSeen)) {
+            dmBcmSeen = bcm.trim();
+            dmLast = dmBcmSeen;
+        }
+        if (okMode(cur) && !cur.trim().equals(dmCurSeen)) {
+            dmCurSeen = cur.trim();
+            dmLast = dmCurSeen;
+        }
+        return dmLast;
     }
 
     static boolean okMode(String v) {
@@ -552,6 +583,8 @@ public class Main {
             String v = r.value.replace(';', ',').replace('=', ':').replace('\n', ' ');
             sb.append(';').append(r.key).append('=').append(v);
         }
+        String dm = driveModeNow();
+        if (dm != null) sb.append(";dm=").append(dm);
         String chg = scanChg;
         if (chg.length() > 0) sb.append(";chg=").append(chg.replace(';', ',').replace('=', ':'));
         try {
