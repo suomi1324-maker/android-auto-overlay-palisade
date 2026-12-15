@@ -1287,7 +1287,10 @@ public class OverlayService extends Service {
         for (Mini m : minis) {
             String[] ks = miniKeys(prefs, m.n);
             String keys = android.text.TextUtils.join("|", ks) + "|" + miniStyle(prefs, m.n, MS_SIZE) + "|" + miniStyle(prefs, m.n, MS_TEXT)
-                    + "|" + miniStyle(prefs, m.n, MS_BG) + "|" + miniStyle(prefs, m.n, MS_ALPHA); // 모양이 바뀌면 바로 다시 그림
+                    + "|" + miniStyle(prefs, m.n, MS_BG) + "|" + miniStyle(prefs, m.n, MS_ALPHA)
+                    // 1.2.5: 전체 창 크기·테마·색이 바뀌어도 작은 창을 다시 만듭니다 (전엔 글자만 예전 크기로 남았음).
+                    + "|" + prefs.getInt(K_SIZE, 100) + "|" + prefs.getInt(K_THEME, 0) + "|" + prefs.getInt(K_ALPHA, 80)
+                    + "|" + prefs.getInt(K_BG_COLOR, 0) + "|" + prefs.getInt(K_TEXT_COLOR, 0); // 모양이 바뀌면 바로 다시 그림
             boolean want = false;
             for (String k : ks) want |= k.length() > 0;
             if (m.view != null && (!want || !keys.equals(m.keys))) removeMini(m);
@@ -1303,7 +1306,6 @@ public class OverlayService extends Service {
             box.setOrientation(LinearLayout.VERTICAL);
             box.setGravity(Gravity.CENTER);
             LinearLayout line = null;
-            box.setPadding(px(14), px(8), px(14), px(8));
             int a0 = miniStyle(prefs, m.n, MS_ALPHA), b0 = miniStyle(prefs, m.n, MS_BG), t0 = miniStyle(prefs, m.n, MS_TEXT);
             int alpha = Math.max(0, Math.min(100, a0 >= 0 ? a0 : prefs.getInt(K_ALPHA, 80)));
             int bgRgb = b0 < 0 && theme.bg >= 0 ? theme.bg : b0 < 0 && theme.noBox ? theme.cellBg
@@ -1312,9 +1314,11 @@ public class OverlayService extends Service {
             int lblColor = t0 < 0 && theme.label != 0 ? theme.label : (m.color & 0x00FFFFFF) | 0x99000000;
             float sz = Math.max(MINI_SIZE_MIN, Math.min(MINI_SIZE_MAX, miniStyle(prefs, m.n, MS_SIZE))) / 100f;
             if (count == 1) sz *= 1.3f; // 값 1개짜리 창은 크게
+            // 1.2.5: 여백·모서리도 글자와 같은 비율로 키웁니다 (전엔 글자만 커지고 여백은 그대로라 창이 안 따라왔음).
+            box.setPadding(px(14 * sz), px(8 * sz), px(14 * sz), px(8 * sz));
             GradientDrawable bg = new GradientDrawable();
             bg.setColor(((alpha * 255 / 100) << 24) | bgRgb);
-            bg.setCornerRadius(px(Math.min(theme.radius, 60)));
+            bg.setCornerRadius(px(Math.min(theme.radius, 60) * Math.min(sz, 1.5f)));
             if (alpha > 0 && theme.stroke != 0) bg.setStroke(Math.max(1, px(theme.strokeW)), theme.stroke);
             box.setBackgroundDrawable(bg);
             int placed = 0;
@@ -1345,9 +1349,9 @@ public class OverlayService extends Service {
                 m.labels[k] = l;
                 m.cells[k] = c;
                 LinearLayout.LayoutParams cp = cellParams();
-                cp.leftMargin = px(8);
-                cp.rightMargin = px(8);
-                if (count > 2) cp.topMargin = cp.bottomMargin = px(3);
+                cp.leftMargin = px(8 * sz);
+                cp.rightMargin = px(8 * sz);
+                if (count > 2) cp.topMargin = cp.bottomMargin = px(3 * sz);
                 line.addView(c, cp);
             }
             box.setOnLongClickListener(new View.OnLongClickListener() {
@@ -1934,9 +1938,28 @@ public class OverlayService extends Service {
                 m.values[k].setTextColor(orange ? 0xFFF59E0B : m.color);
                 m.labels[k].setVisibility(hidden.contains("labels") || VehicleState.bigLabel(ks[k]).length() == 0 ? View.GONE : View.VISIBLE);
                 if ("obdToggle".equals(ks[k])) styleObdToggle(m.values[k], s, m.values[k].getTextSize());
+                boldRoom(m.values[k]);
+                boldRoom(m.labels[k]);
             }
             fitMini(m);
         }
+    }
+
+    /**
+     * 4.4 는 가짜 굵게로 그린 글자의 늘어난 폭을 재지 않습니다. 늘어나는 폭은 글자 수에 비례해서,
+     * 글자가 크거나 값이 길수록 창이 글자보다 작아져 끝이 잘렸습니다 (1.2.5). 글자 수만큼 여유 폭을
+     * 최소 폭으로 잡아 창 크기가 글자 크기를 따라가게 합니다.
+     */
+    private static void boldRoom(TextView t) {
+        if (t == null || t.getVisibility() == View.GONE) return;
+        CharSequence cs = t.getText();
+        if (cs == null || cs.length() == 0) {
+            t.setMinWidth(0);
+            return;
+        }
+        float w = t.getPaint().measureText(cs.toString());
+        int need = (int) Math.ceil(w + cs.length() * t.getTextSize() * 0.06f) + t.getPaddingLeft() + t.getPaddingRight();
+        if (t.getMinWidth() != need) t.setMinWidth(need);
     }
 
     /**
@@ -1955,6 +1978,10 @@ public class OverlayService extends Service {
         if (w <= 0 || hh <= 0 || (w == m.lp.width && hh == m.lp.height)) return;
         m.lp.width = w;
         m.lp.height = hh;
+        // 커진 창이 화면 오른쪽/아래로 나가면 4.4 가 창을 화면 끝에서 잘라 버립니다. 안쪽으로 당깁니다.
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        if (m.lp.x + w > dm.widthPixels) m.lp.x = Math.max(0, dm.widthPixels - w);
+        if (m.lp.y + hh > dm.heightPixels) m.lp.y = Math.max(0, dm.heightPixels - hh);
         try {
             wm.updateViewLayout(v, m.lp);
         } catch (Throwable ignored) {
