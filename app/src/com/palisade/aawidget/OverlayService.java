@@ -1967,146 +1967,189 @@ public class OverlayService extends Service {
         showClimate(s);
     }
 
+    /** 1.3.0: 공조 팝업 모양 0 = 띠, 1 = 반 화면, 2 = 전체 화면. 반 화면은 0 아래 / 1 위. */
+    public static final String K_AC_LAYOUT = "acLayout", K_AC_EDGE = "acEdge";
+    /** 누른 뒤 차가 새 값을 알려 줄 때까지 잠깐 보여 줄 값 (키 → {값, 만료 시각}). */
+    private final java.util.HashMap<String, long[]> acWant = new java.util.HashMap<String, long[]>();
+    private int acLayoutShown = -1;
+
+    private Integer want(String k) {
+        long[] w = acWant.get(k);
+        if (w == null || SystemClock.uptimeMillis() > w[1]) return null;
+        return (int) w[0];
+    }
+
+    private void setWant(String k, int v) {
+        acWant.put(k, new long[]{v, SystemClock.uptimeMillis() + 5000});
+    }
+
+    private boolean acControls() {
+        return prefs.getLong(SettingsActivity.K_ALLSIG_FIRST, 0) > 0;
+    }
+
+    private int acLayout() {
+        return prefs.getInt(K_AC_LAYOUT, acControls() ? 1 : 0);
+    }
+
+    private ClimatePanel.Data climateData(VehicleState s) {
+        ClimatePanel.Data d = new ClimatePanel.Data();
+        d.drT = s.d("datcDrT");
+        Integer wt = want("temp");
+        if (wt != null) d.drT = 14 + wt / 2.0;
+        d.psT = s.passengerTemp();
+        d.dual = d.psT != null;
+        Boolean sy = s.climateSync();
+        d.sync = sy != null && sy;
+        d.fan = s.i("datcFan");
+        Integer wf = want("fan");
+        if (wf != null) d.fan = wf;
+        d.mode = s.i("datcMode");
+        Integer in = s.i("datcIntake");
+        d.intake = in == null ? null : ClimateIcons.intake(in) == 2 ? Integer.valueOf(1) : ClimateIcons.intake(in) == 1 ? Integer.valueOf(2) : null;
+        Integer au = s.i("datcAuto"), ac = s.i("datcAc");
+        d.auto = au != null && au == 1;
+        d.ac = ac != null && ac == 1;
+        Integer wa = want("ac");
+        if (wa != null) d.ac = wa == 1;
+        d.steer = steerHeatOn(s);
+        Integer ws = want("htrstr");
+        if (ws != null) d.steer = ws == 1;
+        d.defrost = defrostOn(s);
+        Integer wd = want("defrost");
+        if (wd != null) d.defrost = wd == 1;
+        Integer sd = want("seatDrv"), sa = want("seatAst");
+        Integer cd = s.seatState("drvSeat"), ca = s.seatState("astSeat");
+        d.seatDrv = sd != null ? sd : cd != null && cd >= 2 && cd <= 8 ? cd : 2;
+        d.seatAst = sa != null ? sa : ca != null && ca >= 2 && ca <= 8 ? ca : 2;
+        Integer od = s.seatOpt("drvSeatOpt"), oa = s.seatOpt("astSeatOpt");
+        d.drvOpt = od == null || od != 0 || cd != null;
+        d.astOpt = oa == null || oa != 0 || ca != null;
+        boolean fresh = acNow != null && SystemClock.uptimeMillis() < acNowUntil;
+        d.toast = fresh ? acNow : null;
+        d.hl = fresh ? acHl : null;
+        d.controls = acControls();
+        return d;
+    }
+
     private void showClimate(VehicleState s) {
+        if (s == null || wm == null) return;
+        int layout = acLayout();
         h.removeCallbacks(hideAc);
-        hideAc.run();
         try {
-            DisplayMetrics dm = getResources().getDisplayMetrics();
-            float k = Math.max(dm.widthPixels, dm.heightPixels) / 1920f
-                    * Math.max(MINI_SIZE_MIN, Math.min(MINI_SIZE_MAX, miniStyle(prefs, AC_POP_N, MS_SIZE))) / 100f;
-            LinearLayout outer = new LinearLayout(this);
-            outer.setOrientation(LinearLayout.VERTICAL);
-            outer.setGravity(Gravity.CENTER_HORIZONTAL);
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(0xE60F172A);
-            bg.setCornerRadius(Math.round(28 * k));
-            bg.setStroke(Math.max(1, Math.round(2 * k)), 0x9938BDF8);
-            outer.setBackgroundDrawable(bg);
-            outer.setPadding(Math.round(30 * k), Math.round(10 * k), Math.round(30 * k), Math.round(14 * k));
-            boolean fresh = acNow != null && SystemClock.uptimeMillis() < acNowUntil;
-            String hl = fresh ? acHl : null;
-            if (fresh) outer.addView(acText(acNow, 20 * k, 0xFFFDE68A));
-            LinearLayout v = new LinearLayout(this);
-            v.setOrientation(LinearLayout.HORIZONTAL);
-            v.setGravity(Gravity.CENTER_VERTICAL);
-            outer.addView(v);
-            Integer fan = s.i("datcFan"), auto = s.i("datcAuto"), ac = s.i("datcAc"), mode = s.i("datcMode"), in = s.i("datcIntake");
-            Double t = s.d("datcDrT");
-            if (t != null && t >= 10 && t <= 35) {
-                Double ps = s.passengerTemp();
-                Boolean sync = s.climateSync();
-                if (ps == null || (sync != null && sync)) {
-                    v.addView(acText(VehicleState.trim(t) + "°", 44 * k, 0xFFFFFFFF), acGap(k));
+            if (acView instanceof ClimatePanel && acLayoutShown == layout) {
+                ((ClimatePanel) acView).setData(climateData(s));
+            } else {
+                hideAc.run();
+                DisplayMetrics dm = getResources().getDisplayMetrics();
+                int sw = dm.widthPixels, sh = dm.heightPixels;
+                float size = Math.max(MINI_SIZE_MIN, Math.min(MINI_SIZE_MAX, miniStyle(prefs, AC_POP_N, MS_SIZE))) / 100f;
+                ClimatePanel v = new ClimatePanel(this, layout, layout == 0 ? 1f : size);
+                v.setData(climateData(s));
+                v.setListener(new ClimatePanel.Listener() {
+                    public void onAction(String key) {
+                        climateAction(key);
+                    }
+                });
+                boolean touch = acControls();
+                int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                        | (touch ? 0 : WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
+                int w, hh;
+                if (layout == 0) {
+                    float k = Math.max(sw, sh) / 1920f * size;
+                    w = Math.min(sw, Math.round(1180 * k));
+                    hh = Math.round(150 * k * 1.25f);
+                } else if (layout == 1) {
+                    w = WindowManager.LayoutParams.MATCH_PARENT;
+                    hh = sh / 2;
                 } else {
-                    // 운전석 | 동승석 (1.2.3)
-                    LinearLayout col = new LinearLayout(this);
-                    col.setOrientation(LinearLayout.VERTICAL);
-                    col.setGravity(Gravity.CENTER_HORIZONTAL);
-                    col.addView(acText(VehicleState.trim(t) + "° | " + VehicleState.trim(ps) + "°", 40 * k, 0xFFFFFFFF));
-                    col.addView(acText(I18n.t("운전석 | 동승석"), 16 * k, 0xB3FFFFFF));
-                    v.addView(col, acGap(k));
+                    w = WindowManager.LayoutParams.MATCH_PARENT;
+                    hh = WindowManager.LayoutParams.MATCH_PARENT;
                 }
+                WindowManager.LayoutParams lp = new WindowManager.LayoutParams(w, hh,
+                        WindowManager.LayoutParams.TYPE_SYSTEM_ALERT, flags, PixelFormat.TRANSLUCENT);
+                if (layout == 0) placePopup(lp, "ac");
+                else if (layout == 1) lp.gravity = prefs.getInt(K_AC_EDGE, 0) == 1 ? Gravity.TOP : Gravity.BOTTOM;
+                else lp.gravity = Gravity.TOP | Gravity.LEFT;
+                lp.setTitle("PalisadeAaWidgetClimate");
+                wm.addView(v, lp);
+                acView = v;
+                acLayoutShown = layout;
             }
-            if ("temp".equals(hl) && v.getChildCount() > 0) {
-                View tv0 = v.getChildAt(v.getChildCount() - 1);
-                GradientDrawable tb = new GradientDrawable();
-                tb.setColor(0);
-                tb.setCornerRadius(Math.round(10 * k));
-                tb.setStroke(Math.max(2, Math.round(4 * k)), 0xFFFDE68A);
-                tv0.setBackgroundDrawable(tb);
-                tv0.setPadding(Math.round(10 * k), Math.round(4 * k), Math.round(10 * k), Math.round(4 * k));
-            }
-            // 풍량: 8칸 막대 (켜진 칸은 하늘색)
-            if (fan != null && fan >= 0 && fan <= 20) {
-                LinearLayout col = new LinearLayout(this);
-                col.setOrientation(LinearLayout.VERTICAL);
-                col.setGravity(Gravity.CENTER_HORIZONTAL);
-                LinearLayout bars = new LinearLayout(this);
-                bars.setGravity(Gravity.BOTTOM);
-                int max = Math.max(8, fan);
-                for (int i = 1; i <= max; i++) {
-                    View b = new View(this);
-                    GradientDrawable bd = new GradientDrawable();
-                    bd.setColor(i <= fan ? 0xFF38BDF8 : 0x33FFFFFF);
-                    bd.setCornerRadius(Math.round(3 * k));
-                    b.setBackgroundDrawable(bd);
-                    LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(Math.round(12 * k), Math.round((14 + i * 4) * k));
-                    bp.leftMargin = Math.round(3 * k);
-                    bars.addView(b, bp);
-                }
-                col.addView(bars);
-                col.addView(acText(fan == 0 ? "풍량 꺼짐" : "풍량 " + fan, 18 * k, 0xB3FFFFFF));
-                v.addView(col, acGap(k));
-            }
-            // 바람 방향: 앉은 사람 + 화살표, 아래에 이름
-            if (mode != null && ClimateIcons.knownMode(mode)) {
-                LinearLayout col = new LinearLayout(this);
-                col.setOrientation(LinearLayout.VERTICAL);
-                col.setGravity(Gravity.CENTER_HORIZONTAL);
-                col.addView(new ClimateIcons.Mode(this, mode, k * 0.8f));
-                col.addView(acText(I18n.t(VehicleState.modeName(mode)), 18 * k, 0xB3FFFFFF));
-                v.addView(col, acGap(k));
-            }
-            // 내기·외기: 차 + 화살표, 아래에 이름
-            int kind = in == null ? 0 : ClimateIcons.intake(in);
-            if (kind != 0) {
-                LinearLayout col = new LinearLayout(this);
-                col.setOrientation(LinearLayout.VERTICAL);
-                col.setGravity(Gravity.CENTER_HORIZONTAL);
-                col.addView(new ClimateIcons.Intake(this, kind, k * 0.8f));
-                col.addView(acText(I18n.t(kind == 2 ? "내기" : "외기"), 20 * k, 0xFFFFFFFF));
-                v.addView(col, acGap(k));
-            }
-            // 시트 열선(주황)·통풍(하늘색)
-            boolean drvShown = false, astShown = false;
-            for (String sh : s.seatHeat()) {
-                TextView chip = acChip(I18n.t(sh), k);
-                if (sh.contains("열선")) ((GradientDrawable) chip.getBackground()).setColor(0xFFFB923C);
-                boolean isDrv = sh.startsWith("운전석"), isAst = sh.startsWith("조수석");
-                drvShown |= isDrv;
-                astShown |= isAst;
-                if (("seatDrv".equals(hl) && isDrv) || ("seatAst".equals(hl) && isAst)) hlChip(chip, k);
-                v.addView(chip, acGap(k));
-            }
-            if ("seatDrv".equals(hl) && !drvShown) { TextView c0 = offChip(I18n.t("운전석 꺼짐"), k); hlChip(c0, k); v.addView(c0, acGap(k)); }
-            if ("seatAst".equals(hl) && !astShown) { TextView c0 = offChip(I18n.t("조수석 꺼짐"), k); hlChip(c0, k); v.addView(c0, acGap(k)); }
-            // 핸들 열선 · 김서림 (1.3.0)
-            if (steerHeatOn(s)) {
-                TextView c0 = acChip(I18n.t("핸들 열선"), k);
-                ((GradientDrawable) c0.getBackground()).setColor(0xFFFB923C);
-                if ("htrstr".equals(hl)) hlChip(c0, k);
-                v.addView(c0, acGap(k));
-            } else if ("htrstr".equals(hl)) { TextView c0 = offChip(I18n.t("핸들 열선 꺼짐"), k); hlChip(c0, k); v.addView(c0, acGap(k)); }
-            if (defrostOn(s)) {
-                TextView c0 = acChip(I18n.t("김서림"), k);
-                if ("defrost".equals(hl)) hlChip(c0, k);
-                v.addView(c0, acGap(k));
-            } else if ("defrost".equals(hl)) { TextView c0 = offChip(I18n.t("김서림 꺼짐"), k); hlChip(c0, k); v.addView(c0, acGap(k)); }
-            if (auto != null && auto == 1) v.addView(acChip("AUTO", k), acGap(k));
-            if (ac != null && ac == 1) {
-                TextView c0 = acChip("A/C", k);
-                if ("ac".equals(hl)) hlChip(c0, k);
-                v.addView(c0, acGap(k));
-            } else if ("ac".equals(hl)) { TextView c0 = offChip("A/C " + I18n.t("꺼짐"), k); hlChip(c0, k); v.addView(c0, acGap(k)); }
-            Boolean syncOn = s.climateSync();
-            if (syncOn != null && syncOn) v.addView(acChip("SYNC", k), acGap(k));
-            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                    WindowManager.LayoutParams.WRAP_CONTENT,
-                    WindowManager.LayoutParams.WRAP_CONTENT,
-                    WindowManager.LayoutParams.TYPE_SYSTEM_ALERT,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                            | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                    PixelFormat.TRANSLUCENT);
-            placePopup(lp, "ac");
-            lp.setTitle("PalisadeAaWidgetClimate");
-            wm.addView(outer, lp);
-            acView = outer;
             int csec = prefs.getInt(K_AC_SEC, AC_SEC_DEFAULT);
             if (csec > 0) h.postDelayed(hideAc, csec * 1000L);
         } catch (Throwable ignored) {
             acView = null;
         }
+    }
+
+    /** 1.3.0: 공조 팝업 안에서 누른 것. 개인빌드에서만 불림. */
+    private void climateAction(String key) {
+        VehicleState s = state;
+        if (s == null) return;
+        String cmd = null, now = null, hl = null;
+        if ("close".equals(key)) {
+            h.removeCallbacks(hideAc);
+            hideAc.run();
+            return;
+        }
+        if (key.startsWith("seatDrv") || key.startsWith("seatAst")) {
+            boolean drv = key.startsWith("seatDrv");
+            Integer cur = want(drv ? "seatDrv" : "seatAst");
+            if (cur == null) {
+                Integer c = s.seatState(drv ? "drvSeat" : "astSeat");
+                cur = c != null && c >= 2 && c <= 8 ? c : 2;
+            }
+            int nx = key.endsWith("Up") ? ClimatePanel.seatUp(cur) : key.endsWith("Dn") ? ClimatePanel.seatDown(cur) : 2;
+            setWant(drv ? "seatDrv" : "seatAst", nx);
+            cmd = (drv ? "seatdrv " : "seatast ") + nx;
+            now = (drv ? "운전석" : "동승석") + " 시트 " + seatWord(nx);
+            hl = drv ? "seatDrv" : "seatAst";
+        } else if ("tempUp".equals(key) || "tempDn".equals(key)) {
+            Integer cur = want("temp");
+            if (cur == null) {
+                Double t = s.d("datcDrT");
+                cur = t != null && t >= 15 && t <= 30 ? (int) Math.round((t - 14) * 2) : prefs.getInt("ctlTempCode", 16);
+            }
+            int nx = Math.max(2, Math.min(32, cur + ("tempUp".equals(key) ? 1 : -1)));
+            setWant("temp", nx);
+            prefs.edit().putInt("ctlTempCode", nx).apply();
+            cmd = "temp " + nx;
+            now = "설정 온도 " + (14 + nx / 2.0) + "°";
+            hl = "temp";
+        } else if ("fanUp".equals(key) || "fanDn".equals(key)) {
+            Integer cur = want("fan");
+            if (cur == null) {
+                Integer f = s.i("datcFan");
+                cur = f != null && f >= 0 && f <= 8 ? f : 4;
+            }
+            int nx = Math.max(1, Math.min(8, cur + ("fanUp".equals(key) ? 1 : -1)));
+            setWant("fan", nx);
+            cmd = "fan " + nx;
+            now = "풍량 " + nx + "단 (시험)";
+            hl = "fan";
+        } else if ("ac".equals(key) || "htrstr".equals(key) || "defrost".equals(key)) {
+            ClimatePanel.Data d = climateData(s);
+            boolean cur = "ac".equals(key) ? d.ac : "htrstr".equals(key) ? d.steer : d.defrost;
+            boolean nx = !cur;
+            setWant(key, nx ? 1 : 0);
+            ctlOn.put("c_" + key, nx);
+            cmd = key + (nx ? " 1" : " 0");
+            now = ("ac".equals(key) ? "에어컨" : "htrstr".equals(key) ? "핸들 열선" : "앞유리 김서림") + (nx ? " 켬" : " 끔");
+            hl = key;
+        }
+        if (cmd == null) return;
+        acNow = now;
+        acHl = hl;
+        acNowUntil = SystemClock.uptimeMillis() + 4000;
+        showClimate(s);
+        final String fcmd = cmd;
+        new Thread(new Runnable() {
+            public void run() {
+                SettingsActivity.sendFor(47829, fcmd, 3000);
+            }
+        }).start();
     }
 
     /** 공조 팝업 크기는 작은 창 10번 자리 이름(mini10_size)에 저장합니다. */
@@ -2185,6 +2228,7 @@ public class OverlayService extends Service {
                 m.labels[k].setVisibility(hidden.contains("labels") || VehicleState.bigLabel(ks[k]).length() == 0 ? View.GONE : View.VISIBLE);
                 if ("obdToggle".equals(ks[k])) styleObdToggle(m.values[k], s, m.values[k].getTextSize());
                 if (VehicleState.isCtl(ks[k])) styleCtl(m.values[k], ks[k], s, m.values[k].getTextSize());
+                if ("tpms".equals(ks[k])) styleTpms(m.values[k], s, m.values[k].getTextSize());
                 boldRoom(m.values[k]);
                 boldRoom(m.labels[k]);
             }
@@ -2359,6 +2403,7 @@ public class OverlayService extends Service {
             tv.setTextColor(orange ? 0xFFF59E0B : mainColor);
             if ("obdToggle".equals(k)) styleObdToggle(tv, s, px(22 * fs(1)));
             if (VehicleState.isCtl(k)) styleCtl(tv, k, s, px(22 * fs(1)));
+            if ("tpms".equals(k)) styleTpms(tv, s, px(22 * fs(1)));
             RingView rv = rings.get(k);
             if (rv != null) {
                 rv.set(Theme.ringFraction(k, v, fr), orange ? 0xFFF59E0B : ringColor(k));
@@ -2484,6 +2529,7 @@ public class OverlayService extends Service {
             if ("camera".equals(k)) tv.setTextColor(s.cameraOver() ? 0xFFF59E0B : mainColor);
             if ("obdToggle".equals(k)) styleObdToggle(tv, s, px(18 * fs(line)));
             if (VehicleState.isCtl(k)) styleCtl(tv, k, s, px(18 * fs(line)));
+            if ("tpms".equals(k)) styleTpms(tv, s, px(18 * fs(line)));
         }
         String f = layoutCells(box, shown, cells, old);
         box.setVisibility(shown.isEmpty() ? View.GONE : View.VISIBLE);
@@ -2502,6 +2548,17 @@ public class OverlayService extends Service {
     static final java.util.Map<String, Boolean> ctlOn = new java.util.HashMap<String, Boolean>();
     static long ctlFlashUntil;
     static String ctlFlashKey;
+
+    /** 1.3.0: TPMS cell drawn as the car seen from above with each wheel's pressure. */
+    private void styleTpms(TextView tv, VehicleState s, float textPx) {
+        Double a = s.d("obdTpFl"), b = s.d("obdTpFr"), c = s.d("obdTpRl"), e = s.d("obdTpRr");
+        if (a == null || b == null || c == null || e == null) return;
+        tv.setText("");
+        tv.setBackgroundDrawable(new TpmsDrawable(new double[]{a, b, c, e}));
+        tv.setMinWidth(Math.round(textPx * 6.6f));
+        tv.setMinHeight(Math.round(textPx * 4.3f));
+        tv.setPadding(0, 0, 0, 0);
+    }
 
     private void styleCtl(final TextView tv, final String k, VehicleState s, float textPx) {
         boolean seat = "c_seatDrv".equals(k) || "c_seatAst".equals(k);
@@ -2562,7 +2619,7 @@ public class OverlayService extends Service {
                     hlk = k.substring(2);
                 }
                 if (now != null && prefs.getBoolean(K_AC_POP, true) && cur != null) {
-                    acNow = "방금: " + now;
+                    acNow = now;
                     acHl = hlk;
                     acNowUntil = SystemClock.uptimeMillis() + 6000;
                     showClimate(cur);

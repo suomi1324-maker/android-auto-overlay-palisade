@@ -146,11 +146,42 @@ final class VehicleControl {
         }
     }
 
+    /**
+     * 1.3.0 (test): front blower level through IDATCService.setFrontClimateControl(BLOWER_LEVEL = 5, level).
+     * The flag value comes from the stock DATCFlag$DATCControl table; no stock app on this firmware sends it,
+     * so whether the car accepts it, and what each value means, is unconfirmed. Only levels 1..8 are sent.
+     */
+    static String fan(String arg) {
+        if (!AllSignals.gate()) return "개인빌드 설정(allsignals=yes)이 없어 보내지 않았습니다.";
+        int lv;
+        try {
+            lv = Integer.parseInt(arg);
+        } catch (Throwable t) {
+            return "값이 잘못됨: " + arg;
+        }
+        if (lv < 1 || lv > 8) return "풍량 범위 밖 (1~8): " + arg;
+        try {
+            IBinder b = Main.getService("com.hkmc.micom.datc");
+            if (b == null) return "setFrontClimateControl: 서비스 없음";
+            String desc = b.getInterfaceDescriptor();
+            Object proxy = Main.findClass(desc + "$Stub").getMethod("asInterface", IBinder.class).invoke(null, b);
+            Main.findClass(desc).getMethod("setFrontClimateControl", int.class, int.class).invoke(proxy, 5, lv);
+            System.err.println("aawidget: control setFrontClimateControl(5," + lv + ")");
+            return "보냄: setFrontClimateControl(5, " + lv + ")";
+        } catch (NoSuchMethodException e) {
+            return "setFrontClimateControl: 이 헤드유닛에 없는 함수";
+        } catch (Throwable t) {
+            Throwable x = t.getCause() != null ? t.getCause() : t;
+            return "setFrontClimateControl: 실패 " + x.getClass().getSimpleName();
+        }
+    }
+
     /** "ac 1" / "trunk 0" … */
     static String handle(String line) {
         if (!AllSignals.gate()) return "개인빌드 설정(allsignals=yes)이 없어 보내지 않았습니다.";
         String[] p = line.split("\\s+");
         if (p.length == 2 && p[0].equals("temp")) return temp(p[1]);
+        if (p.length == 2 && p[0].equals("fan")) return fan(p[1]);
         if (p.length == 3 && p[0].equals("hazard")) return hazard(p[1], p[2]);
         if (p.length == 2 && (p[0].equals("seatdrv") || p[0].equals("seatast"))) return seat(p[0].equals("seatdrv"), p[1]);
         if (p.length != 2 || !(p[1].equals("0") || p[1].equals("1"))) return "알 수 없는 명령: " + line;
