@@ -326,7 +326,44 @@ public final class VehicleState {
         return VALUES.length;
     }
 
-    public static final String[][] VALUES = {
+    /** 1.2.6: 위젯 항목 목록. 기본 목록 + (개인빌드) 순정 신호 중 값이 나온 것 (x_ 키). */
+    public static volatile String[][] VALUES;
+
+    /** 1.2.6 개인빌드: 값이 나온 순정 신호 x_<서비스>_<함수> 를 항목 목록 끝에 붙입니다 (기본은 끔). */
+    public static synchronized void setExtras(java.util.Collection<String> xkeys) {
+        java.util.List<String[]> l = new java.util.ArrayList<String[]>(java.util.Arrays.asList(BASE_VALUES));
+        if (xkeys != null) for (String k : new java.util.TreeSet<String>(xkeys)) {
+            if (k == null || !k.startsWith("x_")) continue;
+            l.add(new String[]{k, xName(k), xShort(k), "0"});
+        }
+        VALUES = l.toArray(new String[0][]);
+    }
+
+    static final String[][] X_SVC = {{"bcm", "차체(BCM)"}, {"datc", "공조"}, {"usm", "차량설정"}, {"clu", "계기판"},
+            {"tmu", "텔레매틱스"}, {"sys", "시스템"}, {"pgs", "주차"}, {"hev", "하이브리드"}, {"vop", "차량옵션"},
+            {"vr", "음성"}, {"spt", "스포츠"}, {"hs", "CAN"}};
+
+    /** "x_bcm_getBatSoc_M" → "순정 차체(BCM) · getBatSoc_M" */
+    public static String xName(String k) {
+        String[] p = k.split("_", 3);
+        if (p.length < 3) return k;
+        String svc = p[1];
+        for (String[] x : X_SVC) if (x[0].equals(p[1])) svc = x[1];
+        return "순정 " + svc + " · " + p[2];
+    }
+
+    /** 칸 아래 작은 이름: 함수 이름에서 get/is/has 를 뗀 앞 12자. */
+    public static String xShort(String k) {
+        String[] p = k.split("_", 3);
+        String m = p.length < 3 ? k : p[2].replaceFirst("^(get|is|has)", "");
+        return m.length() > 12 ? m.substring(0, 12) : m;
+    }
+
+    public static boolean isX(String k) {
+        return k != null && k.startsWith("x_");
+    }
+
+    public static final String[][] BASE_VALUES = {
             {"range", "주행가능거리", "주행가능", "1"}, {"fuel", "연료", "연료(추정)", "1"},
             {"media", "곡 정보 (제목 - 가수)", "곡", "0"},
             {"outside", "에어컨 설정 온도", "에어컨 설정", "1"}, {"battery", "12V 배터리", "12V 배터리", "1"},
@@ -374,6 +411,10 @@ public final class VehicleState {
             {"lights", "전조등 상향·하향 (OBD)", "전조등", "0"},
             {"climate", "공조 상태 (풍량·방향·AUTO·A/C)", "공조", "0"}, {"fanLevel", "공조 풍량", "풍량", "0"},
     };
+
+    static {
+        setExtras(null); // BASE_VALUES 뒤에 있어야 합니다 (정적 초기화 순서)
+    }
 
     /** 켜고 끄기만 하는 항목 {키, 설정 화면 이름, 처음 설치했을 때 켜짐/꺼짐} */
     public static final String[][] ITEMS = {
@@ -458,6 +499,7 @@ public final class VehicleState {
 
     /** 작은 글씨 줄에 쓰는 글자 ("외기 14°"). 값이 없으면 null. fullRangeKm 은 연료 계산용. */
     public String small(String key, int fullRangeKm) {
+        if (isX(key)) return v.get(key) == null ? null : xShort(key) + " " + v.get(key);
         if ("obdToggle".equals(key)) return obdToggle();
         if ("range".equals(key)) return rangeKm() == null ? null : "주행가능 " + range();
         if ("fuel".equals(key)) return fuelFraction(fullRangeKm) < 0 ? null : "연료 " + fuel(fullRangeKm);
@@ -491,6 +533,7 @@ public final class VehicleState {
     }
 
     public String big(String key, int fullRangeKm) {
+        if (isX(key)) return v.get(key);
         String ty = tyreLines(key);
         if (ty != null) return ty;
         if ("camera".equals(key)) return cameraCell();

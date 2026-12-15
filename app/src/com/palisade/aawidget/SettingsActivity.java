@@ -862,6 +862,7 @@ public class SettingsActivity extends Activity {
     }
 
     private void rebuildItems() {
+        VehicleState.setExtras(prefs.getStringSet(K_SEENX, null)); // 1.2.6
         itemBox.removeAllViews();
         final int pages = OverlayService.pageCount(prefs);
         pagesRow.removeAllViews();
@@ -2187,7 +2188,58 @@ public class SettingsActivity extends Activity {
 
     static final String K_NO_ANSWER = "obdNoAnswer";
 
+    // 1.2.6 개인빌드 (allsignals=yes): 값이 한 번이라도 나온 항목만 목록에 보입니다.
+    static final String K_SEEN = "allsigSeen", K_SEENX = "allsigSeenX", K_ALLSIG_FIRST = "allsigFirst";
+    /** 이 시간 동안은 아무것도 숨기지 않고 값이 나오는지 지켜봅니다. */
+    static final long ALLSIG_WATCH_MS = 5 * 60 * 1000L;
+    /** 값이 없어도 숨기지 않는 항목: OBD 값(OBD 를 꺼 두고 시험해도 사라지지 않게), 버튼·사건 항목. */
+    static final java.util.Set<String> ALLSIG_KEEP = new java.util.HashSet<String>(java.util.Arrays.asList(
+            "obdToggle", "camera", "media", "seats", "climate", "fanLevel", "driveMode", "gear", "drive", "range", "fuel"));
+
+    static boolean allsigKeep(String key) {
+        if (ALLSIG_KEEP.contains(key)) return true;
+        for (String[] it : VehicleState.BASE_VALUES)
+            if (it[0].equals(key)) return it[1].contains("OBD");
+        return true; // 목록에 없는 키는 건드리지 않음
+    }
+
+    /** 수집기가 allsig=1 을 보낼 때, 값이 나온 항목 키를 기억합니다. 바뀐 게 있을 때만 저장. */
+    static void noteSeen(SharedPreferences p, VehicleState s) {
+        if (s == null || !"1".equals(s.v.get("allsig"))) return;
+        if (!s.isFresh(System.currentTimeMillis())) return;
+        allsigAt = System.currentTimeMillis();
+        java.util.Set<String> seen = new java.util.HashSet<String>(p.getStringSet(K_SEEN, new java.util.HashSet<String>()));
+        java.util.Set<String> seenX = new java.util.HashSet<String>(p.getStringSet(K_SEENX, new java.util.HashSet<String>()));
+        int n0 = seen.size(), x0 = seenX.size();
+        int full = p.getInt(OverlayService.K_FUEL_FULL, 0);
+        for (String[] it : VehicleState.BASE_VALUES) {
+            if (seen.contains(it[0])) continue;
+            try {
+                String v = s.big(it[0], full);
+                if (v != null && v.length() > 0 && !"-".equals(v) && !"--".equals(v)) seen.add(it[0]);
+            } catch (Throwable ignored) {
+            }
+        }
+        for (String k : s.v.keySet()) if (VehicleState.isX(k)) seenX.add(k);
+        SharedPreferences.Editor e = null;
+        if (p.getLong(K_ALLSIG_FIRST, 0) == 0) e = p.edit().putLong(K_ALLSIG_FIRST, System.currentTimeMillis());
+        if (seen.size() != n0) e = (e == null ? p.edit() : e).putStringSet(K_SEEN, seen);
+        if (seenX.size() != x0) e = (e == null ? p.edit() : e).putStringSet(K_SEENX, seenX);
+        if (e != null) e.apply();
+    }
+
+    /** 수집기가 마지막으로 allsig=1 을 보낸 때 (이 프로세스 안). 일반 빌드로 돌아가면 숨김이 풀립니다. */
+    static volatile long allsigAt;
+
+    static boolean allsigHiding(SharedPreferences p) {
+        long f = p.getLong(K_ALLSIG_FIRST, 0), now = System.currentTimeMillis();
+        return f > 0 && now - f > ALLSIG_WATCH_MS && allsigAt > 0 && now - allsigAt < 10 * 60 * 1000L;
+    }
+
     static boolean fits(SharedPreferences p, String key) {
+        if (VehicleState.isX(key)) return true; // 값이 나온 것만 목록에 붙어 있음
+        if (allsigHiding(p) && !allsigKeep(key)
+                && !p.getStringSet(K_SEEN, new java.util.HashSet<String>()).contains(key)) return false;
         String na = p.getString(K_NO_ANSWER, "");
         if (na.length() > 0 && java.util.Arrays.asList(na.split(",")).contains(key)) return false;
         if (ev(p)) return !DIESEL_ONLY.contains(key) && !GAS_ONLY.contains(key) && !EV_HIDE.contains(key);
@@ -2203,7 +2255,9 @@ public class SettingsActivity extends Activity {
         }
         java.util.Set<String> known = new java.util.HashSet<String>();
         for (String[] ks : CAT_KEYS) known.addAll(java.util.Arrays.asList(ks));
-        for (String[] it : VehicleState.VALUES) if (!known.contains(it[0]) && fits(prefs, it[0])) out.add(it);
+        boolean xs = c > CAT_KEYS.length; // 1.2.6: 마지막 묶음 = 순정 신호 (개인빌드)
+        for (String[] it : VehicleState.VALUES)
+            if (!known.contains(it[0]) && VehicleState.isX(it[0]) == xs && fits(prefs, it[0])) out.add(it);
         return out;
     }
 
@@ -2214,10 +2268,11 @@ public class SettingsActivity extends Activity {
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(24, 8, 24, 8);
         sv.addView(col);
-        for (int c = 0; c <= CATS.length; c++) {
+        VehicleState.setExtras(prefs.getStringSet(K_SEENX, null)); // 1.2.6
+        for (int c = 0; c <= CATS.length + 1; c++) {
             java.util.List<String[]> list = catItems(c);
             if (list.isEmpty()) continue;
-            TextView h2 = small(c < CATS.length ? CATS[c] : "기타");
+            TextView h2 = small(c < CATS.length ? CATS[c] : c == CATS.length ? "기타" : "순정 신호 (값이 나온 것만)");
             h2.setTextColor(0xFFF59E0B);
             h2.setPadding(0, 14, 0, 2);
             col.addView(h2);
@@ -2228,7 +2283,7 @@ public class SettingsActivity extends Activity {
                     r = row();
                     col.addView(r, new LinearLayout.LayoutParams(-1, -2));
                 }
-                final Button bt = outBtn(it[2]);
+                final Button bt = outBtn(VehicleState.isX(it[0]) ? it[0].substring(2) : it[2]);
                 paintAdd(bt, it[0], page, pages);
                 bt.setOnClickListener(new View.OnClickListener() {
                     public void onClick(View v) {

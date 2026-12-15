@@ -123,6 +123,18 @@ public class HostTest {
             a4[27] = 6;
             eq(6, ObdParse.tcuGear(a4, 0), "01A4 2025 단수 (1.0.6)");
         }
+        { // 1.2.6 개인빌드 순정 신호 항목
+            int base = com.palisade.aawidget.VehicleState.BASE_VALUES.length;
+            eq(base, com.palisade.aawidget.VehicleState.VALUES.length, "기본 항목 수");
+            com.palisade.aawidget.VehicleState.setExtras(java.util.Arrays.asList("x_bcm_getBatSoc_M", "range", "x_hs_getTpmsType"));
+            eq(base + 2, com.palisade.aawidget.VehicleState.VALUES.length, "x_ 항목만 붙음");
+            eq("순정 차체(BCM) · getBatSoc_M", com.palisade.aawidget.VehicleState.xName("x_bcm_getBatSoc_M"), "x_ 이름");
+            com.palisade.aawidget.VehicleState xs = com.palisade.aawidget.VehicleState.parse("v=1;t=1;x_bcm_getBatSoc_M=87");
+            eq("87", xs.big("x_bcm_getBatSoc_M", 0), "x_ 큰 값");
+            eq("BatSoc_M 87", xs.small("x_bcm_getBatSoc_M", 0), "x_ 작은 값");
+            eq(0, com.palisade.aawidget.VehicleState.defaultLine("x_bcm_getBatSoc_M"), "x_ 기본 끔");
+            com.palisade.aawidget.VehicleState.setExtras(null);
+        }
         System.out.println(fail == 0 ? "ALL PASS" : fail + " FAILED");
         System.exit(fail == 0 ? 0 : 1);
     }
