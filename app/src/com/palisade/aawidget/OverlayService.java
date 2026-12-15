@@ -253,12 +253,15 @@ public class OverlayService extends Service {
     private final java.util.Map<String, View> bigCells = new java.util.LinkedHashMap<String, View>();
     private String bigFlow;
     /** 둘째·셋째 줄도 칸 (값 위, 이름 아래). 한 줄에 3칸씩. */
-    private LinearLayout line2Box, line3Box;
+    private LinearLayout line2Box, line3Box, line4Box, line5Box;
     private final java.util.Map<String, TextView> smallValues = new java.util.HashMap<String, TextView>();
     private final java.util.Map<String, View> smallCells2 = new java.util.LinkedHashMap<String, View>();
     private final java.util.Map<String, View> smallCells3 = new java.util.LinkedHashMap<String, View>();
     private final java.util.Map<String, TextView> smallValues3 = new java.util.HashMap<String, TextView>();
-    private String flow2, flow3;
+    /** 1.4.2: 넷째·다섯째 줄 (형 "다섯 번째 줄까지"). 글씨 크기는 셋째 줄 설정을 따릅니다. */
+    private final java.util.Map<String, View> smallCells4 = new java.util.LinkedHashMap<String, View>(), smallCells5 = new java.util.LinkedHashMap<String, View>();
+    private final java.util.Map<String, TextView> smallValues4 = new java.util.HashMap<String, TextView>(), smallValues5 = new java.util.HashMap<String, TextView>();
+    private String flow2, flow3, flow4, flow5;
     /** 칸 하나의 폭(px). 모든 줄이 같은 폭이라 세로로 가운데가 맞습니다. */
     private int cellW;
     private final java.util.List<TextView> cellLabels = new java.util.ArrayList<TextView>();
@@ -478,7 +481,7 @@ public class OverlayService extends Service {
     }
 
     private TextView text(float sizePx, int color, boolean bold) {
-        TextView t = new I18n.Text(this);
+        TextView t = new I18n.WText(this);
         t.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(sizePx));
         t.setTextColor(color);
         t.setSingleLine(true);
@@ -632,7 +635,7 @@ public class OverlayService extends Service {
         android.graphics.Paint p = new android.graphics.Paint(tv.getPaint());
         p.setTextSize(base);
         float w = 0;
-        for (String line : I18n.t(v).split("\n")) w = Math.max(w, p.measureText(line)); // 두 줄 값은 긴 줄 기준
+        for (String line : I18n.tw(v).split("\n")) w = Math.max(w, p.measureText(line)); // 두 줄 값은 긴 줄 기준
         tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, w > inner && inner > 0 ? base * inner / w : base);
     }
 
@@ -786,6 +789,12 @@ public class OverlayService extends Service {
         extra = text(18 * fs(3), subColor, true);
         smallValues.clear();
         smallValues3.clear();
+        smallValues4.clear();
+        smallValues5.clear();
+        smallCells4.clear();
+        smallCells5.clear();
+        flow4 = null;
+        flow5 = null;
         smallCells2.clear();
         smallCells3.clear();
         flow2 = null;
@@ -799,6 +808,14 @@ public class OverlayService extends Service {
             if (twoLine(it[0])) twoLines(v3);
             smallValues3.put(it[0], v3);
             smallCells3.put(it[0], smallCell(v3, it[2], 3));
+            TextView v4 = text(21 * fs(3), smallColor, true);
+            if (twoLine(it[0])) twoLines(v4);
+            smallValues4.put(it[0], v4);
+            smallCells4.put(it[0], smallCell(v4, it[2], 3));
+            TextView v5 = text(21 * fs(3), smallColor, true);
+            if (twoLine(it[0])) twoLines(v5);
+            smallValues5.put(it[0], v5);
+            smallCells5.put(it[0], smallCell(v5, it[2], 3));
         }
         line2Box = new LinearLayout(this);
         line2Box.setOrientation(LinearLayout.VERTICAL);
@@ -808,6 +825,14 @@ public class OverlayService extends Service {
         line3Box.setOrientation(LinearLayout.VERTICAL);
         line3Box.setPadding(0, px(4), 0, 0);
         fullBox.addView(line3Box);
+        line4Box = new LinearLayout(this);
+        line4Box.setOrientation(LinearLayout.VERTICAL);
+        line4Box.setPadding(0, px(4), 0, 0);
+        fullBox.addView(line4Box);
+        line5Box = new LinearLayout(this);
+        line5Box.setOrientation(LinearLayout.VERTICAL);
+        line5Box.setPadding(0, px(4), 0, 0);
+        fullBox.addView(line5Box);
         warn = text(18 * fs(4), theme.warnPill ? 0xFFFEF3C7 : 0xFFF59E0B, true);
         wrap(warn);
         if (ww > 0) warn.setMaxWidth(ww - padH);
@@ -937,7 +962,7 @@ public class OverlayService extends Service {
             icon.setLayoutParams(ilp);
             v.addView(icon);
             for (String x : warnings) {
-                TextView t = new I18n.Text(this);
+                TextView t = new I18n.WText(this);
                 t.setText(x);
                 t.setTextColor(Color.WHITE);
                 t.setTypeface(Typeface.DEFAULT_BOLD);
@@ -1148,7 +1173,7 @@ public class OverlayService extends Service {
     private void addRestoreButton(String label, WindowManager.LayoutParams at) {
         try {
             TextView b = text(22, 0xFFFFFFFF, true);
-            b.setText(I18n.t(label));
+            b.setText(I18n.tw(label));
             b.setPadding(px(22), px(8), px(22), px(8));
             GradientDrawable bg = new GradientDrawable();
             bg.setColor(0xCC0F172A);
@@ -2285,7 +2310,7 @@ public class OverlayService extends Service {
     public static final int AC_POP_N = 10;
 
     private TextView acText(String s, float size, int color) {
-        TextView t = new I18n.Text(this);
+        TextView t = new I18n.WText(this);
         t.setText(s);
         t.setTextColor(color);
         t.setTypeface(Typeface.DEFAULT_BOLD);
@@ -2503,7 +2528,8 @@ public class OverlayService extends Service {
         float fr = s.fuelFraction(full);
         boolean lowFuel = s.warnings().contains("연료 부족") || (fr >= 0 && fr < 0.15f);
         // 설정에서 고른 줄대로 나눕니다 (1 = 큰 글씨, 2·3 = 작은 글씨, 0 = 끔).
-        List<String> l1 = new java.util.ArrayList<String>(), l2 = new java.util.ArrayList<String>(), l3 = new java.util.ArrayList<String>();
+        List<String> l1 = new java.util.ArrayList<String>(), l2 = new java.util.ArrayList<String>(), l3 = new java.util.ArrayList<String>(),
+                l4 = new java.util.ArrayList<String>(), l5 = new java.util.ArrayList<String>();
         // 페이지: 2장 이상이면 지금 페이지에 넣은 항목만 보여 줍니다 (경고는 모든 페이지에).
         int pages = pageCount(prefs), page = curPage(prefs);
         for (String[] it : VehicleState.VALUES) {
@@ -2511,11 +2537,13 @@ public class OverlayService extends Service {
             if (pages > 1 && pageOf(prefs, it[0]) != page) continue;
             if ("camera".equals(it[0]) && camPopOn()) continue; // 단속 팝업을 켜면 큰 위젯에는 안 그림
             int ln = lineOf(prefs, it[0]);
-            (ln == 1 ? l1 : ln == 2 ? l2 : ln == 3 ? l3 : new java.util.ArrayList<String>()).add(it[0]);
+            (ln == 1 ? l1 : ln == 2 ? l2 : ln == 3 ? l3 : ln == 4 ? l4 : ln == 5 ? l5 : new java.util.ArrayList<String>()).add(it[0]);
         }
         sortByOrder(prefs, l1);
         sortByOrder(prefs, l2);
         sortByOrder(prefs, l3);
+        sortByOrder(prefs, l4);
+        sortByOrder(prefs, l5);
         // 큰 글씨 줄: 값이 있는 칸만, 한 줄에 3칸씩.
         List<String> bigShown = new java.util.ArrayList<String>();
         for (String k : l1) {
@@ -2594,6 +2622,8 @@ public class OverlayService extends Service {
         // 둘째·셋째 줄: 값이 있는 항목만 칸으로 (수치 위, 이름 아래)
         flow2 = fillLine(s, full, l2, smallValues, smallCells2, line2Box, flow2, 2);
         flow3 = fillLine(s, full, l3, smallValues3, smallCells3, line3Box, flow3, 3);
+        flow4 = fillLine(s, full, l4, smallValues4, smallCells4, line4Box, flow4, 3);
+        flow5 = fillLine(s, full, l5, smallValues5, smallCells5, line5Box, flow5, 3);
         warn.setText(join(w));
         warn.setVisibility(w.isEmpty() ? View.GONE : View.VISIBLE);
 
