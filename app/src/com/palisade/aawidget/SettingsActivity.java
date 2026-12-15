@@ -1387,12 +1387,14 @@ public class SettingsActivity extends Activity {
         addStepRow(cam, "크기", OverlayService.CAM_POP_N);
         // 공조
         if (prefs.getLong(K_ALLSIG_FIRST, 0) > 0) // 1.2.9 개인빌드
-            card(popupBox, 2, "방향지시등 · 비상등", "켜지면 화면 위 가운데에 방향 화살표가 깜빡입니다 (조회만)", popupSwitch(OverlayService.K_TURN_POP, true));
+            addPosRows(card(popupBox, 2, "방향지시등 · 비상등", "켜지면 방향 화살표가 깜빡입니다 (조회만)", popupSwitch(OverlayService.K_TURN_POP, true)), "turn");
         LinearLayout ac = card(popupBox, 2, "공조", "풍량 · 바람 방향 · AUTO · A/C 가 바뀌면 4초", popupSwitch(OverlayService.K_AC_POP, true));
         addStepRow(ac, "크기", OverlayService.AC_POP_N);
+        addPosRows(ac, "ac");
         // 미디어
         LinearLayout md = card(popupBox, 2, "미디어", "곡이 바뀌면 화면 위 가운데 · 블루투스·안드로이드 오토", popupSwitch(OverlayService.K_MEDIA_POP, true));
         addStepRow(md, "크기", OverlayService.MEDIA_POP_N);
+        addPosRows(md, "media");
         // 디자인
         LinearLayout styleRow = row();
         final int mdStyle = prefs.getInt(OverlayService.K_MEDIA_STYLE, 0);
@@ -1438,6 +1440,82 @@ public class SettingsActivity extends Activity {
             }
         });
         addRow(md, "앨범아트 (블루투스만)", "곡 표지를 함께 표시", artSw);
+        // 경고 · DPF 알림 (1.2.10: 위치만)
+        addPosRows(card(popupBox, 2, "경고 · DPF 알림", "도어·DPF 등 경고가 뜨는 자리", null), "alert");
+    }
+
+    /** 1.2.10: 팝업 자리 = 9칸 기준 위치 + 미세 이동(20px) + 미리보기 + 기본값. */
+    private void addPosRows(LinearLayout body, final String pop) {
+        int pi = OverlayService.popIdx(pop);
+        final int def = OverlayService.POP_DEF_ANCHOR[pi];
+        int a = prefs.getInt("pos_" + pop, def);
+        LinearLayout grid = column();
+        for (int r = 0; r < 3; r++) {
+            LinearLayout gr = row();
+            for (int c = 0; c < 3; c++) {
+                final int idx = r * 3 + c;
+                Button b = seg(idx == a ? "●" : "·", idx == a);
+                b.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        prefs.edit().putInt("pos_" + pop, idx).putInt("posx_" + pop, 0).putInt("posy_" + pop, 0).commit();
+                        posChanged(pop);
+                    }
+                });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(54), dp(40));
+                lp.rightMargin = dp(6);
+                lp.bottomMargin = dp(6);
+                gr.addView(b, lp);
+            }
+            grid.addView(gr);
+        }
+        addRow(body, "기준 위치", "9칸 중 고르기", grid);
+        final int dx = prefs.getInt("posx_" + pop, 0), dy = prefs.getInt("posy_" + pop, 0);
+        LinearLayout nudge = row();
+        nudge.setGravity(Gravity.CENTER_VERTICAL);
+        String[] arrows = {"←", "↑", "↓", "→"};
+        final int[][] d = {{-1, 0}, {0, -1}, {0, 1}, {1, 0}};
+        for (int i = 0; i < 4; i++) {
+            final int ii = i;
+            Button b = stepBtn(arrows[i]);
+            b.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    int nx = prefs.getInt("posx_" + pop, 0) + d[ii][0] * OverlayService.POS_STEP;
+                    int ny = prefs.getInt("posy_" + pop, 0) + d[ii][1] * OverlayService.POS_STEP;
+                    prefs.edit().putInt("posx_" + pop, Math.max(-1200, Math.min(1200, nx)))
+                            .putInt("posy_" + pop, Math.max(-800, Math.min(800, ny))).commit();
+                    posChanged(pop);
+                }
+            });
+            nudge.addView(b);
+        }
+        TextView xy = new TextView(this);
+        xy.setText("  x " + dx + " · y " + dy);
+        xy.setTextColor(MUTED);
+        xy.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        nudge.addView(xy);
+        addRow(body, "미세 이동", "한 번에 " + OverlayService.POS_STEP + "px", nudge);
+        LinearLayout acts = row();
+        Button show = outBtn("미리 보기");
+        show.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { posChanged(pop); }
+        });
+        Button reset = outBtn("기본값");
+        reset.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                prefs.edit().remove("pos_" + pop).remove("posx_" + pop).remove("posy_" + pop).commit();
+                posChanged(pop);
+            }
+        });
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-2, -2);
+        alp.rightMargin = dp(8);
+        acts.addView(show, alp);
+        acts.addView(reset, alp);
+        addRow(body, "위치 확인", "5초 동안 그 자리에 띄움", acts);
+    }
+
+    private void posChanged(String pop) {
+        rebuild();
+        startService(new Intent(OverlayService.ACTION_POS_PREVIEW, null, this, OverlayService.class).putExtra("pop", pop));
     }
 
     private void rebuildMini() {

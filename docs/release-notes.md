@@ -1,3 +1,9 @@
+## 5W AA/CarPlay Widget 1.2.10
+
+**Move every popup where you want it (모든 팝업 위치 직접 조절).** Settings → 팝업 now has a position section on each popup card: the turn signal/hazard popup, the climate popup, the media popup and the warning/DPF alert. Pick one of nine anchor spots (corners, edges, centre), then nudge it 20 px at a time with the arrow buttons. Each change shows a five-second sample at the new spot; "기본값" puts it back where it was. The speed camera popup keeps its existing drag-to-move.
+
+설정 → 팝업의 방향지시등·비상등, 공조, 미디어, 경고·DPF 알림 팝업마다 위치를 정할 수 있습니다. 9칸 중 기준 자리를 고르고 화살표로 20px씩 옮기면, 바뀐 자리에 5초 동안 미리 띄워 보여 줍니다. "기본값"을 누르면 원래 자리로 돌아갑니다. 단속 카메라 팝업은 지금처럼 끌어서 옮깁니다.
+
 ## 5W AA/CarPlay Widget 1.2.9
 
 **Personal builds: control buttons as widget items (개인빌드: 제어 버튼을 위젯 칸으로).** A new item group "제어 버튼 (개인빌드)" adds tappable cells for air conditioning, set temperature down/up, driver and passenger seat heat/vent (each tap steps off → heat 1·2·3 → vent 1·2·3 → off, starting from the level the car reports), steering-wheel heater, front defroster and hazard lamps. Each tap sends one command through the same collector port as the settings buttons; the cell flashes on tap and shows the last state sent (seats show the state the car reports). The group only appears in personal builds. The tailgate stays in settings only, behind its confirmation and P/stopped check.
