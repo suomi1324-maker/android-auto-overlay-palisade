@@ -10,7 +10,7 @@
 
 **Checked against the stock firmware (순정 펌웨어 대조 점검).** Every head-unit call the widget makes was compared with the decompiled stock framework (`automotive.odex`, `com.hkmc.ext.hcan.odex`) and the stock climate, vehicle-settings and voice apps from the owner's diesel car. The widget only calls read (`get`/`is`) methods and registers listeners; it sends no control commands. Fixes:
 - SYNC never showed: the field is `mSyncDisp` (the stock app uses `getSyncDisp`), not `mSync`.
-- Seat heating/ventilation options read as 0: the stock voice app takes them from the `com.hkmc.micom.vr` listener (`onDrvSeatHeatOption`, `onDrvSeatHeatState`, …). The widget now listens there and falls back to the BCM getters.
+- Seat heating/ventilation options read as 0: the stock voice app takes them from the `com.hkmc.vr` listener (`onDrvSeatHeatOption`, `onDrvSeatHeatState`, …). The widget now listens there and falls back to the BCM getters.
 - Urea warning was never read: the stock `ITMUService.getUrealTankInfo()` takes no argument.
 - Drive mode now also listens to the stock `onIndividualDriveModeChanged` notification.
 - Fan level 10 is AUTO (stock `DatcBlowerLevel`), 11–15 are invalid; air direction 6, 7 and 9 now have names (stock `DatcModeDisp`).
