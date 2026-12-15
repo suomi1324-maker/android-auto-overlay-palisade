@@ -38,8 +38,10 @@ final class Live {
             // 드라이브 모드가 바뀔 때 오는 알림 (int 하나). 계기판 조사 0.1.1 에서 주차 중 -1 이 한 번 왔습니다.
             // 1.0.3: 같은 BCM 알림에서 좌석 열선 알림도 받습니다 (원래 값, 뜻은 실차 확인 전). int 알림은 쉼표로 여러 개.
             {"com.hkmc.micom.bcm", "registerBCMListener",
-                    "onDriveModeChanged,onDrvSeatHeaterStatusChanged,onAstSeatHeaterStatusChanged,onRLSeatHeaterStatusChanged,onRRSeatHeaterStatusChanged",
-                    "int:dmBcm,seatEvDr,seatEvAs,seatEvRl,seatEvRr", ""},
+                    "onDriveModeChanged,onDrvSeatHeaterStatusChanged,onAstSeatHeaterStatusChanged,onRLSeatHeaterStatusChanged,onRRSeatHeaterStatusChanged,onDoorAllStateChanged",
+                    "int:dmBcm,seatEvDr,seatEvAs,seatEvRl,seatEvRr,doorAll", ""},
+            // 1.3.2: onDoorAllStateChanged(drvUnlock, pasUnlock, rlUnlock, rrUnlock, drvOpen, pasOpen, rlOpen, rrOpen, trunkOpen, hoodState)
+            //        순정 BCMManager 의 인자 이름 그대로. 열림 = 1 (BCMConstants.DoorOpenedState). 10개를 쉼표로 이어 doorAll 에 둡니다.
             // 1.2.5: 순정 음성 처리 앱이 쓰는 좌석 열선·통풍 알림 (com.hkmc.vr addListener, IVRListener).
             // BCM 조회(getDrvSeatHeatOption 등)는 알림이 오기 전에는 0 이라 옵션이 "없음"으로 보였습니다.
             {"com.hkmc.vr", "addListener",
@@ -208,6 +210,14 @@ final class Live {
                     if (pt != null && pt.length == 1 && pt[0] == int.class) {
                         values.put(ik[1], String.valueOf(data.readInt()));
                         times.put(ik[1], System.currentTimeMillis());
+                    } else if (pt != null && pt.length > 1 && allInts(pt)) {
+                        StringBuilder v = new StringBuilder();
+                        for (int i = 0; i < pt.length; i++) {
+                            if (i > 0) v.append(',');
+                            v.append(data.readInt());
+                        }
+                        values.put(ik[1], v.toString());
+                        times.put(ik[1], System.currentTimeMillis());
                     }
                 } else if (c == code) {
                     data.enforceInterface(descriptor);
@@ -265,6 +275,11 @@ final class Live {
         }
     }
 
+    static boolean allInts(Class<?>[] pt) {
+        for (Class<?> c : pt) if (c != int.class) return false;
+        return true;
+    }
+
     static Object field(Object o, String name) throws Exception {
         for (Class<?> c = o.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
             try {
@@ -281,7 +296,7 @@ final class Live {
     static void append(StringBuilder sb, long now) {
         for (Map.Entry<String, String> e : values.entrySet()) {
             Long t = times.get(e.getKey());
-            if (!"ambient".equals(e.getKey()) && !"dmBcm".equals(e.getKey()) && !e.getKey().startsWith("mil") && !e.getKey().startsWith("datc") && !e.getKey().startsWith("dz") && !e.getKey().startsWith("seatEv") && !e.getKey().startsWith("vr") && !"dmEv".equals(e.getKey())
+            if (!"ambient".equals(e.getKey()) && !"dmBcm".equals(e.getKey()) && !e.getKey().startsWith("mil") && !e.getKey().startsWith("datc") && !e.getKey().startsWith("dz") && !e.getKey().startsWith("seatEv") && !e.getKey().startsWith("vr") && !"dmEv".equals(e.getKey()) && !e.getKey().startsWith("door")
                     && (t == null || now - t > 20000L)) continue;
             sb.append(';').append(e.getKey()).append('=').append(e.getValue().replace(';', ',').replace('=', ':'));
         }

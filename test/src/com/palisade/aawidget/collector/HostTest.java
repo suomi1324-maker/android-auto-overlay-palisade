@@ -36,6 +36,8 @@ public class HostTest {
             eq("[운전석 열선2, 조수석 통풍1]", VehicleState.parse("v=1;datcFan=2;drvSeat=7;astSeat=3;rlSeat=2").seatHeat().toString(), "공조 팝업 시트 (1.0.3)");
             eq("A/C · 풍량 2 · 발 · 외기 · 23° · 운전석 열선2", VehicleState.parse("v=1;datcFan=2;datcMode=3;datcAc=1;datcIntake=2;datcDrT=23.0;drvSeat=7").climate(), "공조 + 시트 (1.0.3)");
             eq("스포츠", VehicleState.parse("v=1;dm=1;dmBcm=0;dmCur=1").driveMode(), "드라이브 모드 dm 우선 (1.2.5)");
+            eq("[false, false, false, true, true, false]", java.util.Arrays.toString(VehicleState.parse("v=1;doorAll=0,0,0,0,0,0,0,1,1,0").doorsOpen()), "문 열림 칸 (1.3.2)");
+            eq("null", String.valueOf(VehicleState.parse("v=1").doorsOpen()), "문 신호 없음 (1.3.2)");
             Main.dmLast = null; Main.dmBcmSeen = null; Main.dmCurSeen = null;
             eq("0", Main.pickDriveMode("0", null), "모드: 조회값만");
             eq("1", Main.pickDriveMode("0", "1"), "모드: 알림이 바뀌면 알림");

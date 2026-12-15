@@ -208,6 +208,25 @@ public final class VehicleState {
         return n != null ? n : "모드 " + m;
     }
 
+    /** 1.3.2: 열린 곳 {운전석, 동승석, 뒷왼, 뒷오, 트렁크, 보닛} (순정 BCM onDoorAllStateChanged, 열림 = 1). 신호 없으면 null. */
+    public boolean[] doorsOpen() {
+        String v = this.v.get("doorAll");
+        if (v == null) return null;
+        String[] p = v.split(",");
+        if (p.length < 10) return null;
+        boolean[] o = new boolean[6];
+        for (int i = 0; i < 6; i++) {
+            try {
+                o[i] = Integer.parseInt(p[4 + i].trim()) == 1;
+            } catch (NumberFormatException e) {
+                o[i] = false;
+            }
+        }
+        return o;
+    }
+
+    public static final String[] DOOR_NAMES = {"운전석", "동승석", "뒷좌석 왼쪽", "뒷좌석 오른쪽", "트렁크", "보닛"};
+
     public String gear() {
         Integer p = i("pgsP"), sp = i("park"), r = i("pgsR"), n = i("pgsN");
         if ((p != null && p == 1) || (sp != null && sp == 1)) return "P";
