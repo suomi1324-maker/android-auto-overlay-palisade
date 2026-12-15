@@ -975,7 +975,7 @@ public final class VehicleState {
     }
 
     /** 한 줄에 최대 이만큼만 넣고 다음 줄로 넘깁니다 (사용자 요청 2026-12-03). */
-    public static final int PER_LINE = 3;
+    public static final int PER_LINE = 4; // 1.4.0: 형 "한 줄에 4개까지"
 
     /** "a · b · c\nd · e" */
     public static String lines(List<String> parts) {

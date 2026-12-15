@@ -52,7 +52,7 @@ public class SettingsActivity extends Activity {
     private static int tab = 0;
 
     // 다시 그리는 동적 영역
-    private LinearLayout modeRow, cornerRow, sizeRow, widthRow, alphaRow, themeBox, fontBox, textColorRow, bgColorRow;
+    private LinearLayout modeRow, cornerRow, sizeRow, widthRow, alphaRow, themeBox, fontBox, textColorRow, bgColorRow, dmBox;
     private LinearLayout pagesRow, itemBox, toggleBox, clusterBox, popupBox, miniBox, engRow;
     private LinearLayout dpfBox;
     private Button modelBtn;
@@ -400,6 +400,9 @@ public class SettingsActivity extends Activity {
         themeBox = column();
         LinearLayout c1 = card(p, 4, "테마", "테마를 고르면 그 색으로 시작하고, 아래 글자·배경색이 그 위에 적용돼요.", null);
         c1.addView(themeBox);
+        dmBox = column();
+        LinearLayout cdm = card(p, 4, "드라이브 모드별 색 · 이름표", "디지털 테마의 빛 줄·게이지·그래프·모드 이름이 모드마다 색이 바뀌어요.", null);
+        cdm.addView(dmBox);
         textColorRow = column();
         bgColorRow = column();
         alphaRow = row();
@@ -916,6 +919,7 @@ public class SettingsActivity extends Activity {
         }
         if (shown % 2 == 1) tline.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
 
+        rebuildDmColors();
         colorRow(textColorRow, OverlayService.K_TEXT_COLOR, OverlayService.TEXT_COLOR_NAMES);
         colorRow(bgColorRow, OverlayService.K_BG_COLOR, OverlayService.BG_COLOR_NAMES);
 
@@ -1944,6 +1948,103 @@ public class SettingsActivity extends Activity {
         sb.append("경고: ").append(s.warnings().isEmpty() ? "없음" : OverlayService.join(s.warnings())).append('\n');
         sb.append("원본: ").append(line);
         return sb.toString();
+    }
+
+    /** 1.4.0: 드라이브 모드별 색 켜기·모드마다 색, 작은 값 색, 이름표 언어. */
+    private void rebuildDmColors() {
+        dmBox.removeAllViews();
+        final boolean on = prefs.getBoolean(OverlayService.K_DM_COLOR, true);
+        LinearLayout onRow = row();
+        Button bOn = seg("켜기", on), bOff = seg("끄기", !on);
+        bOn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                prefs.edit().putBoolean(OverlayService.K_DM_COLOR, true).commit();
+                changed();
+            }
+        });
+        bOff.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                prefs.edit().putBoolean(OverlayService.K_DM_COLOR, false).commit();
+                changed();
+            }
+        });
+        onRow.addView(bOn);
+        LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(-2, -2);
+        ol.leftMargin = dp(6);
+        onRow.addView(bOff, ol);
+        addRow(dmBox, "드라이브 모드별 색", on ? null : "꺼짐: 테마 기본색 하나로 고정", onRow);
+        if (on) {
+            for (int i = 0; i < OverlayService.DM_MODES.length; i++) {
+                final int mode = OverlayService.DM_MODES[i];
+                int cur = prefs.getInt(OverlayService.K_DM_COL_PREFIX + mode, OverlayService.dmDefault(mode));
+                LinearLayout sw = row();
+                for (int k = 0; k < OverlayService.DM_PALETTE.length; k++) {
+                    final int col = OverlayService.DM_PALETTE[k];
+                    View chip = new View(this);
+                    GradientDrawable d = new GradientDrawable();
+                    d.setColor(col == cur ? col : (col & 0x00FFFFFF) | 0x55000000);
+                    d.setCornerRadius(dp(7));
+                    if (col == cur) d.setStroke(dp(2), 0xFFFFFFFF);
+                    chip.setBackgroundDrawable(d);
+                    chip.setOnClickListener(new View.OnClickListener() {
+                        public void onClick(View v) {
+                            prefs.edit().putInt(OverlayService.K_DM_COL_PREFIX + mode, col).commit();
+                            changed();
+                        }
+                    });
+                    LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(dp(30), dp(30));
+                    if (k > 0) cl.leftMargin = dp(8);
+                    sw.addView(chip, cl);
+                }
+                addRow(dmBox, OverlayService.DM_MODE_NAMES[i], null, sw);
+            }
+        }
+        final boolean white = prefs.getBoolean(OverlayService.K_SMALL_WHITE, false);
+        LinearLayout sr = row();
+        Button sTheme = seg("테마 따라감", !white), sWhite = seg("흰색", white);
+        sTheme.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                prefs.edit().putBoolean(OverlayService.K_SMALL_WHITE, false).commit();
+                changed();
+            }
+        });
+        sWhite.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                prefs.edit().putBoolean(OverlayService.K_SMALL_WHITE, true).commit();
+                changed();
+            }
+        });
+        sr.addView(sTheme);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, -2);
+        sl.leftMargin = dp(6);
+        sr.addView(sWhite, sl);
+        addRow(dmBox, "작은 값 글자색", null, sr);
+        final boolean en = "en".equals(prefs.getString(I18n.K_LANG, "ko"));
+        LinearLayout lr = row();
+        Button lKo = seg("한글", !en), lEn = seg("English", en);
+        lKo.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                setLang("ko");
+            }
+        });
+        lEn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                setLang("en");
+            }
+        });
+        lr.addView(lKo);
+        LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(-2, -2);
+        ll.leftMargin = dp(6);
+        lr.addView(lEn, ll);
+        addRow(dmBox, "이름표 언어", "일반 → 언어와 같은 설정이에요 (설정 화면도 함께 바뀜).", lr);
+    }
+
+    private void setLang(String l) {
+        if (l.equals(prefs.getString(I18n.K_LANG, "ko"))) return;
+        prefs.edit().putString(I18n.K_LANG, l).apply();
+        I18n.load(prefs);
+        startService(new Intent(OverlayService.ACTION_REFRESH, null, this, OverlayService.class));
+        recreate();
     }
 
     private void colorRow(LinearLayout r, final String key, String[] names) {
