@@ -15,8 +15,9 @@
 - Drive mode now also listens to the stock `onIndividualDriveModeChanged` notification.
 - Fan level 10 is AUTO (stock `DatcBlowerLevel`), 11–15 are invalid; air direction 6, 7 and 9 now have names (stock `DatcModeDisp`).
 - "Find cluster values" now also records listeners registered with a token argument (BCM, climate) and the VR and system services.
+- Records the head unit's own TPMS values (`getTpmsPress`, `getTpmsTemp`, `getTpmsType`, `getTpmsWP`) as raw diagnostics, for cars whose OBD modules do not answer the TPMS request (a gasoline LX2 answered on none of 7A0, 770, 7DF with C00B or C002).
 
-순정 펌웨어(형 디젤 차의 framework·공조·차량설정·음성 앱)를 디컴파일해 위젯이 부르는 호출을 전부 대조했습니다. 위젯은 조회(get/is)와 알림 등록만 하고 차에 제어 명령은 보내지 않습니다. 고친 것: SYNC 칸 이름(mSyncDisp), 좌석 열선·통풍 옵션을 순정 음성 앱처럼 VR 알림으로 받기, 요소수 경고 조회 인자, 드라이브 모드 순정 알림 추가, 풍량 10 = AUTO, 바람 방향 6·7·9 이름, 값 찾기 기록기에 BCM·공조·VR·시스템 알림 포함.
+순정 펌웨어(형 디젤 차의 framework·공조·차량설정·음성 앱)를 디컴파일해 위젯이 부르는 호출을 전부 대조했습니다. 위젯은 조회(get/is)와 알림 등록만 하고 차에 제어 명령은 보내지 않습니다. 고친 것: SYNC 칸 이름(mSyncDisp), 좌석 열선·통풍 옵션을 순정 음성 앱처럼 VR 알림으로 받기, 요소수 경고 조회 인자, 드라이브 모드 순정 알림 추가, 풍량 10 = AUTO, 바람 방향 6·7·9 이름, 값 찾기 기록기에 BCM·공조·VR·시스템 알림 포함. OBD 로 TPMS 가 안 나오는 차를 위해 헤드유닛이 직접 받는 TPMS 원래 값(getTpmsPress 등)도 기록합니다.
 
 ## 5W AA/CarPlay Widget 1.2.4
 

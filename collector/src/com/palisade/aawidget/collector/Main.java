@@ -129,6 +129,12 @@ public class Main {
             {"tpRl", HSCAN, "getRearLeftTirePressureStatus"},
             {"tpRr", HSCAN, "getRearRightTirePressureStatus"},
             {"tread", HSCAN, "getTread_Warn"},
+            // 1.2.5: 헤드유닛이 CAN 으로 직접 받는 TPMS 값 (순정 ITM_HSCANService getTpmsPress()[I·getTpmsTemp()[I·getTpmsType()I).
+            // OBD 7A0·770·7DF 가 모두 답하지 않는 차(가솔린 LX2 로그)에서 쓸 후보입니다. 단위·바퀴 순서는 실차 확인 전이라 원래 값만 남깁니다.
+            {"huTpP", HSCAN, "getTpmsPress"},
+            {"huTpT", HSCAN, "getTpmsTemp"},
+            {"huTpType", HSCAN, "getTpmsType"},
+            {"huTpWp", HSCAN, "getTpmsWP"},
             {"engOil", HSCAN, "getEngineOilStatus"},
             // 드라이브 모드 (0.3.8, 값 풀이는 실차 확인 전). 주차 중 기록: getTerrainMode 15 -> 0,
             // getIndividualDriveMode 의 mCurrentDrviceMode 15 (15 = 값 없음으로 봅니다).
@@ -560,6 +566,11 @@ public class Main {
         try {
             Object v = f.get(800, TimeUnit.MILLISECONDS);
             if (v != null && r.field != null) v = fieldOf(v, r.field);
+            if (v instanceof int[]) { // 1.2.5: 배열은 "a/b/c/d" 로 (TPMS 바퀴별 값)
+                StringBuilder sb = new StringBuilder();
+                for (int x : (int[]) v) sb.append(sb.length() > 0 ? "/" : "").append(x);
+                v = sb.toString();
+            }
             r.value = v == null ? null : String.valueOf(v);
         } catch (java.util.concurrent.TimeoutException te) {
             f.cancel(true);
