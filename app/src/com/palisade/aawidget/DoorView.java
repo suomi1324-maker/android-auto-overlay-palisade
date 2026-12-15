@@ -80,6 +80,8 @@ final class DoorView extends View {
         float W = getWidth(), H = getHeight(), r = u(26);
         RectF box = new RectF(0, 0, W, H);
         p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFFFFFFFF); // 그라디언트는 Paint 알파를 곱함
+        p.setPathEffect(null);
         p.setShader(new LinearGradient(0, 0, W, H, 0xF51C2028, 0xF50A0C10, Shader.TileMode.CLAMP));
         c.drawRoundRect(box, r, r, p);
         int glow = (col & 0x00FFFFFF) | (driving ? 0x38000000 : 0x2E000000);

@@ -105,13 +105,20 @@ final class ClimatePanel extends View {
         float w = getWidth(), h = getHeight();
         if (w <= 0 || h <= 0) return;
         u = (layout == 0 ? h / 150f : layout == 1 ? Math.min(h / 300f, w / 1100f) : Math.min(h / 420f, w / 1100f)) * scale;
-        // background
+        // background. 1.3.3: 그라디언트는 Paint 의 알파를 곱하므로 앞서 그린 색(투명일 수 있음)을 먼저 지웁니다.
+        //   이게 빠져 다시 그릴 때 배경이 투명해져 지도 위에 글자만 뜨는 일이 있었습니다.
+        p.setColor(0xFFFFFFFF);
+        p.setAlpha(255);
+        p.setPathEffect(null);
+        p.setColor(0xFFFFFFFF);
         p.setShader(new LinearGradient(0, 0, 0, h, 0xD1090B0F, 0xF5040508, Shader.TileMode.CLAMP));
         p.setStyle(Paint.Style.FILL);
         float r = layout == 0 ? 28 * u : 0;
         c.drawRoundRect(new RectF(0, 0, w, h), r, r, p);
+        p.setColor(0xFFFFFFFF);
         p.setShader(new RadialGradient(w / 2, h * 1.15f, w * 0.45f, 0x264DA3FF, 0x004DA3FF, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, w, h, p);
+        p.setColor(0xFFFFFFFF);
         p.setShader(new LinearGradient(w * 0.1f, 0, w * 0.9f, 0, new int[]{0x00FFFFFF, 0x73FFFFFF, 0x00FFFFFF}, null, Shader.TileMode.CLAMP));
         c.drawRect(w * 0.1f, 0, w * 0.9f, Math.max(1, u), p);
         p.setShader(null);
@@ -171,6 +178,7 @@ final class ClimatePanel extends View {
         boolean[] on = {d.auto, d.ac, d.sync, d.defrost};
         String[] key = {null, "ac", null, "defrost"};
         float tg = band ? 120 * u : 150 * u, start = mid - tg * 1.5f;
+        p.setColor(0xFFFFFFFF);
         p.setShader(new LinearGradient(w * 0.22f, 0, w * 0.78f, 0, new int[]{0x00FFFFFF, 0x1AFFFFFF, 0x00FFFFFF}, null, Shader.TileMode.CLAMP));
         if (!band) c.drawRect(w * 0.22f, ty - 34 * u, w * 0.78f, ty - 34 * u + Math.max(1, u * 0.8f), p);
         p.setShader(null);
@@ -200,6 +208,7 @@ final class ClimatePanel extends View {
         // seat circle
         boolean hl = key.equals(d.hl);
         if (hl) {
+            p.setColor(0xFFFFFFFF);
             p.setShader(new RadialGradient(x, cy, g, 0x38FF7A45, 0x0AFF7A45, Shader.TileMode.CLAMP));
             p.setStyle(Paint.Style.FILL);
             c.drawCircle(x, cy, g, p);
