@@ -1,3 +1,15 @@
+## 5W AA/CarPlay Widget 1.4.0
+
+**새 "디지털" 테마 · 드라이브 모드별 색 · 한 줄 4개 / New Digital theme, drive-mode colours, four per line**
+
+- 새 테마 "디지털": 위쪽 빛 줄, 아주 얇은 큰 숫자, 이름표는 값 위에, 칸 아래 가는 게이지(연료·배터리·냉각수 등)와 추이 그래프(연비 등), 둘째·셋째 줄은 알약 모양 칩.
+- 드라이브 모드별 색(설정 → 모양): 컴포트 파랑, 에코 초록, 스포츠 빨강, 스마트 보라가 기본이고 모드마다 바꿀 수 있으며 끌 수 있습니다.
+- 작은 값 글자색: 테마 따라감 / 흰색. 이름표 언어 한글 / English 를 모양 화면에서도 고를 수 있습니다.
+- 정보는 한 줄에 4개까지 놓습니다 (예전 3개).
+- New "Digital" theme: top glow line, very thin large numerals, labels above values, thin gauges and trend lines under cells, pill chips on lines 2–3.
+- Drive-mode accent colours (Comfort blue, Eco green, Sport red, Smart purple by default), per-mode choice, can be turned off.
+- Small value colour (theme / white) and label language (Korean / English) in Look settings. Up to four items per line (was three).
+
 ## 5W AA/CarPlay Widget 1.3.9
 
 **작은 글씨도 테마 글자색 / Small text follows the main text colour**

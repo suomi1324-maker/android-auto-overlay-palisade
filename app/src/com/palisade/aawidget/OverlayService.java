@@ -48,6 +48,26 @@ public class OverlayService extends Service {
     public static final String K_TEXT_COLOR = "textColor"; // TEXT_COLORS 번호
     public static final String K_BG_COLOR = "bgColor";     // BG_COLORS 번호
     public static final String K_THEME = "theme";          // Theme.NAMES 번호 (0 = 기본)
+    /** 1.4.0: 드라이브 모드별 포인트색 켜기 (기본 켜짐), 모드별 색 dmCol_<모드번호>, 작은 값 흰색. */
+    public static final String K_DM_COLOR = "dmColor", K_DM_COL_PREFIX = "dmCol_", K_SMALL_WHITE = "smallWhite";
+    /** 드라이브 모드 번호(0 컴포트, 1 스포츠, 2 에코, 5 스마트)와 기본 포인트색. */
+    public static final int[] DM_MODES = {0, 2, 1, 5};
+    public static final String[] DM_MODE_NAMES = {"컴포트", "에코", "스포츠", "스마트"};
+    public static final int[] DM_PALETTE = {0xFF3DA9FF, 0xFF2BE3A0, 0xFFFF3B5C, 0xFFB86BFF, 0xFFF5F7FA};
+
+    static int dmDefault(int mode) {
+        return mode == 2 ? DM_PALETTE[1] : mode == 1 ? DM_PALETTE[2] : mode == 5 ? DM_PALETTE[3] : DM_PALETTE[0];
+    }
+
+    /** 지금 드라이브 모드의 포인트색. 끄거나 모드를 모르면 테마 색. */
+    int accentFor(VehicleState s) {
+        if (theme == null) return 0xFF3DA9FF;
+        if (s == null || !prefs.getBoolean(K_DM_COLOR, true)) return theme.accent;
+        Integer m = s.i("dm");
+        if (m == null || m < 0 || m > 14) m = s.i("dmCur");
+        if (m == null || (m != 0 && m != 1 && m != 2 && m != 5)) return theme.accent;
+        return prefs.getInt(K_DM_COL_PREFIX + m, dmDefault(m));
+    }
     public static final int SIZE_MIN = 50, SIZE_MAX = 150;
     public static final String[] TEXT_COLOR_NAMES = {"흰색", "노랑", "하늘", "초록", "주황", "검정"};
     public static final int[] TEXT_COLORS = {0xFFFFFFFF, 0xFFFDE047, 0xFF7DD3FC, 0xFF86EFAC, 0xFFFDBA74, 0xFF111111};
@@ -464,7 +484,8 @@ public class OverlayService extends Service {
         t.setSingleLine(true);
         // 배경이 옅으면 지도 위에서도 읽히게 글자에 그림자를 줍니다.
         if (textShadow) t.setShadowLayer(Math.max(2, px(3)), 0, Math.max(1, px(1)), mainColor == 0xFF111111 ? 0xCCFFFFFF : 0xE6000000);
-        if (bold || theme.font != Theme.FONT_BOLD) t.setTypeface(theme.face(bold));
+        if (theme.font == Theme.FONT_THIN) t.setTypeface(bold && sizePx >= 20 ? theme.face(true) : Typeface.DEFAULT);
+        else if (bold || theme.font != Theme.FONT_BOLD) t.setTypeface(theme.face(bold));
         return t;
     }
 
@@ -504,6 +525,21 @@ public class OverlayService extends Service {
             c.addView(l, new LinearLayout.LayoutParams(fill));
         }
         if (label.length() > 0) cellLabels.add(l);
+        if (theme.digital && !"tpms".equals(key) && !VehicleState.isCtl(key) && !"obdToggle".equals(key)) {
+            FuelBar gb = new FuelBar(this);
+            gb.setStyle(FuelBar.FLAT, theme.track);
+            LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(Math.round(px(110 * fs(1))), Math.max(2, px(3)));
+            gp.topMargin = px(6);
+            gb.setVisibility(View.GONE);
+            c.addView(gb, gp);
+            gauges.put(key, gb);
+            SparkView sv = new SparkView(this);
+            LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(Math.round(px(120 * fs(1))), px(20 * fs(1)));
+            sp.topMargin = px(2);
+            sv.setVisibility(View.GONE);
+            c.addView(sv, sp);
+            sparks.put(key, sv);
+        }
         if (theme.cells == Theme.CELL_TILE) { // 타일: 칸마다 둥근 배경
             int alpha = Math.max(0, Math.min(100, prefs.getInt(K_ALPHA, 80)));
             GradientDrawable bg = new GradientDrawable();
@@ -554,6 +590,26 @@ public class OverlayService extends Service {
         l.setGravity(Gravity.CENTER_HORIZONTAL);
         LinearLayout.LayoutParams fill = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
+        if (theme.digital) { // 1.4.0: 알약 칩, 이름표(포인트색)를 값 앞에
+            c.setOrientation(LinearLayout.HORIZONTAL);
+            c.setGravity(Gravity.CENTER);
+            GradientDrawable pill = new GradientDrawable();
+            pill.setColor(0x0DFFFFFF);
+            pill.setStroke(Math.max(1, px(1)), 0x17FFFFFF);
+            pill.setCornerRadius(px(999));
+            c.setBackgroundDrawable(pill);
+            c.setPadding(px(12), px(5), px(12), px(5));
+            l.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(11 * fs(line)));
+            l.setPadding(0, 0, px(8), 0);
+            value.setTypeface(Typeface.DEFAULT);
+            LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            wl.gravity = Gravity.CENTER_VERTICAL;
+            c.addView(l, wl);
+            c.addView(value, new LinearLayout.LayoutParams(wl));
+            if (label.length() > 0) chipLabels.add(l);
+            else l.setVisibility(View.GONE);
+            return c;
+        }
         c.addView(value, fill);
         c.addView(l, new LinearLayout.LayoutParams(fill));
         c.setPadding(0, px(4), 0, 0);
@@ -606,6 +662,11 @@ public class OverlayService extends Service {
         I18n.load(prefs);
         cellLabels.clear();
         rings.clear();
+        gauges.clear();
+        sparks.clear();
+        chipLabels.clear();
+        glowLine = null;
+        glowColor = 0;
         theme = Theme.get(prefs.getInt(K_THEME, 0));
         // 글자색·배경색을 직접 고르면 테마 색보다 먼저 씁니다 (테마를 고르면 설정에서 두 값을 지워 테마 색으로 돌아갑니다).
         boolean userText = prefs.contains(K_TEXT_COLOR) || theme.value == 0;
@@ -627,6 +688,7 @@ public class OverlayService extends Service {
         //   Theme sub/label greys are no longer used; small values are the same colour, labels slightly dimmer.
         subColor = mainColor;
         labelColor = (mainColor & 0x00FFFFFF) | 0xD9000000;
+        smallColor = prefs.getBoolean(K_SMALL_WHITE, false) ? 0xFFFFFFFF : mainColor;
         textShadow = alpha < 50 || theme.noBox;
         int bgRgb = theme.bg >= 0 ? theme.bg : BG_COLORS[Math.max(0, Math.min(BG_COLORS.length - 1, prefs.getInt(K_BG_COLOR, 0)))];
         LinearLayout box = new FitBox(this);
@@ -651,6 +713,14 @@ public class OverlayService extends Service {
         int tileGap = theme.cells == Theme.CELL_TILE ? px(8) : theme.cells == Theme.CELL_RING ? px(12) : 0;
         cellW = ww > 0 ? (ww - padH) / VehicleState.PER_LINE - tileGap : px(170 * fs(1));
         if (ww > 0) box.setMinimumWidth(ww);
+        if (theme.digital && alpha > 0) { // 1.4.0: 위쪽 빛 줄 (드라이브 모드 색)
+            glowLine = new View(this);
+            LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.max(2, px(2)));
+            gl.leftMargin = -box.getPaddingLeft() + px(10);
+            gl.rightMargin = -box.getPaddingRight() + px(10);
+            gl.topMargin = -box.getPaddingTop();
+            box.addView(glowLine, gl);
+        }
         // 오른쪽 위 "▾ 숨기기": 아래 화면을 잠시 만져야 할 때 큰 창을 내리고, 그 자리의 "▴ 위젯" 한 번으로 돌아옵니다.
         LinearLayout hideRow = new LinearLayout(this);
         hideRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -721,11 +791,11 @@ public class OverlayService extends Service {
         flow2 = null;
         flow3 = null;
         for (String[] it : VehicleState.VALUES) {
-            TextView v2 = text(21 * fs(2), mainColor, true);
+            TextView v2 = text(21 * fs(2), smallColor, true);
             if (twoLine(it[0])) twoLines(v2);
             smallValues.put(it[0], v2);
             smallCells2.put(it[0], smallCell(v2, it[2], 2));
-            TextView v3 = text(21 * fs(3), mainColor, true);
+            TextView v3 = text(21 * fs(3), smallColor, true);
             if (twoLine(it[0])) twoLines(v3);
             smallValues3.put(it[0], v3);
             smallCells3.put(it[0], smallCell(v3, it[2], 3));
@@ -893,10 +963,66 @@ public class OverlayService extends Service {
             alertView = null;
         }
     }
-    private int mainColor = 0xFFFFFFFF, subColor = 0xCCFFFFFF, labelColor = 0x99FFFFFF;
+    private int mainColor = 0xFFFFFFFF, subColor = 0xCCFFFFFF, labelColor = 0x99FFFFFF, smallColor = 0xFFFFFFFF;
+
+    /** 1.4.0 디지털 테마: 빛 줄·게이지·그래프·모드 이름·칩 이름표를 지금 포인트색으로 칠합니다. */
+    private void digitalPaint(VehicleState s, List<String> shown, float fr, int acc) {
+        if (glowLine != null && glowColor != acc) {
+            glowColor = acc;
+            int a = acc & 0x00FFFFFF;
+            glowLine.setBackgroundDrawable(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                    new int[]{a, 0xFF000000 | a, 0xFF000000 | a, a}));
+        }
+        for (TextView l : chipLabels) l.setTextColor(acc);
+        long now = System.currentTimeMillis();
+        for (String k : shown) {
+            TextView tv = bigValues.get(k);
+            String v = tv == null ? null : String.valueOf(tv.getText());
+            if ("driveMode".equals(k) && tv != null) tv.setTextColor(acc);
+            FuelBar gb = gauges.get(k);
+            SparkView sv = sparks.get(k);
+            if (gb == null || sv == null) continue;
+            float f = Theme.ringFraction(k, v, fr);
+            if (f >= 0) {
+                gb.setVisibility(View.VISIBLE);
+                gb.set(f, acc);
+                sv.setVisibility(View.GONE);
+                continue;
+            }
+            gb.setVisibility(View.GONE);
+            Float num = null;
+            try {
+                String n = v == null ? "" : v.replaceAll("[^0-9.\\-]", "");
+                if (n.length() > 0 && !"driveMode".equals(k)) num = Float.parseFloat(n);
+            } catch (Throwable ignored) {
+            }
+            if (num == null) {
+                sv.setVisibility(View.GONE);
+                continue;
+            }
+            java.util.List<Float> h = sparkHist.get(k);
+            if (h == null) sparkHist.put(k, h = new java.util.ArrayList<Float>());
+            Long at = sparkAt.get(k);
+            if (at == null || now - at >= 5000L) {
+                sparkAt.put(k, now);
+                h.add(num);
+                while (h.size() > 30) h.remove(0);
+            }
+            sv.setVisibility(h.size() >= 2 ? View.VISIBLE : View.GONE);
+            sv.set(h, acc);
+        }
+    }
     private boolean textShadow;
     private Theme theme = Theme.get(0);
     private final java.util.Map<String, RingView> rings = new java.util.HashMap<String, RingView>();
+    /** 1.4.0 디지털 테마: 칸 아래 가는 게이지·추이 그래프, 위쪽 빛 줄, 알약 칩 이름표. */
+    private final java.util.Map<String, FuelBar> gauges = new java.util.HashMap<String, FuelBar>();
+    private final java.util.Map<String, SparkView> sparks = new java.util.HashMap<String, SparkView>();
+    private static final java.util.Map<String, java.util.List<Float>> sparkHist = new java.util.HashMap<String, java.util.List<Float>>();
+    private static final java.util.Map<String, Long> sparkAt = new java.util.HashMap<String, Long>();
+    private final java.util.List<TextView> chipLabels = new java.util.ArrayList<TextView>();
+    private View glowLine;
+    private int glowColor;
 
     /**
      * 끌어서 옮기기. 손가락이 조금(12px) 이상 움직이면 끌기로 보고 누르기·길게 누르기를 취소합니다.
@@ -2458,7 +2584,9 @@ public class OverlayService extends Service {
             for (int k = 1; k <= pages; k++) dots.append(k == page ? "●" : "○");
             pageLabel.setText(dots.toString());
         }
-        fuelBar.set(fr < 0 ? 0f : fr, lowFuel ? 0xFFF59E0B : theme.accent);
+        int acc = accentFor(s);
+        fuelBar.set(fr < 0 ? 0f : fr, lowFuel ? 0xFFF59E0B : acc);
+        if (theme.digital) digitalPaint(s, bigShown, fr, acc);
         String d = s.lineText(l2, full);
         detail.setText(d);
         String ex = s.lineText(l3, full);
