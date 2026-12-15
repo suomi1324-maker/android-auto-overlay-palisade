@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit;
  */
 public class Main {
 
-    static final String VERSION = "1.3.4";
+    static final String VERSION = "1.3.5";
     static final int DIAG_PORT = 47821;
     static final int EVENT_PORT = 47822; // 설정 화면의 "이벤트 기록": 순정 서비스 알림을 3분 동안 기록
     static final int PORT = 47820;
@@ -206,7 +206,8 @@ public class Main {
     /** 1.0.3: 빨리 바뀌는 값만 0.2초마다 읽습니다. 나머지는 세 번에 한 번 (0.6초). */
     static final long FAST_POLL_MS = 200L;
     static final java.util.Set<String> FAST = new java.util.HashSet<String>(java.util.Arrays.asList(
-            "speed", "pgsP", "pgsR", "pgsN", "park", "accel", "steer", "longAcc"));
+            "speed", "pgsP", "pgsR", "pgsN", "park", "accel", "steer", "longAcc",
+            "dmCur")); // 1.3.5: 드라이브 모드도 0.2초마다 (0.6초 → 0.2초, 형 "반응이 느려")
 
     static void pollFast() {
         for (Read r : reads) if (FAST.contains(r.key)) pollRead(r);
@@ -249,7 +250,10 @@ public class Main {
             dmEvSeen = ev.trim();
             dmLast = dmEvSeen;
         }
-        return pickDriveMode(cur, bcm);
+        // 1.3.5: BCM 알림(dmBcm)은 번호 체계가 다릅니다 (순정 BCMConstants.DriveMode: 1 NORMAL, 2 SPORT, 3 ECO, 4 SNOW).
+        //   위젯 이름표는 getIndividualDriveMode 체계(0 컴포트, 1 스포츠, 2 에코, 5 스마트)라, 섞으면 스포츠로 바꿨는데
+        //   에코로 뜨는 식으로 틀렸습니다 (형: "될 때도 있고 안 될 때도 있고"). 같은 체계인 조회값과 순정 알림(dmEv)만 씁니다.
+        return pickDriveMode(cur, null);
     }
 
     static String pickDriveMode(String cur, String bcm) {

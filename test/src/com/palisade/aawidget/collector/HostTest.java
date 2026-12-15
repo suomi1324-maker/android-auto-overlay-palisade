@@ -218,7 +218,8 @@ public class HostTest {
             eq("123456", String.valueOf(ObdParse.bitsL(b, 360, 0)), "ED03 재생 후 거리");
         }
         eq("null", String.valueOf(VehicleState.parse("t=1;terrain=0;dmCur=15;dmBcm=-1").driveMode()), "드라이브 모드 값 없음 (15, -1)");
-        eq("에코", VehicleState.parse("t=1;terrain=0;dmCur=15;dmBcm=2").driveMode(), "드라이브 모드 알림 값");
+        eq("null", String.valueOf(VehicleState.parse("t=1;terrain=0;dmCur=15;dmBcm=2").driveMode()), "BCM 알림은 번호 체계가 달라 안 씀 (1.3.5)");
+        eq("스포츠", VehicleState.parse("t=1;terrain=0;dmCur=1;dmBcm=3").driveMode(), "조회값 체계 1 = 스포츠 (1.3.5)");
         eq("스포츠", VehicleState.parse("t=1;terrain=0;dmCur=1").driveMode(), "드라이브 모드 조회 값");
         eq("험로 SAND", VehicleState.parse("t=1;terrain=2;dmCur=1").driveMode(), "험로 모드");
         eq("험로 MUD", VehicleState.parse("t=1;terrain=3").driveMode(), "험로 MUD");
