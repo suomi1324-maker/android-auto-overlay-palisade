@@ -1,4 +1,4 @@
-## 5W AA/CarPlay Widget 1.3.0
+## 5W AA/CarPlay Widget 1.3.1
 
 **New climate panel (새 공조 팝업).** The climate popup is redrawn in a dark-glass style: large thin temperatures on both sides, line icons for the steering-wheel heater, fan, airflow and intake, and AUTO · A/C · SYNC · defroster as text toggles with a glowing bar when on. It can be a band, half the screen (top or bottom) or the full screen, with the size setting on top. In personal builds the panel is touchable and works as a control panel: ︿/﹀ on the temperature, − / + for the fan (test: `IDATCService.setFrontClimateControl(5, level)`, which no stock app on this firmware sends), the seat in the middle with ▲ for heat 1–3 and ▼ for vent 1–3 (tap the seat for off), and tap to toggle the steering-wheel heater, A/C and defroster. Touches on the panel stay on the panel; the rest of the screen still works. A short notice at the top says what was changed and that part glows.
 
