@@ -1386,6 +1386,8 @@ public class SettingsActivity extends Activity {
         LinearLayout cam = card(popupBox, 2, "단속 카메라", "순정 내비 · 카메라 앞, 구간단속 안에서만", popupSwitch(OverlayService.K_CAM_POP, true));
         addStepRow(cam, "크기", OverlayService.CAM_POP_N);
         // 공조
+        if (prefs.getLong(K_ALLSIG_FIRST, 0) > 0) // 1.2.9 개인빌드
+            card(popupBox, 2, "방향지시등 · 비상등", "켜지면 화면 위 가운데에 방향 화살표가 깜빡입니다 (조회만)", popupSwitch(OverlayService.K_TURN_POP, true));
         LinearLayout ac = card(popupBox, 2, "공조", "풍량 · 바람 방향 · AUTO · A/C 가 바뀌면 4초", popupSwitch(OverlayService.K_AC_POP, true));
         addStepRow(ac, "크기", OverlayService.AC_POP_N);
         // 미디어
@@ -2334,7 +2336,7 @@ public class SettingsActivity extends Activity {
     static final String[] CATS = {"기본 차량", "주행", "OBD 엔진", "타이어 · 배터리", "DPF · 요소수", "제어 버튼 (개인빌드)"};
     static final String[][] CAT_KEYS = {
             // (마지막 줄 = 1.2.9 제어 버튼, 아래 끝에 붙임)
-            {"range", "fuel", "outside", "battery", "ambient", "coolant", "odo", "seats", "epb", "belts", "climate", "fanLevel", "media"},
+            {"range", "fuel", "outside", "battery", "ambient", "coolant", "odo", "seats", "epb", "belts", "climate", "fanLevel", "media", "turnSig"},
             {"gear", "drive", "rpm", "driveMode", "trip", "runTime", "driveTime", "idleTime", "eco", "accel", "steer", "longAcc", "lights", "camera", "obdSpeed", "obdRpm", "obdGearNo"},
             {"obdToggle", "catTemp", "fuelTrim", "timing", "fuelPct", "boost", "fuelRate", "intake", "instEco", "load", "throttle", "maf", "rail", "egr", "ecuVolt", "torque", "crankTq", "fuelTemp", "atfTemp", "egt", "oilTemp", "exhFlow", "baro", "map", "injTiming", "demandTq", "egrErr", "clrDist"},
             {"tpms", "tireTemp", "batSoh", "batSoc", "batTemp", "batCharge", "batAmp", "batVolt", "clusterV", "fuelL"},
