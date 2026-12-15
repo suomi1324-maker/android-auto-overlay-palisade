@@ -2555,8 +2555,8 @@ public class OverlayService extends Service {
         Double a = s.d("obdTpFl"), b = s.d("obdTpFr"), c = s.d("obdTpRl"), e = s.d("obdTpRr");
         if (a == null || b == null || c == null || e == null) return;
         tv.setText("");
-        tv.setBackgroundDrawable(new TpmsDrawable(new double[]{a, b, c, e}));
-        tv.setMinWidth(Math.round(textPx * 6.6f));
+        tv.setBackgroundDrawable(new TpmsDrawable(new double[]{a, b, c, e}, textPx, tv.getCurrentTextColor()));
+        tv.setMinWidth(Math.round(textPx * 7.6f));
         tv.setMinHeight(Math.round(textPx * 4.3f));
         tv.setPadding(0, 0, 0, 0);
     }

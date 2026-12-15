@@ -1,3 +1,10 @@
+## 5W AA/CarPlay Widget 1.3.6
+
+**TPMS 칸 글자 키움 · 굵게 · 테마 색 / Bigger, bold TPMS numbers in the theme colour**
+
+- 바퀴별 공기압 숫자를 위젯 글자 크기 기준으로 크게, 굵게 그립니다. 글자와 차 그림 색은 위젯 테마 글자색을 따르고, 저압 바퀴만 주황으로 남습니다.
+- Wheel pressures are now sized from the widget text size and drawn bold; numbers and the car outline use the theme's text colour, low wheels stay amber.
+
 ## 5W AA/CarPlay Widget 1.3.5
 
 **Drive mode: correct and faster**
