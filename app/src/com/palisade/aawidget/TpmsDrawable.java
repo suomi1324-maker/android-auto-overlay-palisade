@@ -14,11 +14,20 @@ import android.graphics.drawable.Drawable;
 final class TpmsDrawable extends Drawable {
     static final double LOW_PSI = 30;
     private final double[] v; // FL, FR, RL, RR
+    private final float tp; // widget text size in px; labels are sized from it, not from the car
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private static final int W = 0xFFF5F7FA, LOW = 0xFFFF9F1C, LINE = 0xB3F5F7FA, FAINT = 0x59F5F7FA, MUTED = 0x73F5F7FA;
+    private static final int LOW = 0xFFFF9F1C;
+    private final int W, LINE, FAINT, MUTED, TIRE; // 1.3.6: follow the widget theme's text colour
 
-    TpmsDrawable(double[] v) {
+    TpmsDrawable(double[] v, float textPx, int themeColor) {
         this.v = v;
+        this.tp = textPx;
+        int rgb = themeColor & 0xFFFFFF;
+        W = 0xFF000000 | rgb;
+        LINE = 0xB3000000 | rgb;
+        FAINT = 0x59000000 | rgb;
+        MUTED = 0x99000000 | rgb;
+        TIRE = 0x8C000000 | rgb;
     }
 
     @Override
@@ -62,7 +71,7 @@ final class TpmsDrawable extends Drawable {
         rw.close();
         c.drawPath(rw, p);
         float[][] pos = {{-30, 48}, {30, 48}, {-30, 122}, {30, 122}};
-        Typeface thin = Typeface.create("sans-serif-thin", Typeface.NORMAL);
+        Typeface thin = Typeface.DEFAULT_BOLD;
         for (int i = 0; i < 4; i++) {
             boolean low = v[i] > 0 && v[i] < LOW_PSI;
             float tx = cx + pos[i][0] * k, ty = top + pos[i][1] * k;
@@ -74,27 +83,27 @@ final class TpmsDrawable extends Drawable {
             }
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(Math.max(1, 1.6f * k));
-            p.setColor(low ? LOW : 0x8CF5F7FA);
+            p.setColor(low ? LOW : TIRE);
             c.drawRoundRect(tr, 4 * k, 4 * k, p);
             boolean left = i % 2 == 0;
-            float lx = cx + (left ? -48 : 48) * k;
+            float lx = cx + (left ? -40 : 40) * k;
             p.setStyle(Paint.Style.FILL);
             p.setTypeface(thin);
-            p.setTextSize(32 * k);
+            p.setTextSize(tp * 1.35f);
             p.setTextAlign(left ? Paint.Align.RIGHT : Paint.Align.LEFT);
             p.setColor(low ? LOW : W);
-            c.drawText(String.valueOf(Math.round(v[i])), lx, ty + 11 * k, p);
+            c.drawText(String.valueOf(Math.round(v[i])), lx, ty + tp * 0.48f, p);
             if (low) {
-                p.setTypeface(Typeface.DEFAULT);
-                p.setTextSize(11 * k);
-                c.drawText(I18n.t("저압"), lx, ty - 16 * k, p);
+                p.setTypeface(Typeface.DEFAULT_BOLD);
+                p.setTextSize(tp * 0.6f);
+                c.drawText(I18n.t("저압"), lx, ty - tp * 0.62f, p);
             }
         }
-        p.setTypeface(Typeface.DEFAULT);
-        p.setTextSize(10 * k);
+        p.setTypeface(Typeface.DEFAULT_BOLD);
+        p.setTextSize(tp * 0.6f);
         p.setTextAlign(Paint.Align.CENTER);
         p.setColor(MUTED);
-        c.drawText("psi", cx, top + 170 * k, p);
+        c.drawText("psi", cx, top + 85 * k + tp * 0.2f, p);
     }
 
     @Override
