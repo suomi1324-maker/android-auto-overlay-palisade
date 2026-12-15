@@ -410,7 +410,46 @@ public final class VehicleState {
             {"timing", "점화 시기 (OBD, 가솔린)", "점화 시기", "0"}, {"fuelPct", "연료 잔량 % (OBD, 가솔린)", "연료 잔량", "0"},
             {"lights", "전조등 상향·하향 (OBD)", "전조등", "0"},
             {"climate", "공조 상태 (풍량·방향·AUTO·A/C)", "공조", "0"}, {"fanLevel", "공조 풍량", "풍량", "0"},
+            // 1.2.9 개인빌드 전용 제어 버튼 (누를 때 한 번만 보냄). 일반 빌드 목록에는 안 나옴.
+            {"c_ac", "에어컨 켜기/끄기 버튼 (개인빌드)", "", "0"}, {"c_tempDn", "설정 온도 ▼ 버튼 (개인빌드)", "", "0"},
+            {"c_tempUp", "설정 온도 ▲ 버튼 (개인빌드)", "", "0"}, {"c_seatDrv", "운전석 열선·통풍 단계 버튼 (개인빌드)", "", "0"},
+            {"c_seatAst", "동승석 열선·통풍 단계 버튼 (개인빌드)", "", "0"}, {"c_htrstr", "핸들 열선 켜기/끄기 버튼 (개인빌드)", "", "0"},
+            {"c_defrost", "앞유리 김서림 켜기/끄기 버튼 (개인빌드)", "", "0"}, {"c_hazard", "비상등 켜기/끄기 버튼 (개인빌드)", "", "0"},
     };
+
+    public static boolean isCtl(String k) {
+        return k != null && k.startsWith("c_");
+    }
+
+    /** 제어 버튼 칸 글자. OverlayService 가 눌린 상태·색을 덧입힙니다. */
+    public String ctlText(String k) {
+        if ("c_seatDrv".equals(k) || "c_seatAst".equals(k)) {
+            String who = "c_seatDrv".equals(k) ? "운전석" : "동승석";
+            Integer st = seatState("c_seatDrv".equals(k) ? "drvSeat" : "astSeat");
+            String lv = seat(st, null);
+            return who + " " + (lv == null ? "꺼짐" : lv);
+        }
+        if ("c_tempDn".equals(k)) return "온도 ▼";
+        if ("c_tempUp".equals(k)) return "온도 ▲";
+        if ("c_ac".equals(k)) return "에어컨";
+        if ("c_htrstr".equals(k)) return "핸들 열선";
+        if ("c_defrost".equals(k)) return "김서림";
+        if ("c_hazard".equals(k)) return "비상등";
+        return k;
+    }
+
+    /** 다음 시트 단계: 꺼짐 → 열선1·2·3 → 통풍1·2·3 → 꺼짐 (값 2 끔, 3~5 통풍, 6~8 열선). */
+    public int nextSeat(String k) {
+        Integer st = seatState("c_seatDrv".equals(k) ? "drvSeat" : "astSeat");
+        int c = st == null ? 2 : st;
+        if (c == 6) return 7;
+        if (c == 7) return 8;
+        if (c == 8) return 3;
+        if (c == 3) return 4;
+        if (c == 4) return 5;
+        if (c == 5) return 2;
+        return 6;
+    }
 
     static {
         setExtras(null); // BASE_VALUES 뒤에 있어야 합니다 (정적 초기화 순서)
@@ -499,6 +538,7 @@ public final class VehicleState {
 
     /** 작은 글씨 줄에 쓰는 글자 ("외기 14°"). 값이 없으면 null. fullRangeKm 은 연료 계산용. */
     public String small(String key, int fullRangeKm) {
+        if (isCtl(key)) return ctlText(key);
         if (isX(key)) return v.get(key) == null ? null : xShort(key) + " " + v.get(key);
         if ("obdToggle".equals(key)) return obdToggle();
         if ("range".equals(key)) return rangeKm() == null ? null : "주행가능 " + range();
@@ -533,6 +573,7 @@ public final class VehicleState {
     }
 
     public String big(String key, int fullRangeKm) {
+        if (isCtl(key)) return ctlText(key);
         if (isX(key)) return v.get(key);
         String ty = tyreLines(key);
         if (ty != null) return ty;
