@@ -547,6 +547,62 @@ public class SettingsActivity extends Activity {
         addBtnRow(c3, tb, null);
     }
 
+    /** 1.2.8 개인빌드: 누를 때만 한 번 보내는 켜기/끄기 명령. 수집기가 allsignals=yes 가 아니면 거절합니다. */
+    private void buildControl(LinearLayout p) {
+        final TextView res = small("누를 때 한 번만 보냅니다. 이 차에서 실제로 먹히는지는 시험 중입니다.");
+        LinearLayout c = card(p, 6, "차량 제어 (개인빌드 · 시험)", "순정 펌웨어의 켜기/끄기 명령을 그대로 보냅니다.", null);
+        c.addView(res);
+        String[][] items = {{"ac", "에어컨"}, {"fatc", "공조 (전체)"}, {"htr", "히터"}, {"htrstr", "핸들 열선"},
+                {"defrost", "앞유리 김서림 제거"}, {"trunk", "트렁크 (P단·정차 중에만)"}};
+        for (final String[] it : items) {
+            TextView name = small(it[1]);
+            name.setPadding(0, dp(10), 0, 0);
+            c.addView(name);
+            final boolean trunk = "trunk".equals(it[0]);
+            Button on = outBtn(trunk ? "열기" : "켜기"), off = outBtn(trunk ? "닫기" : "끄기");
+            for (final Button bt : new Button[]{on, off}) {
+                final String cmd = it[0] + (bt == on ? " 1" : " 0");
+                final String label = it[1] + " " + bt.getText();
+                bt.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        Runnable go = new Runnable() {
+                            public void run() {
+                                res.setText(label + " 보내는 중…");
+                                new Thread(new Runnable() {
+                                    public void run() {
+                                        final String r = sendFor(47829, cmd, 3000);
+                                        final String t = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
+                                        runOnUiThread(new Runnable() {
+                                            public void run() {
+                                                res.setText(label + ": " + r + " (" + t + ")");
+                                            }
+                                        });
+                                    }
+                                }).start();
+                            }
+                        };
+                        if (!trunk) {
+                            go.run();
+                            return;
+                        }
+                        final Runnable fgo = go;
+                        new android.app.AlertDialog.Builder(SettingsActivity.this)
+                                .setTitle("트렁크를 " + (bt == on ? "여시겠습니까?" : "닫으시겠습니까?"))
+                                .setMessage("트렁크가 실제로 움직입니다. 뒤에 사람·물건이 없는지 확인하세요.")
+                                .setPositiveButton(bt == on ? "열기" : "닫기", new android.content.DialogInterface.OnClickListener() {
+                                    public void onClick(android.content.DialogInterface d, int w) {
+                                        fgo.run();
+                                    }
+                                })
+                                .setNegativeButton("취소", null)
+                                .show();
+                    }
+                });
+            }
+            addBtnRow(c, on, off);
+        }
+    }
+
     private void buildCheck() {
         LinearLayout p = pages[6];
         sectionHead(p, "점검 · 진단", "차에 읽기만 합니다. 결과는 USB 에 저장돼요.");
@@ -560,6 +616,8 @@ public class SettingsActivity extends Activity {
         dpfBox.setOrientation(LinearLayout.VERTICAL);
         cDpf.addView(dpfBox);
         rebuildDpf();
+
+        if (prefs.getLong(K_ALLSIG_FIRST, 0) > 0) buildControl(p); // 1.2.8 개인빌드 전용
 
         recentApps = small("");
         LinearLayout cr = card(p, 6, "최근 화면에 나온 앱", "카플레이에서 안 뜨면 이 목록을 보내 주세요.", null);

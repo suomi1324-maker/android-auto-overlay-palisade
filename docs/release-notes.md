@@ -1,3 +1,9 @@
+## 5W AA/CarPlay Widget 1.2.8
+
+**Personal builds: vehicle control buttons, sent only when pressed (개인빌드: 누를 때만 보내는 차량 제어 버튼).** Settings → 점검·진단 → 차량 제어 has on/off buttons for air conditioning (`ITMUService.requestAirConOnOff`), the whole climate system (`requestFATCOnOff`), heater (`requestHTROnOff`), steering-wheel heater (`requestHTRStrOnOff`), front defroster (`ITM_HSCANService.requestFrontDefrosterOnOff`) and the tailgate (`IVRService.set_TrunkTlgt_Cmd_AVN`, 1/0 as the stock voice app sends). Each press sends one command; nothing is sent automatically. The collector refuses every command unless the personal `allsignals=yes` gate is on, and refuses the tailgate unless the car is in P and stopped; the tailgate also asks for confirmation. Whether each command takes effect on this car is still being tested.
+
+설정 → 점검·진단 → 차량 제어에 에어컨·공조 전체·히터·핸들 열선·앞유리 김서림 켜기/끄기와 트렁크 열기/닫기 버튼을 넣었습니다. 누를 때 한 번만 보내고 자동으로는 보내지 않습니다. 개인빌드 설정이 없으면 수집기가 거절하고, 트렁크는 P단·정차 중에만 확인창을 거쳐 보냅니다. 이 차에서 실제로 먹히는지는 시험 중입니다.
+
 ## 5W AA/CarPlay Widget 1.2.7
 
 **Personal builds: also ask for information and read the answers (개인빌드: 정보 요청과 응답도 읽기).** Every minute the collector sends 19 no-argument information requests picked by hand from the 140 request methods in the stock firmware (cluster battery/range/HDA/smart cruise/speed-limit info, drive-mode, seat-wheel temperature, oil and coolant temperature, AVM status, BCM "send all"). Requests that start, stop, reset, control, diagnose, sleep or shut down anything, or touch VIN/modem/digital-key data, are excluded. Answers are received with listeners on the cluster, system, BCM, parking, CAN and climate services (the same registration the event recorder uses since 1.2.2) and appear as `x_` items field by field once they carry a value. Listeners are removed when the car is switched off.

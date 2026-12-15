@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit;
  */
 public class Main {
 
-    static final String VERSION = "1.2.7";
+    static final String VERSION = "1.2.8";
     static final int DIAG_PORT = 47821;
     static final int EVENT_PORT = 47822; // 설정 화면의 "이벤트 기록": 순정 서비스 알림을 3분 동안 기록
     static final int PORT = 47820;
@@ -374,6 +374,16 @@ public class Main {
             }, "aawidget-allsig");
             as.setDaemon(true);
             as.start();
+            Thread vc = new Thread(new Runnable() { // 1.2.8 개인빌드 전용: 설정에서 누를 때만 켜기/끄기 명령 한 번
+                public void run() {
+                    try {
+                        Class.forName("com.palisade.aawidget.collector.VehicleControl").getDeclaredMethod("serve").invoke(null);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }, "aawidget-control");
+            vc.setDaemon(true);
+            vc.start();
             int tick = 0;
             long offSince = 0;
             while (true) {
