@@ -40,6 +40,10 @@ public final class EventRecorder {
             "com.hkmc.vr", "com.hkmc.micom.system", // 1.2.5: 좌석 열선·통풍 알림, 드라이브 모드 알림
     };
 
+    /** 1.2.7 개인빌드 전체 신호: 이 서비스들만 등록하고, 시간순 기록은 남기지 않습니다 (마지막 값만). */
+    String[] only;
+    boolean quiet;
+
     /** 서비스 하나를 등록하기 직전마다 USB 에 남기는 진행 기록. 리셋되면 마지막 줄이 원인입니다. */
     File progress;
 
@@ -206,6 +210,13 @@ public final class EventRecorder {
         return sb.toString();
     }
 
+    /** 서비스 메서드별 마지막 값 (AllSignals 용). */
+    synchronized Map<String, String> lastValues() {
+        Map<String, String> m = new LinkedHashMap<String, String>();
+        for (Map.Entry<String, Ev> e : events.entrySet()) m.put(e.getKey(), e.getValue().last);
+        return m;
+    }
+
     synchronized void record(String service, String method, String args) {
         if (method.matches(PRIVATE) || args.matches(PRIVATE)) return;
         long now = System.currentTimeMillis() - start;
@@ -218,7 +229,7 @@ public final class EventRecorder {
         }
         e.count++;
         e.lastMs = now;
-        if (!args.equals(e.last) && timelineLines < 4000) {
+        if (!quiet && !args.equals(e.last) && timelineLines < 4000) {
             timeline.append(String.format(Locale.US, "%7.1fs  %s  %s\n", now / 1000.0, key,
                     args.length() > 600 ? args.substring(0, 600) + "…" : args));
             timelineLines++;
@@ -241,7 +252,7 @@ public final class EventRecorder {
 
     List<String> serviceNames() {
         List<String> names = new ArrayList<String>();
-        for (String s : KNOWN) names.add(s);
+        for (String s : only != null ? only : KNOWN) names.add(s);
         return names;
     }
 

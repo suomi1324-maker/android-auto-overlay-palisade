@@ -48,6 +48,42 @@ final class AllSignals {
         int fails;
     }
 
+    /**
+     * 1.2.7: services whose listeners receive the answers to the info requests below
+     * (the same services the 1.2.2 event recorder registers on without resetting the head unit).
+     */
+    static final String[][] LISTEN = {{"com.hkmc.micom.cluster", "clu"}, {"com.hkmc.micom.system", "sys"},
+            {"com.hkmc.micom.bcm", "bcm"}, {"com.hkmc.micom.pgs", "pgs"}, {"tm_hscan_service", "hs"},
+            {"com.hkmc.micom.datc", "datc"}};
+
+    /**
+     * 1.2.7: no-argument "send me this information" requests, picked by hand from the 140 request
+     * methods in the stock firmware. Anything that starts, stops, resets, controls, diagnoses, sleeps or
+     * shuts down something, or touches identity data (VIN, modem, digital key), is left out.
+     */
+    static final String[][] REQUESTS = {
+            {"com.hkmc.micom.cluster", "requestBatteryInfoReq"}, {"com.hkmc.micom.cluster", "requestBrightnessSensorVal"},
+            {"com.hkmc.micom.cluster", "requestCANStatusCheck"}, {"com.hkmc.micom.cluster", "requestDAWWarnReq"},
+            {"com.hkmc.micom.cluster", "requestDTEInfoReq"}, {"com.hkmc.micom.cluster", "requestEngTypInfo"},
+            {"com.hkmc.micom.cluster", "requestHDAVCRMReq"}, {"com.hkmc.micom.cluster", "reqeustHDALineNumValReq"},
+            {"com.hkmc.micom.cluster", "requestNSCCReq"}, {"com.hkmc.micom.cluster", "requestSLIFInfo"},
+            {"com.hkmc.micom.cluster", "requestSLIFG3Info"},
+            {"com.hkmc.micom.system", "requestAdditionalDriveModeStatus"}, {"com.hkmc.micom.system", "requestDATCSeatWheelTempStatus"},
+            {"com.hkmc.micom.system", "requestOilCoolantTemperature"}, {"com.hkmc.micom.system", "requestRegulationTypeBStatus"},
+            {"com.hkmc.micom.system", "requestSMLStatus"}, {"com.hkmc.micom.system", "requestNAddInfo"},
+            {"com.hkmc.micom.bcm", "requestAllResponse"}, {"com.hkmc.micom.pgs", "requestAvmStatus"},
+    };
+    static final long REQUEST_EVERY_MS = 60000L;
+    static final int MAX_EVENT_KEYS = 400;
+
+    static EventRecorder rec;
+    static long lastReq;
+    static final Map<String, Method> reqMethods = new HashMap<String, Method>();
+    static final Map<String, Object> reqTargets = new HashMap<String, Object>();
+    static final Map<String, String> evFirst = new HashMap<String, String>();
+    static final java.util.Set<String> evValid = new java.util.HashSet<String>();
+    static volatile Map<String, String> evOut = new LinkedHashMap<String, String>();
+
     static final List<Sig> sigs = new ArrayList<Sig>();
     static volatile boolean enabled;
     static long lastBind;
@@ -99,6 +135,7 @@ final class AllSignals {
                     enabled = gate();
                 }
                 if (!enabled || Main.parked) {
+                    stopListening();
                     Thread.sleep(TICK_MS);
                     continue;
                 }
@@ -116,6 +153,7 @@ final class AllSignals {
                     bind();
                 }
                 tick();
+                listenAndRequest(now);
                 Thread.sleep(TICK_MS);
             } catch (Throwable t) {
                 try {
@@ -160,6 +198,138 @@ final class AllSignals {
             } catch (Throwable ignored) {
             }
         }
+    }
+
+    static void stopListening() {
+        if (rec == null) return;
+        try {
+            rec.unregisterAll();
+        } catch (Throwable ignored) {
+        }
+        rec = null;
+        reqMethods.clear();
+        reqTargets.clear();
+    }
+
+    static String abbr(String svc) {
+        for (String[] l : LISTEN) if (l[0].equals(svc)) return l[1];
+        return "ev";
+    }
+
+    /** Registers the listeners once, sends the info requests every minute, and turns answers into x_ keys. */
+    static void listenAndRequest(long now) {
+        if (rec == null) {
+            EventRecorder r = new EventRecorder();
+            String[] only = new String[LISTEN.length];
+            for (int i = 0; i < LISTEN.length; i++) only[i] = LISTEN[i][0];
+            r.only = only;
+            r.quiet = true;
+            r.registerAll();
+            rec = r;
+            lastReq = 0;
+        }
+        if (now - lastReq > REQUEST_EVERY_MS) {
+            lastReq = now;
+            for (String[] q : REQUESTS) sendRequest(q[0], q[1]);
+        }
+        Map<String, String> out = new LinkedHashMap<String, String>();
+        for (Map.Entry<String, String> e : rec.lastValues().entrySet()) {
+            String k = e.getKey(); // "<service> <Iface>.<method>"
+            int sp = k.indexOf(' '), dot = k.lastIndexOf('.');
+            if (sp < 0 || dot < sp) continue;
+            String base = "x_" + abbr(k.substring(0, sp)) + "_" + k.substring(dot + 1);
+            explode(base, e.getValue(), out);
+            if (out.size() > MAX_EVENT_KEYS) break;
+        }
+        Map<String, String> pub = new LinkedHashMap<String, String>();
+        for (Map.Entry<String, String> e : out.entrySet()) {
+            String k = e.getKey(), v = e.getValue();
+            String f = evFirst.get(k);
+            if (f == null) evFirst.put(k, v);
+            if (!evValid.contains(k) && (meaningful(v) || (f != null && !f.equals(v)))) evValid.add(k);
+            if (evValid.contains(k)) pub.put(k, v);
+        }
+        evOut = pub;
+    }
+
+    static void sendRequest(String svc, String name) {
+        final String id = svc + " " + name;
+        try {
+            if (!reqMethods.containsKey(id)) {
+                reqMethods.put(id, null);
+                IBinder b = Main.getService(svc);
+                if (b == null) return;
+                String desc = b.getInterfaceDescriptor();
+                Class<?> stub = desc == null ? null : Main.findClass(desc + "$Stub");
+                Class<?> iface = desc == null ? null : Main.findClass(desc);
+                if (stub == null || iface == null) return;
+                Method m = iface.getMethod(name);
+                if (m.getParameterTypes().length != 0) return;
+                reqTargets.put(id, stub.getMethod("asInterface", IBinder.class).invoke(null, b));
+                reqMethods.put(id, m);
+            }
+            final Method m = reqMethods.get(id);
+            final Object t = reqTargets.get(id);
+            if (m == null || t == null) return;
+            Future<Object> f = ex.submit(new Callable<Object>() {
+                public Object call() throws Exception {
+                    return m.invoke(t);
+                }
+            });
+            try {
+                f.get(CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+            } catch (java.util.concurrent.TimeoutException te) {
+                f.cancel(true);
+                ex.shutdownNow();
+                ex = newEx();
+                reqTargets.remove(id); // slow: never again
+            }
+        } catch (Throwable ignored) {
+            reqTargets.remove(id);
+        }
+    }
+
+    /** "Cls{a=1, b=2}" → base_a, base_b; "1, 2" → base_0, base_1; arrays kept whole with '/'. */
+    static void explode(String base, String args, Map<String, String> out) {
+        if (args == null) return;
+        String a = args.trim();
+        int ob = a.indexOf('{');
+        if (ob > 0 && a.endsWith("}") && a.indexOf('{', ob + 1) < 0) {
+            for (String part : splitTop(a.substring(ob + 1, a.length() - 1))) {
+                int eq = part.indexOf('=');
+                if (eq <= 0) continue;
+                String fn = part.substring(0, eq).trim().replaceFirst("^m(?=[A-Z])", "");
+                out.put(base + "_" + fn, clean(part.substring(eq + 1)));
+            }
+            return;
+        }
+        List<String> parts = splitTop(a);
+        if (parts.size() == 1) out.put(base, clean(parts.get(0)));
+        else for (int i = 0; i < parts.size(); i++) out.put(base + "_" + i, clean(parts.get(i)));
+    }
+
+    static List<String> splitTop(String s) {
+        List<String> l = new ArrayList<String>();
+        int depth = 0, st = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '[' || c == '{' || c == '(') depth++;
+            else if (c == ']' || c == '}' || c == ')') depth--;
+            else if (c == ',' && depth == 0) {
+                l.add(s.substring(st, i).trim());
+                st = i + 1;
+            }
+        }
+        if (st < s.length()) l.add(s.substring(st).trim());
+        return l;
+    }
+
+    static String clean(String v) {
+        String s = v.trim();
+        if (s.startsWith("[") && s.endsWith("]")) s = s.substring(1, s.length() - 1).replace(" ", "").replace(',', '/');
+        if (s.startsWith("\"") && s.endsWith("\"") && s.length() >= 2) s = s.substring(1, s.length() - 1);
+        s = s.replace(';', ',').replace('=', ':').replace('\n', ' ');
+        return s.length() > 60 ? s.substring(0, 60) : s;
     }
 
     /** Valid ones every tick, the rest in turn, at most PER_TICK calls. */
@@ -255,6 +425,8 @@ final class AllSignals {
             if (!s.valid || s.value == null) continue;
             sb.append(';').append(s.key).append('=').append(s.value);
         }
+        for (Map.Entry<String, String> e : evOut.entrySet())
+            sb.append(';').append(e.getKey()).append('=').append(e.getValue());
     }
 
     /** For tests: what would be shown. */
