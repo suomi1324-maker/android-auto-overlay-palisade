@@ -1,4 +1,4 @@
-## 5W AA/CarPlay Widget 1.2.10
+## 5W AA/CarPlay Widget 1.3.0
 
 **Move every popup where you want it (모든 팝업 위치 직접 조절).** Settings → 팝업 now has a position section on each popup card: the turn signal/hazard popup, the climate popup, the media popup and the warning/DPF alert. Pick one of nine anchor spots (corners, edges, centre), then nudge it 20 px at a time with the arrow buttons. Each change shows a five-second sample at the new spot; "기본값" puts it back where it was. The speed camera popup keeps its existing drag-to-move.
 
