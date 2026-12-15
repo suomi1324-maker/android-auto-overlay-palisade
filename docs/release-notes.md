@@ -1,3 +1,9 @@
+## 5W AA/CarPlay Widget 1.2.5
+
+**Fix: drive mode sometimes did not follow mode changes (드라이브 모드 표시 끊김 수정).** The head unit reports the drive mode in two places: a body-module notification and a polled value. The widget always preferred the notification, so a mode change that only reached the polled value kept showing the old mode, and a notification of -1 made the item disappear. The collector now shows whichever source changed most recently, and keeps the last valid mode while both report "no value".
+
+드라이브 모드를 바꿔도 위젯에 반영됐다 안 됐다 하던 문제를 고쳤습니다. 헤드유닛은 모드를 BCM 알림과 조회값 두 곳으로 알려 주는데, 위젯이 늘 알림을 먼저 써서 알림이 안 온 변경은 옛 모드가 남고, 알림이 -1 이면 표시가 사라졌습니다. 이제 둘 중 가장 최근에 바뀐 값을 쓰고, 둘 다 값이 없을 때는 마지막 모드를 유지합니다.
+
 ## 5W AA/CarPlay Widget 1.2.4
 
 **TPMS now finds its own path on every car (TPMS 자동 찾기).** Tyre pressure is not standard OBD, and Hyundai/Kia/Genesis cars answer it in different places. On the first connection the reader now tries, in order: 7A0 (body module) 22 C00B, 770 (IBU) 22 C00B, 7DF (broadcast) 22 C00B, then 22 C002 on the same three headers. The first path that answers with plausible pressures is remembered on the head unit and used from then on. If no path answers after three rounds, the car reports "no TPMS" and the tyre pressure / tyre temperature items are hidden from the widget and from the item list. All requests are read-only (service 22). The OBD check report now lists every path's raw answer and which one answered; the live reader writes `tpms-probe.txt` in its state folder.

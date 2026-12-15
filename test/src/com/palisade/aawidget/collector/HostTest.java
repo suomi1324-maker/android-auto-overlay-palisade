@@ -35,6 +35,12 @@ public class HostTest {
             eq("A/C · 풍량 2 · 발 · 외기 · 23°", c.climate(), "공조 상태 (1.0.3)");
             eq("[운전석 열선2, 조수석 통풍1]", VehicleState.parse("v=1;datcFan=2;drvSeat=7;astSeat=3;rlSeat=2").seatHeat().toString(), "공조 팝업 시트 (1.0.3)");
             eq("A/C · 풍량 2 · 발 · 외기 · 23° · 운전석 열선2", VehicleState.parse("v=1;datcFan=2;datcMode=3;datcAc=1;datcIntake=2;datcDrT=23.0;drvSeat=7").climate(), "공조 + 시트 (1.0.3)");
+            eq("스포츠", VehicleState.parse("v=1;dm=1;dmBcm=0;dmCur=1").driveMode(), "드라이브 모드 dm 우선 (1.2.5)");
+            Main.dmLast = null; Main.dmBcmSeen = null; Main.dmCurSeen = null;
+            eq("0", Main.pickDriveMode("0", null), "모드: 조회값만");
+            eq("1", Main.pickDriveMode("0", "1"), "모드: 알림이 바뀌면 알림");
+            eq("2", Main.pickDriveMode("2", "1"), "모드: 조회값이 바뀌면 조회값");
+            eq("2", Main.pickDriveMode("15", "-1"), "모드: 둘 다 값 없음이면 마지막 값 유지");
             eq("풍량 2 · 내기 · 23°", VehicleState.parse("v=1;datcFan=2;datcIntake=1;datcDrT=23.0").climate(), "내기 = 1 (1.2.3)");
             eq("풍량 2 · 운전석 23° · 동승석 21°", VehicleState.parse("v=1;datcFan=2;datcDrT=23.0;datcPsT=21.0;datcSync=0").climate(), "동승석 온도 (1.2.3)");
             eq("풍량 2 · 운전석 23° · 동승석 23° · SYNC", VehicleState.parse("v=1;datcFan=2;datcDrT=23.0;datcPsT=23.0;datcSync=1").climate(), "SYNC (1.2.3)");

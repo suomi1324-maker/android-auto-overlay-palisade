@@ -200,7 +200,8 @@ public final class VehicleState {
             String tn = TERRAIN_NAMES.get(t);
             return "험로 " + (tn != null ? tn : String.valueOf(t));
         }
-        Integer m = i("dmBcm");
+        Integer m = i("dm"); // 1.2.5: 수집기가 고른 가장 최근 값
+        if (!validMode(m)) m = i("dmBcm");
         if (!validMode(m)) m = i("dmCur");
         if (!validMode(m)) return null;
         String n = DRIVE_MODE_NAMES.get(m);
