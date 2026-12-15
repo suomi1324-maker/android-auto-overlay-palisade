@@ -37,7 +37,12 @@ public final class EventRecorder {
             "tm_hscan_service", "com.hkmc.micom.bcm", "com.hkmc.micom.datc",
             "com.hkmc.micom.cluster", "com.hkmc.micom.micomdata", "com.hkmc.micom.pgs",
             "com.hkmc.micom.hscanmicomservice", "com.hkmc.telematics.sports",
+            "com.hkmc.vr", "com.hkmc.micom.system", // 1.2.5: 좌석 열선·통풍 알림, 드라이브 모드 알림
     };
+
+    /** 1.2.7 개인빌드 전체 신호: 이 서비스들만 등록하고, 시간순 기록은 남기지 않습니다 (마지막 값만). */
+    String[] only;
+    boolean quiet;
 
     /** 서비스 하나를 등록하기 직전마다 USB 에 남기는 진행 기록. 리셋되면 마지막 줄이 원인입니다. */
     File progress;
@@ -205,6 +210,13 @@ public final class EventRecorder {
         return sb.toString();
     }
 
+    /** 서비스 메서드별 마지막 값 (AllSignals 용). */
+    synchronized Map<String, String> lastValues() {
+        Map<String, String> m = new LinkedHashMap<String, String>();
+        for (Map.Entry<String, Ev> e : events.entrySet()) m.put(e.getKey(), e.getValue().last);
+        return m;
+    }
+
     synchronized void record(String service, String method, String args) {
         if (method.matches(PRIVATE) || args.matches(PRIVATE)) return;
         long now = System.currentTimeMillis() - start;
@@ -217,7 +229,7 @@ public final class EventRecorder {
         }
         e.count++;
         e.lastMs = now;
-        if (!args.equals(e.last) && timelineLines < 4000) {
+        if (!quiet && !args.equals(e.last) && timelineLines < 4000) {
             timeline.append(String.format(Locale.US, "%7.1fs  %s  %s\n", now / 1000.0, key,
                     args.length() > 600 ? args.substring(0, 600) + "…" : args));
             timelineLines++;
@@ -231,13 +243,16 @@ public final class EventRecorder {
         Object target;
         Method unregister;
         Object cb;
+        boolean withToken;
     }
+
+    static final IBinder TOKEN = new android.os.Binder();
 
     final List<Reg> regs = new ArrayList<Reg>();
 
     List<String> serviceNames() {
         List<String> names = new ArrayList<String>();
-        for (String s : KNOWN) names.add(s);
+        for (String s : only != null ? only : KNOWN) names.add(s);
         return names;
     }
 
@@ -258,8 +273,12 @@ public final class EventRecorder {
                 for (Method m : iface.getMethods()) {
                     String mn = m.getName();
                     if (!mn.matches("(?i)^(register|add).*(callback|listener|observer|cb).*")) continue;
-                    if (m.getParameterTypes().length != 1) continue;
-                    Class<?> cbIface = m.getParameterTypes()[0];
+                    // 1.2.5: BCM·공조처럼 (알림, IBinder 토큰) 두 인자로 등록하는 서비스도 받습니다.
+                    // 전엔 인자 1개만 찾아 BCM 좌석 열선·통풍 알림을 못 받았습니다. 위젯(Live)도 같은 방식으로 등록합니다.
+                    Class<?>[] ptypes = m.getParameterTypes();
+                    boolean withToken = ptypes.length == 2 && ptypes[1] == IBinder.class;
+                    if (ptypes.length != 1 && !withToken) continue;
+                    Class<?> cbIface = ptypes[0];
                     if (!cbIface.isInterface()) continue;
                     Class<?> cbStub = Main.findClass(cbIface.getName() + "$Stub");
                     if (cbStub == null) continue;
@@ -267,11 +286,13 @@ public final class EventRecorder {
                     Rec rec = new Rec(name, cbIface, cbStub);
                     Object cb = cbStub.getMethod("asInterface", IBinder.class).invoke(null, rec);
                     try {
-                        m.invoke(proxy, cb);
+                        if (withToken) m.invoke(proxy, cb, TOKEN);
+                        else m.invoke(proxy, cb);
                         Reg r = new Reg();
                         r.target = proxy;
                         r.cb = cb;
-                        r.unregister = findUnregister(iface, mn, cbIface);
+                        r.withToken = withToken;
+                        r.unregister = findUnregister(iface, mn, cbIface, withToken);
                         regs.add(r);
                         n++;
                         progress("  등록 됨");
@@ -288,13 +309,16 @@ public final class EventRecorder {
         }
     }
 
-    static Method findUnregister(Class<?> iface, String reg, Class<?> cbIface) {
+    static Method findUnregister(Class<?> iface, String reg, Class<?> cbIface, boolean withToken) {
         String want = reg.replaceFirst("(?i)^register", "unregister").replaceFirst("(?i)^add", "remove");
+        int n = withToken ? 2 : 1;
         for (Method m : iface.getMethods()) {
-            if (m.getParameterTypes().length == 1 && m.getParameterTypes()[0] == cbIface && m.getName().equalsIgnoreCase(want)) return m;
+            Class<?>[] p = m.getParameterTypes();
+            if (p.length == n && p[0] == cbIface && (n == 1 || p[1] == IBinder.class) && m.getName().equalsIgnoreCase(want)) return m;
         }
         for (Method m : iface.getMethods()) {
-            if (m.getParameterTypes().length == 1 && m.getParameterTypes()[0] == cbIface
+            Class<?>[] p = m.getParameterTypes();
+            if (p.length == n && p[0] == cbIface && (n == 1 || p[1] == IBinder.class)
                     && m.getName().matches("(?i)^(unregister|remove).*")) return m;
         }
         return null;
@@ -304,7 +328,8 @@ public final class EventRecorder {
         for (Reg r : regs) {
             if (r.unregister == null) continue;
             try {
-                r.unregister.invoke(r.target, r.cb);
+                if (r.withToken) r.unregister.invoke(r.target, r.cb, TOKEN);
+                else r.unregister.invoke(r.target, r.cb);
             } catch (Throwable ignored) {
             }
         }

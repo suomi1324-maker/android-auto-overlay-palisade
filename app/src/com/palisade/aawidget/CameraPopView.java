@@ -81,7 +81,7 @@ final class CameraPopView extends View {
             // 파란 "구간단속" 표시
             p.setTypeface(Typeface.DEFAULT_BOLD);
             p.setTextSize(17);
-            String b = I18n.t("구간단속");
+            String b = I18n.tw("구간단속");
             float bw = p.measureText(b) + 18;
             p.setColor(0xFF2563EB);
             r.set(W / 2 - bw / 2, y, W / 2 + bw / 2, y + 26);
@@ -93,7 +93,7 @@ final class CameraPopView extends View {
             boolean over = limit > 0 && avg > limit;
             p.setColor(0xB3FFFFFF);
             p.setTextSize(15);
-            c.drawText(I18n.t("평균 ").trim(), W / 2, y + 14, p);
+            c.drawText(I18n.tw("평균 ").trim(), W / 2, y + 14, p);
             p.setColor(over ? 0xFFF59E0B : 0xFFFACC15);
             p.setTextSize(34);
             c.drawText(String.valueOf(avg), W / 2, y + 48, p);
@@ -119,7 +119,7 @@ final class CameraPopView extends View {
         y = cy + rad + 8;
         // 거리 (빨간 칸)
         if (dist >= 0) {
-            String d = (section() ? I18n.t("남은 ") : "") + (dist < 1000 ? dist + "m" : String.format(Locale.US, "%.1fkm", dist / 1000.0));
+            String d = (section() ? I18n.tw("남은 ") : "") + (dist < 1000 ? dist + "m" : String.format(Locale.US, "%.1fkm", dist / 1000.0));
             p.setTextSize(section() ? 22 : 26);
             float dw = Math.min(W - 16, p.measureText(d) + 20);
             p.setColor(0xFFDC2626);

@@ -7,15 +7,15 @@ import android.graphics.Typeface;
  * 나머지는 디자인 시안 6개(글래스, 링, 캡슐, 계기판, 타일, 순정)를 옮긴 것이고, 투명도·크기 설정은 그대로 따릅니다.
  */
 final class Theme {
-    static final String[] NAMES = {"기본", "글래스", "링 게이지", "한 줄 캡슐", "계기판", "타일", "순정", "디지털 계기판 (전체 화면)", "디지털 계기판 (가운데 지도)", "미드나잇", "네온", "데이라이트", "카본"};
+    static final String[] NAMES = {"기본", "글래스", "링 게이지", "한 줄 캡슐", "계기판", "타일", "순정", "디지털 계기판 (전체 화면)", "디지털 계기판 (가운데 지도)", "미드나잇", "네온", "데이라이트", "카본", "디지털"};
 
     /** 1.0.8 에서 더한 테마 (설정 화면에서 NEW 표시). */
     static boolean isNew(int n) {
-        return n >= 9 && n <= 12;
+        return n == 13;
     }
 
     static final int CELL_PLAIN = 0, CELL_TILE = 1, CELL_RING = 2;
-    static final int FONT_BOLD = 0, FONT_MONO = 1, FONT_LIGHT = 2;
+    static final int FONT_BOLD = 0, FONT_MONO = 1, FONT_LIGHT = 2, FONT_THIN = 3;
 
     int bg = -1;            // 창 배경 RGB, -1 = 배경색 설정
     int bg2 = -1;           // 아래쪽 그라데이션 RGB, -1 = 없음
@@ -35,6 +35,7 @@ final class Theme {
     boolean labelTop;       // 이름을 값 위에 (계기판)
     boolean warnPill;
     boolean fullScreen;
+    boolean digital;        // 1.4.0 디지털: 위쪽 빛 줄, 얇은 숫자, 칸 아래 게이지·그래프, 알약 칩
     boolean centerMap;      // 디지털 계기판 가운데 지도: 왼쪽·오른쪽 두 장만, 가운데는 지도가 보임     // 디지털 계기판: 화면 전체를 덮는 창 하나 (ClusterView)       // 경고 줄을 주황 바탕으로 (타일)
 
     static Theme get(int n) {
@@ -153,6 +154,20 @@ final class Theme {
                 t.radius = 12;
                 t.font = FONT_MONO;
                 break;
+            case 13: // 디지털 (1.4.0, 형 시안 2)
+                t.bg = 0x0A0D12;
+                t.bg2 = 0x05070A;
+                t.value = 0xFFFFFFFF;
+                t.accent = 0xFF3DA9FF;
+                t.track = 0x1AFFFFFF;
+                t.stroke = 0x14FFFFFF;
+                t.strokeW = 1;
+                t.radius = 16;
+                t.font = FONT_THIN;
+                t.bar = FuelBar.FLAT;
+                t.labelTop = true;
+                t.digital = true;
+                break;
             case 6: // 순정 느낌
                 t.bg = 0x1B2A3D;
                 t.bg2 = 0x0F1824;
@@ -176,6 +191,7 @@ final class Theme {
 
     Typeface face(boolean bold) {
         if (font == FONT_MONO) return Typeface.create(Typeface.MONOSPACE, bold ? Typeface.BOLD : Typeface.NORMAL);
+        if (font == FONT_THIN) return bold ? Typeface.create("sans-serif-thin", Typeface.NORMAL) : Typeface.DEFAULT;
         if (font == FONT_LIGHT) return bold ? Typeface.create("sans-serif", Typeface.NORMAL) : Typeface.create("sans-serif-light", Typeface.NORMAL);
         return bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT;
     }

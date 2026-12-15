@@ -48,6 +48,26 @@ public class OverlayService extends Service {
     public static final String K_TEXT_COLOR = "textColor"; // TEXT_COLORS 번호
     public static final String K_BG_COLOR = "bgColor";     // BG_COLORS 번호
     public static final String K_THEME = "theme";          // Theme.NAMES 번호 (0 = 기본)
+    /** 1.4.0: 드라이브 모드별 포인트색 켜기 (기본 켜짐), 모드별 색 dmCol_<모드번호>, 작은 값 흰색. */
+    public static final String K_DM_COLOR = "dmColor", K_DM_COL_PREFIX = "dmCol_", K_SMALL_WHITE = "smallWhite";
+    /** 드라이브 모드 번호(0 컴포트, 1 스포츠, 2 에코, 5 스마트)와 기본 포인트색. */
+    public static final int[] DM_MODES = {0, 2, 1, 5};
+    public static final String[] DM_MODE_NAMES = {"컴포트", "에코", "스포츠", "스마트"};
+    public static final int[] DM_PALETTE = {0xFF3DA9FF, 0xFF2BE3A0, 0xFFFF3B5C, 0xFFB86BFF, 0xFFF5F7FA};
+
+    static int dmDefault(int mode) {
+        return mode == 2 ? DM_PALETTE[1] : mode == 1 ? DM_PALETTE[2] : mode == 5 ? DM_PALETTE[3] : DM_PALETTE[0];
+    }
+
+    /** 지금 드라이브 모드의 포인트색. 끄거나 모드를 모르면 테마 색. */
+    int accentFor(VehicleState s) {
+        if (theme == null) return 0xFF3DA9FF;
+        if (s == null || !prefs.getBoolean(K_DM_COLOR, true)) return theme.accent;
+        Integer m = s.i("dm");
+        if (m == null || m < 0 || m > 14) m = s.i("dmCur");
+        if (m == null || (m != 0 && m != 1 && m != 2 && m != 5)) return theme.accent;
+        return prefs.getInt(K_DM_COL_PREFIX + m, dmDefault(m));
+    }
     public static final int SIZE_MIN = 50, SIZE_MAX = 150;
     public static final String[] TEXT_COLOR_NAMES = {"흰색", "노랑", "하늘", "초록", "주황", "검정"};
     public static final int[] TEXT_COLORS = {0xFFFFFFFF, 0xFFFDE047, 0xFF7DD3FC, 0xFF86EFAC, 0xFFFDBA74, 0xFF111111};
@@ -71,6 +91,116 @@ public class OverlayService extends Service {
     public static final String ACTION_MODE_CHANGED = "com.palisade.aawidget.MODE_CHANGED";
     public static final String ACTION_REFRESH = "com.palisade.aawidget.REFRESH";
     public static final String ACTION_SAY_TEST = "com.palisade.aawidget.SAY_TEST";
+    /** 1.2.10: 팝업 위치 미리 띄워 보기. extra "pop" = POP_NAMES 중 하나. */
+    public static final String ACTION_POS_PREVIEW = "com.palisade.aawidget.POS_PREVIEW";
+    /** 위치 조절 가능한 팝업 (설정 키 pos_/posx_/posy_ + 이름). */
+    public static final String[] POP_NAMES = {"turn", "ac", "media", "alert"};
+    public static final String[] POP_LABELS = {"◀ 방향지시등 ▶", "❄ 공조", "♪ 미디어", "⚠ 경고 · DPF 알림"};
+    /** 기본 자리: 0 위왼 1 위가운데 2 위오른 3 가운데왼 4 가운데 5 가운데오른 6 아래왼 7 아래가운데 8 아래오른. */
+    public static final int[] POP_DEF_ANCHOR = {1, 7, 1, 4};
+    private static final int[] POP_DEF_MARGIN = {30, 40, 28, 24};
+    private static final int[] ANCHOR_G = {
+            Gravity.TOP | Gravity.LEFT, Gravity.TOP | Gravity.CENTER_HORIZONTAL, Gravity.TOP | Gravity.RIGHT,
+            Gravity.CENTER_VERTICAL | Gravity.LEFT, Gravity.CENTER, Gravity.CENTER_VERTICAL | Gravity.RIGHT,
+            Gravity.BOTTOM | Gravity.LEFT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, Gravity.BOTTOM | Gravity.RIGHT};
+    public static final int POS_STEP = 20;
+    /** 1.3.0: 공조·경고 팝업 보이는 시간(초). 0 = 무제한. */
+    public static final String K_AC_SEC = "acPopSec", K_ALERT_SEC = "alertPopSec";
+    public static final int AC_SEC_DEFAULT = 4, ALERT_SEC_DEFAULT = 5, POP_SEC_MAX = 60;
+    /** 1.3.0: 위젯 제어 버튼을 누르면 공조 팝업에 "방금: …" 과 바꾼 칸 강조. */
+    private String acNow, acHl;
+    private long acNowUntil;
+
+    private static String seatWord(int st) {
+        if (st >= 3 && st <= 5) return "통풍 " + (st - 2) + "단";
+        if (st >= 6 && st <= 8) return "열선 " + (st - 5) + "단";
+        return "꺼짐";
+    }
+
+    /** 핸들 열선 / 김서림: 순정 신호 값 1 = 켜짐으로 보고(실차 확인 전), 없으면 마지막으로 보낸 상태. */
+    private boolean steerHeatOn(VehicleState s) {
+        Integer v = s == null ? null : s.i("x_tmu_getHeatStrWheelStatus");
+        return v != null ? v == 1 : Boolean.TRUE.equals(ctlOn.get("c_htrstr"));
+    }
+
+    private boolean defrostOn(VehicleState s) {
+        Integer v = s == null ? null : s.i("x_hs_getFrontDefrosterOnOffStatus");
+        return v != null ? v == 1 : Boolean.TRUE.equals(ctlOn.get("c_defrost"));
+    }
+
+    private void hlChip(TextView chip, float k) {
+        ((GradientDrawable) chip.getBackground()).setStroke(Math.max(2, Math.round(4 * k)), 0xFFFDE68A);
+    }
+
+    private TextView offChip(String s, float k) {
+        TextView c = acChip(s, k);
+        ((GradientDrawable) c.getBackground()).setColor(0xFF475569);
+        c.setTextColor(0xFFE5E7EB);
+        return c;
+    }
+
+    static int popIdx(String name) {
+        for (int i = 0; i < POP_NAMES.length; i++) if (POP_NAMES[i].equals(name)) return i;
+        return -1;
+    }
+
+    /** 사용자가 정한 자리(9칸 + 미세 이동)를 팝업 창에 적용. dx 는 항상 오른쪽(+), dy 는 항상 아래쪽(+). */
+    private void placePopup(WindowManager.LayoutParams lp, String name) {
+        int i = popIdx(name);
+        if (i < 0 || prefs == null) return;
+        int a = prefs.getInt("pos_" + name, POP_DEF_ANCHOR[i]);
+        if (a < 0 || a > 8) a = POP_DEF_ANCHOR[i];
+        int dx = prefs.getInt("posx_" + name, 0), dy = prefs.getInt("posy_" + name, 0);
+        int mx = px(24), my = px(POP_DEF_MARGIN[i]);
+        int col = a % 3, row = a / 3;
+        lp.gravity = ANCHOR_G[a];
+        lp.x = col == 0 ? mx + dx : col == 1 ? dx : mx - dx;
+        lp.y = row == 0 ? my + dy : row == 1 ? dy : my - dy;
+    }
+
+    private View posPreview;
+    private final Runnable hidePosPreview = new Runnable() {
+        public void run() {
+            if (posPreview != null) {
+                try { wm.removeView(posPreview); } catch (Throwable ignored) { }
+                posPreview = null;
+            }
+        }
+    };
+
+    private void showPosPreview(String name) {
+        int i = popIdx(name);
+        if (i < 0 || wm == null) return;
+        h.removeCallbacks(hidePosPreview);
+        hidePosPreview.run();
+        try {
+            TextView t = new TextView(this);
+            t.setText(POP_LABELS[i] + "  (위치 미리보기)");
+            t.setTextColor(0xFFFFFFFF);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(26));
+            t.setPadding(px(22), px(14), px(22), px(14));
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setColor(0xE6111827);
+            bg.setCornerRadius(px(14));
+            bg.setStroke(px(3), 0xFF60A5FA);
+            t.setBackground(bg);
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.TYPE_SYSTEM_ALERT,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT);
+            placePopup(lp, name);
+            lp.setTitle("PalisadeAaWidgetPosPreview");
+            wm.addView(t, lp);
+            posPreview = t;
+            h.postDelayed(hidePosPreview, 5000);
+        } catch (Throwable ignored) {
+            posPreview = null;
+        }
+    }
     /** 음성 안내 결과 (점검 탭에 보여 줌) */
     public static final String K_TTS_STATUS = "ttsStatus";
     public static final String K_TTS_ENGINE = "ttsEngine"; // 음성 엔진 패키지 ("" = 헤드유닛 기본)
@@ -123,12 +253,15 @@ public class OverlayService extends Service {
     private final java.util.Map<String, View> bigCells = new java.util.LinkedHashMap<String, View>();
     private String bigFlow;
     /** 둘째·셋째 줄도 칸 (값 위, 이름 아래). 한 줄에 3칸씩. */
-    private LinearLayout line2Box, line3Box;
+    private LinearLayout line2Box, line3Box, line4Box, line5Box;
     private final java.util.Map<String, TextView> smallValues = new java.util.HashMap<String, TextView>();
     private final java.util.Map<String, View> smallCells2 = new java.util.LinkedHashMap<String, View>();
     private final java.util.Map<String, View> smallCells3 = new java.util.LinkedHashMap<String, View>();
     private final java.util.Map<String, TextView> smallValues3 = new java.util.HashMap<String, TextView>();
-    private String flow2, flow3;
+    /** 1.4.2: 넷째·다섯째 줄 (형 "다섯 번째 줄까지"). 글씨 크기는 셋째 줄 설정을 따릅니다. */
+    private final java.util.Map<String, View> smallCells4 = new java.util.LinkedHashMap<String, View>(), smallCells5 = new java.util.LinkedHashMap<String, View>();
+    private final java.util.Map<String, TextView> smallValues4 = new java.util.HashMap<String, TextView>(), smallValues5 = new java.util.HashMap<String, TextView>();
+    private String flow2, flow3, flow4, flow5;
     /** 칸 하나의 폭(px). 모든 줄이 같은 폭이라 세로로 가운데가 맞습니다. */
     private int cellW;
     private final java.util.List<TextView> cellLabels = new java.util.ArrayList<TextView>();
@@ -150,6 +283,10 @@ public class OverlayService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && ACTION_SAY_TEST.equals(intent.getAction())) announce("dpf", DPF_SPEECH);
+        if (intent != null && ACTION_POS_PREVIEW.equals(intent.getAction())) {
+            showPosPreview(intent.getStringExtra("pop"));
+            return START_STICKY;
+        }
         if (intent != null && ACTION_PREVIEW.equals(intent.getAction())) {
             previewUntil = SystemClock.uptimeMillis() + 15000L;
         }
@@ -228,6 +365,7 @@ public class OverlayService extends Service {
         render();
         syncCamPop();
         checkClimate();
+        checkTurn();
         checkMedia();
     }
 
@@ -343,13 +481,14 @@ public class OverlayService extends Service {
     }
 
     private TextView text(float sizePx, int color, boolean bold) {
-        TextView t = new I18n.Text(this);
+        TextView t = new I18n.WText(this);
         t.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(sizePx));
         t.setTextColor(color);
         t.setSingleLine(true);
         // 배경이 옅으면 지도 위에서도 읽히게 글자에 그림자를 줍니다.
         if (textShadow) t.setShadowLayer(Math.max(2, px(3)), 0, Math.max(1, px(1)), mainColor == 0xFF111111 ? 0xCCFFFFFF : 0xE6000000);
-        if (bold || theme.font != Theme.FONT_BOLD) t.setTypeface(theme.face(bold));
+        if (theme.font == Theme.FONT_THIN) t.setTypeface(bold && sizePx >= 20 ? theme.face(true) : Typeface.DEFAULT);
+        else if (bold || theme.font != Theme.FONT_BOLD) t.setTypeface(theme.face(bold));
         return t;
     }
 
@@ -389,6 +528,21 @@ public class OverlayService extends Service {
             c.addView(l, new LinearLayout.LayoutParams(fill));
         }
         if (label.length() > 0) cellLabels.add(l);
+        if (theme.digital && !"tpms".equals(key) && !VehicleState.isCtl(key) && !"obdToggle".equals(key)) {
+            FuelBar gb = new FuelBar(this);
+            gb.setStyle(FuelBar.FLAT, theme.track);
+            LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(Math.min(Math.round(cellW * 0.8f), Math.round(px(110 * fs(1)))), Math.max(2, px(3)));
+            gp.topMargin = px(6);
+            gb.setVisibility(View.GONE);
+            c.addView(gb, gp);
+            gauges.put(key, gb);
+            SparkView sv = new SparkView(this);
+            LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(Math.min(Math.round(cellW * 0.8f), Math.round(px(120 * fs(1)))), px(20 * fs(1)));
+            sp.topMargin = px(2);
+            sv.setVisibility(View.GONE);
+            c.addView(sv, sp);
+            sparks.put(key, sv);
+        }
         if (theme.cells == Theme.CELL_TILE) { // 타일: 칸마다 둥근 배경
             int alpha = Math.max(0, Math.min(100, prefs.getInt(K_ALPHA, 80)));
             GradientDrawable bg = new GradientDrawable();
@@ -439,6 +593,21 @@ public class OverlayService extends Service {
         l.setGravity(Gravity.CENTER_HORIZONTAL);
         LinearLayout.LayoutParams fill = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
+        if (theme.digital) { // 1.4.3: 둥근 칩, 이름표(포인트색) 위·값 아래 (옆으로 붙이면 값이 잘렸음, 형 실차 사진)
+            GradientDrawable pill = new GradientDrawable();
+            pill.setColor(0x0DFFFFFF);
+            pill.setStroke(Math.max(1, px(1)), 0x17FFFFFF);
+            pill.setCornerRadius(px(12));
+            c.setBackgroundDrawable(pill);
+            c.setPadding(px(6), px(4), px(6), px(5));
+            l.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(11 * fs(line)));
+            value.setTypeface(Typeface.DEFAULT);
+            c.addView(l, fill);
+            c.addView(value, new LinearLayout.LayoutParams(fill));
+            if (label.length() > 0) chipLabels.add(l);
+            else l.setVisibility(View.GONE);
+            return c;
+        }
         c.addView(value, fill);
         c.addView(l, new LinearLayout.LayoutParams(fill));
         c.setPadding(0, px(4), 0, 0);
@@ -457,11 +626,11 @@ public class OverlayService extends Service {
 
     /** 칸 안에 들어가게 글자를 줄입니다. */
     private void fitCell(TextView tv, String v, float designSize) {
-        float base = px(designSize), inner = cellW - px(10);
+        float base = px(designSize), inner = cellW - px(theme != null && theme.digital ? 26 : 10); // 1.4.3: 칩 여백만큼 더 좁게
         android.graphics.Paint p = new android.graphics.Paint(tv.getPaint());
         p.setTextSize(base);
         float w = 0;
-        for (String line : I18n.t(v).split("\n")) w = Math.max(w, p.measureText(line)); // 두 줄 값은 긴 줄 기준
+        for (String line : I18n.tw(v).split("\n")) w = Math.max(w, p.measureText(line)); // 두 줄 값은 긴 줄 기준
         tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, w > inner && inner > 0 ? base * inner / w : base);
     }
 
@@ -481,15 +650,27 @@ public class OverlayService extends Service {
                 r.setGravity(Gravity.CENTER_HORIZONTAL);
                 box.addView(r);
             }
-            r.addView(cells.get(keys.get(k)), new LinearLayout.LayoutParams(cellW, LinearLayout.LayoutParams.WRAP_CONTENT));
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(theme.digital ? cellW - px(6) : cellW, LinearLayout.LayoutParams.WRAP_CONTENT);
+            if (theme.digital) { // 칩 사이 틈
+                cp.leftMargin = px(3);
+                cp.rightMargin = px(3);
+                cp.bottomMargin = px(4);
+            }
+            r.addView(cells.get(keys.get(k)), cp);
         }
         return flow;
     }
 
     private void buildViews() {
+        VehicleState.setExtras(prefs.getStringSet(SettingsActivity.K_SEENX, null)); // 1.2.6
         I18n.load(prefs);
         cellLabels.clear();
         rings.clear();
+        gauges.clear();
+        sparks.clear();
+        chipLabels.clear();
+        glowLine = null;
+        glowColor = 0;
         theme = Theme.get(prefs.getInt(K_THEME, 0));
         // 글자색·배경색을 직접 고르면 테마 색보다 먼저 씁니다 (테마를 고르면 설정에서 두 값을 지워 테마 색으로 돌아갑니다).
         boolean userText = prefs.contains(K_TEXT_COLOR) || theme.value == 0;
@@ -507,8 +688,11 @@ public class OverlayService extends Service {
         }
         int alpha = Math.max(0, Math.min(100, prefs.getInt(K_ALPHA, 80)));
         mainColor = theme.value != 0 ? theme.value : TEXT_COLORS[Math.max(0, Math.min(TEXT_COLORS.length - 1, prefs.getInt(K_TEXT_COLOR, 0)))];
-        subColor = theme.sub != 0 ? theme.sub : (mainColor & 0x00FFFFFF) | 0xCC000000;   // 작은 글씨는 조금 옅게
-        labelColor = theme.label != 0 ? theme.label : (mainColor & 0x00FFFFFF) | 0x99000000;
+        // 1.3.9: small values and labels follow the main text colour (형: "정보는 흰색인데 작은 글씨는 회색").
+        //   Theme sub/label greys are no longer used; small values are the same colour, labels slightly dimmer.
+        subColor = mainColor;
+        labelColor = (mainColor & 0x00FFFFFF) | 0xD9000000;
+        smallColor = prefs.getBoolean(K_SMALL_WHITE, false) ? 0xFFFFFFFF : mainColor;
         textShadow = alpha < 50 || theme.noBox;
         int bgRgb = theme.bg >= 0 ? theme.bg : BG_COLORS[Math.max(0, Math.min(BG_COLORS.length - 1, prefs.getInt(K_BG_COLOR, 0)))];
         LinearLayout box = new FitBox(this);
@@ -533,6 +717,14 @@ public class OverlayService extends Service {
         int tileGap = theme.cells == Theme.CELL_TILE ? px(8) : theme.cells == Theme.CELL_RING ? px(12) : 0;
         cellW = ww > 0 ? (ww - padH) / VehicleState.PER_LINE - tileGap : px(170 * fs(1));
         if (ww > 0) box.setMinimumWidth(ww);
+        if (theme.digital && alpha > 0) { // 1.4.0: 위쪽 빛 줄 (드라이브 모드 색)
+            glowLine = new View(this);
+            // 1.4.1: 음수 여백이 위젯 폭을 화면 전체로 늘려 칸이 다 겹쳤습니다 (형 실차 사진). 여백 안에서만 그립니다.
+            LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(ww > 0 ? ww - box.getPaddingLeft() - box.getPaddingRight()
+                    : LinearLayout.LayoutParams.MATCH_PARENT, Math.max(2, px(2)));
+            gl.bottomMargin = px(4);
+            box.addView(glowLine, gl);
+        }
         // 오른쪽 위 "▾ 숨기기": 아래 화면을 잠시 만져야 할 때 큰 창을 내리고, 그 자리의 "▴ 위젯" 한 번으로 돌아옵니다.
         LinearLayout hideRow = new LinearLayout(this);
         hideRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -598,19 +790,33 @@ public class OverlayService extends Service {
         extra = text(18 * fs(3), subColor, true);
         smallValues.clear();
         smallValues3.clear();
+        smallValues4.clear();
+        smallValues5.clear();
+        smallCells4.clear();
+        smallCells5.clear();
+        flow4 = null;
+        flow5 = null;
         smallCells2.clear();
         smallCells3.clear();
         flow2 = null;
         flow3 = null;
         for (String[] it : VehicleState.VALUES) {
-            TextView v2 = text(21 * fs(2), mainColor, true);
+            TextView v2 = text(21 * fs(2), smallColor, true);
             if (twoLine(it[0])) twoLines(v2);
             smallValues.put(it[0], v2);
             smallCells2.put(it[0], smallCell(v2, it[2], 2));
-            TextView v3 = text(21 * fs(3), mainColor, true);
+            TextView v3 = text(21 * fs(3), smallColor, true);
             if (twoLine(it[0])) twoLines(v3);
             smallValues3.put(it[0], v3);
             smallCells3.put(it[0], smallCell(v3, it[2], 3));
+            TextView v4 = text(21 * fs(3), smallColor, true);
+            if (twoLine(it[0])) twoLines(v4);
+            smallValues4.put(it[0], v4);
+            smallCells4.put(it[0], smallCell(v4, it[2], 3));
+            TextView v5 = text(21 * fs(3), smallColor, true);
+            if (twoLine(it[0])) twoLines(v5);
+            smallValues5.put(it[0], v5);
+            smallCells5.put(it[0], smallCell(v5, it[2], 3));
         }
         line2Box = new LinearLayout(this);
         line2Box.setOrientation(LinearLayout.VERTICAL);
@@ -620,6 +826,14 @@ public class OverlayService extends Service {
         line3Box.setOrientation(LinearLayout.VERTICAL);
         line3Box.setPadding(0, px(4), 0, 0);
         fullBox.addView(line3Box);
+        line4Box = new LinearLayout(this);
+        line4Box.setOrientation(LinearLayout.VERTICAL);
+        line4Box.setPadding(0, px(4), 0, 0);
+        fullBox.addView(line4Box);
+        line5Box = new LinearLayout(this);
+        line5Box.setOrientation(LinearLayout.VERTICAL);
+        line5Box.setPadding(0, px(4), 0, 0);
+        fullBox.addView(line5Box);
         warn = text(18 * fs(4), theme.warnPill ? 0xFFFEF3C7 : 0xFFF59E0B, true);
         wrap(warn);
         if (ww > 0) warn.setMaxWidth(ww - padH);
@@ -749,7 +963,7 @@ public class OverlayService extends Service {
             icon.setLayoutParams(ilp);
             v.addView(icon);
             for (String x : warnings) {
-                TextView t = new I18n.Text(this);
+                TextView t = new I18n.WText(this);
                 t.setText(x);
                 t.setTextColor(Color.WHITE);
                 t.setTypeface(Typeface.DEFAULT_BOLD);
@@ -765,19 +979,76 @@ public class OverlayService extends Service {
                             | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                             | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     PixelFormat.TRANSLUCENT);
-            lp.gravity = Gravity.CENTER;
+            placePopup(lp, "alert");
             lp.setTitle("PalisadeAaWidgetAlert");
             wm.addView(v, lp);
             alertView = v;
-            h.postDelayed(hideAlert, 5000);
+            int asec = prefs.getInt(K_ALERT_SEC, ALERT_SEC_DEFAULT);
+            if (asec > 0) h.postDelayed(hideAlert, asec * 1000L);
         } catch (Throwable ignored) {
             alertView = null;
         }
     }
-    private int mainColor = 0xFFFFFFFF, subColor = 0xCCFFFFFF, labelColor = 0x99FFFFFF;
+    private int mainColor = 0xFFFFFFFF, subColor = 0xCCFFFFFF, labelColor = 0x99FFFFFF, smallColor = 0xFFFFFFFF;
+
+    /** 1.4.0 디지털 테마: 빛 줄·게이지·그래프·모드 이름·칩 이름표를 지금 포인트색으로 칠합니다. */
+    private void digitalPaint(VehicleState s, List<String> shown, float fr, int acc) {
+        if (glowLine != null && glowColor != acc) {
+            glowColor = acc;
+            int a = acc & 0x00FFFFFF;
+            glowLine.setBackgroundDrawable(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                    new int[]{a, 0xFF000000 | a, 0xFF000000 | a, a}));
+        }
+        for (TextView l : chipLabels) l.setTextColor(acc);
+        long now = System.currentTimeMillis();
+        for (String k : shown) {
+            TextView tv = bigValues.get(k);
+            String v = tv == null ? null : String.valueOf(tv.getText());
+            if ("driveMode".equals(k) && tv != null) tv.setTextColor(acc);
+            FuelBar gb = gauges.get(k);
+            SparkView sv = sparks.get(k);
+            if (gb == null || sv == null) continue;
+            float f = Theme.ringFraction(k, v, fr);
+            if (f >= 0) {
+                gb.setVisibility(View.VISIBLE);
+                gb.set(f, acc);
+                sv.setVisibility(View.GONE);
+                continue;
+            }
+            gb.setVisibility(View.GONE);
+            Float num = null;
+            try {
+                String n = v == null ? "" : v.replaceAll("[^0-9.\\-]", "");
+                if (n.length() > 0 && !"driveMode".equals(k)) num = Float.parseFloat(n);
+            } catch (Throwable ignored) {
+            }
+            if (num == null) {
+                sv.setVisibility(View.GONE);
+                continue;
+            }
+            java.util.List<Float> h = sparkHist.get(k);
+            if (h == null) sparkHist.put(k, h = new java.util.ArrayList<Float>());
+            Long at = sparkAt.get(k);
+            if (at == null || now - at >= 5000L) {
+                sparkAt.put(k, now);
+                h.add(num);
+                while (h.size() > 30) h.remove(0);
+            }
+            sv.setVisibility(h.size() >= 2 ? View.VISIBLE : View.GONE);
+            sv.set(h, acc);
+        }
+    }
     private boolean textShadow;
     private Theme theme = Theme.get(0);
     private final java.util.Map<String, RingView> rings = new java.util.HashMap<String, RingView>();
+    /** 1.4.0 디지털 테마: 칸 아래 가는 게이지·추이 그래프, 위쪽 빛 줄, 알약 칩 이름표. */
+    private final java.util.Map<String, FuelBar> gauges = new java.util.HashMap<String, FuelBar>();
+    private final java.util.Map<String, SparkView> sparks = new java.util.HashMap<String, SparkView>();
+    private static final java.util.Map<String, java.util.List<Float>> sparkHist = new java.util.HashMap<String, java.util.List<Float>>();
+    private static final java.util.Map<String, Long> sparkAt = new java.util.HashMap<String, Long>();
+    private final java.util.List<TextView> chipLabels = new java.util.ArrayList<TextView>();
+    private View glowLine;
+    private int glowColor;
 
     /**
      * 끌어서 옮기기. 손가락이 조금(12px) 이상 움직이면 끌기로 보고 누르기·길게 누르기를 취소합니다.
@@ -903,7 +1174,7 @@ public class OverlayService extends Service {
     private void addRestoreButton(String label, WindowManager.LayoutParams at) {
         try {
             TextView b = text(22, 0xFFFFFFFF, true);
-            b.setText(I18n.t(label));
+            b.setText(I18n.tw(label));
             b.setPadding(px(22), px(8), px(22), px(8));
             GradientDrawable bg = new GradientDrawable();
             bg.setColor(0xCC0F172A);
@@ -1287,7 +1558,10 @@ public class OverlayService extends Service {
         for (Mini m : minis) {
             String[] ks = miniKeys(prefs, m.n);
             String keys = android.text.TextUtils.join("|", ks) + "|" + miniStyle(prefs, m.n, MS_SIZE) + "|" + miniStyle(prefs, m.n, MS_TEXT)
-                    + "|" + miniStyle(prefs, m.n, MS_BG) + "|" + miniStyle(prefs, m.n, MS_ALPHA); // 모양이 바뀌면 바로 다시 그림
+                    + "|" + miniStyle(prefs, m.n, MS_BG) + "|" + miniStyle(prefs, m.n, MS_ALPHA)
+                    // 1.2.5: 전체 창 크기·테마·색이 바뀌어도 작은 창을 다시 만듭니다 (전엔 글자만 예전 크기로 남았음).
+                    + "|" + prefs.getInt(K_SIZE, 100) + "|" + prefs.getInt(K_THEME, 0) + "|" + prefs.getInt(K_ALPHA, 80)
+                    + "|" + prefs.getInt(K_BG_COLOR, 0) + "|" + prefs.getInt(K_TEXT_COLOR, 0); // 모양이 바뀌면 바로 다시 그림
             boolean want = false;
             for (String k : ks) want |= k.length() > 0;
             if (m.view != null && (!want || !keys.equals(m.keys))) removeMini(m);
@@ -1303,7 +1577,6 @@ public class OverlayService extends Service {
             box.setOrientation(LinearLayout.VERTICAL);
             box.setGravity(Gravity.CENTER);
             LinearLayout line = null;
-            box.setPadding(px(14), px(8), px(14), px(8));
             int a0 = miniStyle(prefs, m.n, MS_ALPHA), b0 = miniStyle(prefs, m.n, MS_BG), t0 = miniStyle(prefs, m.n, MS_TEXT);
             int alpha = Math.max(0, Math.min(100, a0 >= 0 ? a0 : prefs.getInt(K_ALPHA, 80)));
             int bgRgb = b0 < 0 && theme.bg >= 0 ? theme.bg : b0 < 0 && theme.noBox ? theme.cellBg
@@ -1312,9 +1585,11 @@ public class OverlayService extends Service {
             int lblColor = t0 < 0 && theme.label != 0 ? theme.label : (m.color & 0x00FFFFFF) | 0x99000000;
             float sz = Math.max(MINI_SIZE_MIN, Math.min(MINI_SIZE_MAX, miniStyle(prefs, m.n, MS_SIZE))) / 100f;
             if (count == 1) sz *= 1.3f; // 값 1개짜리 창은 크게
+            // 1.2.5: 여백·모서리도 글자와 같은 비율로 키웁니다 (전엔 글자만 커지고 여백은 그대로라 창이 안 따라왔음).
+            box.setPadding(px(14 * sz), px(8 * sz), px(14 * sz), px(8 * sz));
             GradientDrawable bg = new GradientDrawable();
             bg.setColor(((alpha * 255 / 100) << 24) | bgRgb);
-            bg.setCornerRadius(px(Math.min(theme.radius, 60)));
+            bg.setCornerRadius(px(Math.min(theme.radius, 60) * Math.min(sz, 1.5f)));
             if (alpha > 0 && theme.stroke != 0) bg.setStroke(Math.max(1, px(theme.strokeW)), theme.stroke);
             box.setBackgroundDrawable(bg);
             int placed = 0;
@@ -1345,9 +1620,9 @@ public class OverlayService extends Service {
                 m.labels[k] = l;
                 m.cells[k] = c;
                 LinearLayout.LayoutParams cp = cellParams();
-                cp.leftMargin = px(8);
-                cp.rightMargin = px(8);
-                if (count > 2) cp.topMargin = cp.bottomMargin = px(3);
+                cp.leftMargin = px(8 * sz);
+                cp.rightMargin = px(8 * sz);
+                if (count > 2) cp.topMargin = cp.bottomMargin = px(3 * sz);
                 line.addView(c, cp);
             }
             box.setOnLongClickListener(new View.OnLongClickListener() {
@@ -1718,14 +1993,103 @@ public class OverlayService extends Service {
                             | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                             | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     PixelFormat.TRANSLUCENT);
-            lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-            lp.y = Math.round(28 * k);
+            placePopup(lp, "media");
             lp.setTitle("PalisadeAaWidgetMedia");
             wm.addView(card, lp);
             mediaView = card;
             mediaShownKey = key;
         } catch (Throwable ignored) {
             mediaView = null;
+        }
+    }
+
+    // ------------------------------------------------------------ 방향지시등·비상등 팝업 (1.2.9 개인빌드)
+    public static final String K_TURN_POP = "turnPopup";
+    private View turnView;
+    private String turnShown;
+    private TurnIcon[] turnIcons;
+    private boolean turnHidePending, turnBlinkOn;
+    private final Runnable hideTurn = new Runnable() {
+        public void run() {
+            turnHidePending = false;
+            h.removeCallbacks(turnBlink);
+            if (turnView != null) {
+                try {
+                    wm.removeView(turnView);
+                } catch (Throwable ignored) {
+                }
+                turnView = null;
+            }
+            turnShown = null;
+            turnIcons = null;
+        }
+    };
+    /** 계기판처럼 0.4초마다 켜졌다 꺼졌다 합니다. */
+    private final Runnable turnBlink = new Runnable() {
+        public void run() {
+            if (turnIcons == null) return;
+            turnBlinkOn = !turnBlinkOn;
+            for (TurnIcon ic : turnIcons) if (ic != null) ic.setLit(turnBlinkOn);
+            h.postDelayed(this, 400);
+        }
+    };
+
+    /** 방향지시등·비상등이 켜지면 화면 위 가운데에 그 방향 화살표를 깜빡이며 띄우고, 꺼지면 1초 뒤 내립니다. */
+    private void checkTurn() {
+        VehicleState s = state;
+        String t = s == null ? null : s.turnSig();
+        if (!prefs.getBoolean(K_TURN_POP, true) || t == null || "꺼짐".equals(t)) {
+            if (turnView != null && !turnHidePending) {
+                turnHidePending = true;
+                h.postDelayed(hideTurn, 1000);
+            }
+            return;
+        }
+        if (turnHidePending) {
+            h.removeCallbacks(hideTurn);
+            turnHidePending = false;
+        }
+        if (t.equals(turnShown) && turnView != null) return;
+        hideTurn.run();
+        try {
+            DisplayMetrics dm = getResources().getDisplayMetrics();
+            float k = Math.max(dm.widthPixels, dm.heightPixels) / 1920f;
+            boolean hz = "비상등".equals(t), left = hz || t.startsWith("◀"), right = hz || t.endsWith("▶");
+            LinearLayout v = new LinearLayout(this);
+            v.setOrientation(LinearLayout.HORIZONTAL);
+            v.setGravity(Gravity.CENTER_VERTICAL);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(0xE60F172A);
+            bg.setCornerRadius(Math.round(28 * k));
+            bg.setStroke(Math.max(1, Math.round(3 * k)), hz ? 0xFFEF4444 : 0xFF22C55E);
+            v.setBackgroundDrawable(bg);
+            v.setPadding(Math.round(30 * k), Math.round(14 * k), Math.round(30 * k), Math.round(14 * k));
+            TurnIcon l = left ? new TurnIcon(this, 0, k) : null;
+            TurnIcon m = hz ? new TurnIcon(this, 2, k) : null;
+            TurnIcon r = right ? new TurnIcon(this, 1, k) : null;
+            if (l != null) v.addView(l, acGap(k));
+            if (m != null) v.addView(m, acGap(k));
+            if (r != null) v.addView(r);
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.TYPE_SYSTEM_ALERT,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT);
+            placePopup(lp, "turn");
+            lp.setTitle("PalisadeAaWidgetTurn");
+            wm.addView(v, lp);
+            turnView = v;
+            turnShown = t;
+            turnIcons = new TurnIcon[]{l, m, r};
+            turnBlinkOn = true;
+            h.removeCallbacks(turnBlink);
+            h.postDelayed(turnBlink, 400);
+        } catch (Throwable ignored) {
+            turnView = null;
+            turnIcons = null;
         }
     }
 
@@ -1750,120 +2114,204 @@ public class OverlayService extends Service {
         VehicleState s = state;
         String c = s == null ? null : s.climate();
         if (c == null) return;
+        c = c + (defrostOn(s) ? "|defrost" : ""); // 1.3.8: steering heat no longer pops the panel
         String old = lastClimate;
         lastClimate = c;
         if (old == null || old.equals(c) || !shown || !prefs.getBoolean(K_AC_POP, true)) return;
         showClimate(s);
     }
 
+    /** 1.3.0: 공조 팝업 모양 0 = 띠, 1 = 반 화면, 2 = 전체 화면. 반 화면은 0 아래 / 1 위. */
+    public static final String K_AC_LAYOUT = "acLayout", K_AC_EDGE = "acEdge";
+    /** 누른 뒤 차가 새 값을 알려 줄 때까지 잠깐 보여 줄 값 (키 → {값, 만료 시각}). */
+    private final java.util.HashMap<String, long[]> acWant = new java.util.HashMap<String, long[]>();
+    private int acLayoutShown = -1;
+
+    private Integer want(String k) {
+        long[] w = acWant.get(k);
+        if (w == null || SystemClock.uptimeMillis() > w[1]) return null;
+        return (int) w[0];
+    }
+
+    private void setWant(String k, int v) {
+        acWant.put(k, new long[]{v, SystemClock.uptimeMillis() + 5000});
+    }
+
+    /** 1.3.3: 공조 조절은 실차에서 안 먹혀 취소. 공조 팝업은 보기만 하고 터치는 아래로 넘깁니다. */
+    private boolean acControls() {
+        return false;
+    }
+
+    private int acLayout() {
+        return prefs.getInt(K_AC_LAYOUT, acControls() ? 1 : 0);
+    }
+
+    private ClimatePanel.Data climateData(VehicleState s) {
+        ClimatePanel.Data d = new ClimatePanel.Data();
+        d.drT = s.d("datcDrT");
+        Integer wt = want("temp");
+        if (wt != null) d.drT = 14 + wt / 2.0;
+        d.psT = s.passengerTemp();
+        d.dual = d.psT != null;
+        Boolean sy = s.climateSync();
+        d.sync = sy != null && sy;
+        d.fan = s.i("datcFan");
+        Integer wf = want("fan");
+        if (wf != null) d.fan = wf;
+        d.mode = s.i("datcMode");
+        Integer in = s.i("datcIntake");
+        d.intake = in == null ? null : ClimateIcons.intake(in) == 2 ? Integer.valueOf(1) : ClimateIcons.intake(in) == 1 ? Integer.valueOf(2) : null;
+        Integer au = s.i("datcAuto"), ac = s.i("datcAc");
+        d.auto = au != null && au == 1;
+        d.ac = ac != null && ac == 1;
+        Integer wa = want("ac");
+        if (wa != null) d.ac = wa == 1;
+        d.steer = steerHeatOn(s);
+        Integer ws = want("htrstr");
+        if (ws != null) d.steer = ws == 1;
+        d.defrost = defrostOn(s);
+        Integer wd = want("defrost");
+        if (wd != null) d.defrost = wd == 1;
+        Integer sd = want("seatDrv"), sa = want("seatAst");
+        Integer cd = s.seatState("drvSeat"), ca = s.seatState("astSeat");
+        d.seatDrv = sd != null ? sd : cd != null && cd >= 2 && cd <= 8 ? cd : 2;
+        d.seatAst = sa != null ? sa : ca != null && ca >= 2 && ca <= 8 ? ca : 2;
+        Integer od = s.seatOpt("drvSeatOpt"), oa = s.seatOpt("astSeatOpt");
+        d.drvOpt = od == null || od != 0 || cd != null;
+        d.astOpt = oa == null || oa != 0 || ca != null;
+        boolean fresh = acNow != null && SystemClock.uptimeMillis() < acNowUntil;
+        d.toast = fresh ? acNow : null;
+        d.hl = fresh ? acHl : null;
+        d.controls = acControls();
+        return d;
+    }
+
     private void showClimate(VehicleState s) {
+        if (s == null || wm == null) return;
+        int layout = acLayout();
         h.removeCallbacks(hideAc);
-        hideAc.run();
         try {
-            DisplayMetrics dm = getResources().getDisplayMetrics();
-            float k = Math.max(dm.widthPixels, dm.heightPixels) / 1920f
-                    * Math.max(MINI_SIZE_MIN, Math.min(MINI_SIZE_MAX, miniStyle(prefs, AC_POP_N, MS_SIZE))) / 100f;
-            LinearLayout v = new LinearLayout(this);
-            v.setOrientation(LinearLayout.HORIZONTAL);
-            v.setGravity(Gravity.CENTER_VERTICAL);
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(0xE60F172A);
-            bg.setCornerRadius(Math.round(28 * k));
-            bg.setStroke(Math.max(1, Math.round(2 * k)), 0x9938BDF8);
-            v.setBackgroundDrawable(bg);
-            v.setPadding(Math.round(30 * k), Math.round(14 * k), Math.round(30 * k), Math.round(14 * k));
-            Integer fan = s.i("datcFan"), auto = s.i("datcAuto"), ac = s.i("datcAc"), mode = s.i("datcMode"), in = s.i("datcIntake");
-            Double t = s.d("datcDrT");
-            if (t != null && t >= 10 && t <= 35) {
-                Double ps = s.passengerTemp();
-                Boolean sync = s.climateSync();
-                if (ps == null || (sync != null && sync)) {
-                    v.addView(acText(VehicleState.trim(t) + "°", 44 * k, 0xFFFFFFFF), acGap(k));
+            if (acView instanceof ClimatePanel && acLayoutShown == layout) {
+                ((ClimatePanel) acView).setData(climateData(s));
+            } else {
+                hideAc.run();
+                DisplayMetrics dm = getResources().getDisplayMetrics();
+                int sw = dm.widthPixels, sh = dm.heightPixels;
+                float size = Math.max(MINI_SIZE_MIN, Math.min(MINI_SIZE_MAX, miniStyle(prefs, AC_POP_N, MS_SIZE))) / 100f;
+                ClimatePanel v = new ClimatePanel(this, layout, layout == 0 ? 1f : size);
+                v.setData(climateData(s));
+                v.setListener(new ClimatePanel.Listener() {
+                    public void onAction(String key) {
+                        climateAction(key);
+                    }
+                });
+                boolean touch = acControls();
+                int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                        | (touch ? 0 : WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
+                int w, hh;
+                if (layout == 0) {
+                    float k = Math.max(sw, sh) / 1920f * size;
+                    w = Math.min(sw, Math.round(1180 * k));
+                    hh = Math.round(150 * k * 1.25f);
+                } else if (layout == 1) {
+                    w = WindowManager.LayoutParams.MATCH_PARENT;
+                    hh = sh / 2;
                 } else {
-                    // 운전석 | 동승석 (1.2.3)
-                    LinearLayout col = new LinearLayout(this);
-                    col.setOrientation(LinearLayout.VERTICAL);
-                    col.setGravity(Gravity.CENTER_HORIZONTAL);
-                    col.addView(acText(VehicleState.trim(t) + "° | " + VehicleState.trim(ps) + "°", 40 * k, 0xFFFFFFFF));
-                    col.addView(acText(I18n.t("운전석 | 동승석"), 16 * k, 0xB3FFFFFF));
-                    v.addView(col, acGap(k));
+                    w = WindowManager.LayoutParams.MATCH_PARENT;
+                    hh = WindowManager.LayoutParams.MATCH_PARENT;
                 }
+                WindowManager.LayoutParams lp = new WindowManager.LayoutParams(w, hh,
+                        WindowManager.LayoutParams.TYPE_SYSTEM_ALERT, flags, PixelFormat.TRANSLUCENT);
+                if (layout == 0) placePopup(lp, "ac");
+                else if (layout == 1) lp.gravity = prefs.getInt(K_AC_EDGE, 0) == 1 ? Gravity.TOP : Gravity.BOTTOM;
+                else lp.gravity = Gravity.TOP | Gravity.LEFT;
+                lp.setTitle("PalisadeAaWidgetClimate");
+                wm.addView(v, lp);
+                acView = v;
+                acLayoutShown = layout;
             }
-            // 풍량: 8칸 막대 (켜진 칸은 하늘색)
-            if (fan != null && fan >= 0 && fan <= 20) {
-                LinearLayout col = new LinearLayout(this);
-                col.setOrientation(LinearLayout.VERTICAL);
-                col.setGravity(Gravity.CENTER_HORIZONTAL);
-                LinearLayout bars = new LinearLayout(this);
-                bars.setGravity(Gravity.BOTTOM);
-                int max = Math.max(8, fan);
-                for (int i = 1; i <= max; i++) {
-                    View b = new View(this);
-                    GradientDrawable bd = new GradientDrawable();
-                    bd.setColor(i <= fan ? 0xFF38BDF8 : 0x33FFFFFF);
-                    bd.setCornerRadius(Math.round(3 * k));
-                    b.setBackgroundDrawable(bd);
-                    LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(Math.round(12 * k), Math.round((14 + i * 4) * k));
-                    bp.leftMargin = Math.round(3 * k);
-                    bars.addView(b, bp);
-                }
-                col.addView(bars);
-                col.addView(acText(fan == 0 ? "풍량 꺼짐" : "풍량 " + fan, 18 * k, 0xB3FFFFFF));
-                v.addView(col, acGap(k));
-            }
-            // 바람 방향: 앉은 사람 + 화살표, 아래에 이름
-            if (mode != null && ClimateIcons.knownMode(mode)) {
-                LinearLayout col = new LinearLayout(this);
-                col.setOrientation(LinearLayout.VERTICAL);
-                col.setGravity(Gravity.CENTER_HORIZONTAL);
-                col.addView(new ClimateIcons.Mode(this, mode, k * 0.8f));
-                col.addView(acText(I18n.t(VehicleState.modeName(mode)), 18 * k, 0xB3FFFFFF));
-                v.addView(col, acGap(k));
-            }
-            // 내기·외기: 차 + 화살표, 아래에 이름
-            int kind = in == null ? 0 : ClimateIcons.intake(in);
-            if (kind != 0) {
-                LinearLayout col = new LinearLayout(this);
-                col.setOrientation(LinearLayout.VERTICAL);
-                col.setGravity(Gravity.CENTER_HORIZONTAL);
-                col.addView(new ClimateIcons.Intake(this, kind, k * 0.8f));
-                col.addView(acText(I18n.t(kind == 2 ? "내기" : "외기"), 20 * k, 0xFFFFFFFF));
-                v.addView(col, acGap(k));
-            }
-            // 시트 열선(주황)·통풍(하늘색)
-            for (String sh : s.seatHeat()) {
-                TextView chip = acChip(I18n.t(sh), k);
-                if (sh.contains("열선")) ((GradientDrawable) chip.getBackground()).setColor(0xFFFB923C);
-                v.addView(chip, acGap(k));
-            }
-            if (auto != null && auto == 1) v.addView(acChip("AUTO", k), acGap(k));
-            if (ac != null && ac == 1) v.addView(acChip("A/C", k), acGap(k));
-            Boolean syncOn = s.climateSync();
-            if (syncOn != null && syncOn) v.addView(acChip("SYNC", k), acGap(k));
-            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                    WindowManager.LayoutParams.WRAP_CONTENT,
-                    WindowManager.LayoutParams.WRAP_CONTENT,
-                    WindowManager.LayoutParams.TYPE_SYSTEM_ALERT,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                            | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                    PixelFormat.TRANSLUCENT);
-            lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-            lp.y = Math.round(40 * k);
-            lp.setTitle("PalisadeAaWidgetClimate");
-            wm.addView(v, lp);
-            acView = v;
-            h.postDelayed(hideAc, 4000);
+            int csec = prefs.getInt(K_AC_SEC, AC_SEC_DEFAULT);
+            if (csec > 0) h.postDelayed(hideAc, csec * 1000L);
         } catch (Throwable ignored) {
             acView = null;
         }
+    }
+
+    /** 1.3.0: 공조 팝업 안에서 누른 것. 개인빌드에서만 불림. */
+    private void climateAction(String key) {
+        VehicleState s = state;
+        if (s == null) return;
+        String cmd = null, now = null, hl = null;
+        if ("close".equals(key)) {
+            h.removeCallbacks(hideAc);
+            hideAc.run();
+            return;
+        }
+        if (key.startsWith("seatDrv") || key.startsWith("seatAst")) {
+            boolean drv = key.startsWith("seatDrv");
+            Integer cur = want(drv ? "seatDrv" : "seatAst");
+            if (cur == null) {
+                Integer c = s.seatState(drv ? "drvSeat" : "astSeat");
+                cur = c != null && c >= 2 && c <= 8 ? c : 2;
+            }
+            int nx = key.endsWith("Up") ? ClimatePanel.seatUp(cur) : key.endsWith("Dn") ? ClimatePanel.seatDown(cur) : 2;
+            setWant(drv ? "seatDrv" : "seatAst", nx);
+            cmd = (drv ? "seatdrv " : "seatast ") + nx;
+            now = (drv ? "운전석" : "동승석") + " 시트 " + seatWord(nx);
+            hl = drv ? "seatDrv" : "seatAst";
+        } else if ("tempUp".equals(key) || "tempDn".equals(key)) {
+            Integer cur = want("temp");
+            if (cur == null) {
+                Double t = s.d("datcDrT");
+                cur = t != null && t >= 15 && t <= 30 ? (int) Math.round((t - 14) * 2) : prefs.getInt("ctlTempCode", 16);
+            }
+            int nx = Math.max(2, Math.min(32, cur + ("tempUp".equals(key) ? 1 : -1)));
+            setWant("temp", nx);
+            prefs.edit().putInt("ctlTempCode", nx).apply();
+            cmd = "temp " + nx;
+            now = "설정 온도 " + (14 + nx / 2.0) + "°";
+            hl = "temp";
+        } else if ("fanUp".equals(key) || "fanDn".equals(key)) {
+            Integer cur = want("fan");
+            if (cur == null) {
+                Integer f = s.i("datcFan");
+                cur = f != null && f >= 0 && f <= 8 ? f : 4;
+            }
+            int nx = Math.max(1, Math.min(8, cur + ("fanUp".equals(key) ? 1 : -1)));
+            setWant("fan", nx);
+            cmd = "fan " + nx;
+            now = "풍량 " + nx + "단 (시험)";
+            hl = "fan";
+        } else if ("ac".equals(key) || "htrstr".equals(key) || "defrost".equals(key)) {
+            ClimatePanel.Data d = climateData(s);
+            boolean cur = "ac".equals(key) ? d.ac : "htrstr".equals(key) ? d.steer : d.defrost;
+            boolean nx = !cur;
+            setWant(key, nx ? 1 : 0);
+            ctlOn.put("c_" + key, nx);
+            cmd = key + (nx ? " 1" : " 0");
+            now = ("ac".equals(key) ? "에어컨" : "htrstr".equals(key) ? "핸들 열선" : "앞유리 김서림") + (nx ? " 켬" : " 끔");
+            hl = key;
+        }
+        if (cmd == null) return;
+        acNow = now;
+        acHl = hl;
+        acNowUntil = SystemClock.uptimeMillis() + 4000;
+        showClimate(s);
+        final String fcmd = cmd;
+        new Thread(new Runnable() {
+            public void run() {
+                SettingsActivity.sendFor(47829, fcmd, 3000);
+            }
+        }).start();
     }
 
     /** 공조 팝업 크기는 작은 창 10번 자리 이름(mini10_size)에 저장합니다. */
     public static final int AC_POP_N = 10;
 
     private TextView acText(String s, float size, int color) {
-        TextView t = new I18n.Text(this);
+        TextView t = new I18n.WText(this);
         t.setText(s);
         t.setTextColor(color);
         t.setTypeface(Typeface.DEFAULT_BOLD);
@@ -1934,9 +2382,30 @@ public class OverlayService extends Service {
                 m.values[k].setTextColor(orange ? 0xFFF59E0B : m.color);
                 m.labels[k].setVisibility(hidden.contains("labels") || VehicleState.bigLabel(ks[k]).length() == 0 ? View.GONE : View.VISIBLE);
                 if ("obdToggle".equals(ks[k])) styleObdToggle(m.values[k], s, m.values[k].getTextSize());
+                if (VehicleState.isCtl(ks[k])) styleCtl(m.values[k], ks[k], s, m.values[k].getTextSize());
+                if ("tpms".equals(ks[k])) styleTpms(m.values[k], s, m.values[k].getTextSize());
+                boldRoom(m.values[k]);
+                boldRoom(m.labels[k]);
             }
             fitMini(m);
         }
+    }
+
+    /**
+     * 4.4 는 가짜 굵게로 그린 글자의 늘어난 폭을 재지 않습니다. 늘어나는 폭은 글자 수에 비례해서,
+     * 글자가 크거나 값이 길수록 창이 글자보다 작아져 끝이 잘렸습니다 (1.2.5). 글자 수만큼 여유 폭을
+     * 최소 폭으로 잡아 창 크기가 글자 크기를 따라가게 합니다.
+     */
+    private static void boldRoom(TextView t) {
+        if (t == null || t.getVisibility() == View.GONE) return;
+        CharSequence cs = t.getText();
+        if (cs == null || cs.length() == 0) {
+            t.setMinWidth(0);
+            return;
+        }
+        float w = t.getPaint().measureText(cs.toString());
+        int need = (int) Math.ceil(w + cs.length() * t.getTextSize() * 0.06f) + t.getPaddingLeft() + t.getPaddingRight();
+        if (t.getMinWidth() != need) t.setMinWidth(need);
     }
 
     /**
@@ -1955,6 +2424,10 @@ public class OverlayService extends Service {
         if (w <= 0 || hh <= 0 || (w == m.lp.width && hh == m.lp.height)) return;
         m.lp.width = w;
         m.lp.height = hh;
+        // 커진 창이 화면 오른쪽/아래로 나가면 4.4 가 창을 화면 끝에서 잘라 버립니다. 안쪽으로 당깁니다.
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        if (m.lp.x + w > dm.widthPixels) m.lp.x = Math.max(0, dm.widthPixels - w);
+        if (m.lp.y + hh > dm.heightPixels) m.lp.y = Math.max(0, dm.heightPixels - hh);
         try {
             wm.updateViewLayout(v, m.lp);
         } catch (Throwable ignored) {
@@ -1966,6 +2439,8 @@ public class OverlayService extends Service {
         hideAlert.run();
         h.removeCallbacks(hideAc);
         hideAc.run();
+        h.removeCallbacks(hideTurn);
+        hideTurn.run();
         h.removeCallbacks(hideMedia);
         hideMedia.run();
         if (!shown || root == null) {
@@ -2001,6 +2476,10 @@ public class OverlayService extends Service {
     }
 
     private void render() {
+        try { // 1.2.6 개인빌드: 값이 나온 항목 기억 (allsig=1 일 때만)
+            SettingsActivity.noteSeen(prefs, state);
+        } catch (Throwable ignored) {
+        }
         if (!shown || root == null) return;
         VehicleState s = state;
         if (root == restoreBtn && restoreBtn != null) {
@@ -2050,18 +2529,22 @@ public class OverlayService extends Service {
         float fr = s.fuelFraction(full);
         boolean lowFuel = s.warnings().contains("연료 부족") || (fr >= 0 && fr < 0.15f);
         // 설정에서 고른 줄대로 나눕니다 (1 = 큰 글씨, 2·3 = 작은 글씨, 0 = 끔).
-        List<String> l1 = new java.util.ArrayList<String>(), l2 = new java.util.ArrayList<String>(), l3 = new java.util.ArrayList<String>();
+        List<String> l1 = new java.util.ArrayList<String>(), l2 = new java.util.ArrayList<String>(), l3 = new java.util.ArrayList<String>(),
+                l4 = new java.util.ArrayList<String>(), l5 = new java.util.ArrayList<String>();
         // 페이지: 2장 이상이면 지금 페이지에 넣은 항목만 보여 줍니다 (경고는 모든 페이지에).
         int pages = pageCount(prefs), page = curPage(prefs);
         for (String[] it : VehicleState.VALUES) {
+            if (!bigValues.containsKey(it[0])) continue; // 1.2.6: 창을 만든 뒤 설정에서 늘어난 항목은 다음 창부터
             if (pages > 1 && pageOf(prefs, it[0]) != page) continue;
             if ("camera".equals(it[0]) && camPopOn()) continue; // 단속 팝업을 켜면 큰 위젯에는 안 그림
             int ln = lineOf(prefs, it[0]);
-            (ln == 1 ? l1 : ln == 2 ? l2 : ln == 3 ? l3 : new java.util.ArrayList<String>()).add(it[0]);
+            (ln == 1 ? l1 : ln == 2 ? l2 : ln == 3 ? l3 : ln == 4 ? l4 : ln == 5 ? l5 : new java.util.ArrayList<String>()).add(it[0]);
         }
         sortByOrder(prefs, l1);
         sortByOrder(prefs, l2);
         sortByOrder(prefs, l3);
+        sortByOrder(prefs, l4);
+        sortByOrder(prefs, l5);
         // 큰 글씨 줄: 값이 있는 칸만, 한 줄에 3칸씩.
         List<String> bigShown = new java.util.ArrayList<String>();
         for (String k : l1) {
@@ -2077,6 +2560,8 @@ public class OverlayService extends Service {
                     || ("camera".equals(k) && s.cameraOver());
             tv.setTextColor(orange ? 0xFFF59E0B : mainColor);
             if ("obdToggle".equals(k)) styleObdToggle(tv, s, px(22 * fs(1)));
+            if (VehicleState.isCtl(k)) styleCtl(tv, k, s, px(22 * fs(1)));
+            if ("tpms".equals(k)) styleTpms(tv, s, px(22 * fs(1)));
             RingView rv = rings.get(k);
             if (rv != null) {
                 rv.set(Theme.ringFraction(k, v, fr), orange ? 0xFFF59E0B : ringColor(k));
@@ -2128,7 +2613,9 @@ public class OverlayService extends Service {
             for (int k = 1; k <= pages; k++) dots.append(k == page ? "●" : "○");
             pageLabel.setText(dots.toString());
         }
-        fuelBar.set(fr < 0 ? 0f : fr, lowFuel ? 0xFFF59E0B : theme.accent);
+        int acc = accentFor(s);
+        fuelBar.set(fr < 0 ? 0f : fr, lowFuel ? 0xFFF59E0B : acc);
+        if (theme.digital) digitalPaint(s, bigShown, fr, acc);
         String d = s.lineText(l2, full);
         detail.setText(d);
         String ex = s.lineText(l3, full);
@@ -2136,6 +2623,8 @@ public class OverlayService extends Service {
         // 둘째·셋째 줄: 값이 있는 항목만 칸으로 (수치 위, 이름 아래)
         flow2 = fillLine(s, full, l2, smallValues, smallCells2, line2Box, flow2, 2);
         flow3 = fillLine(s, full, l3, smallValues3, smallCells3, line3Box, flow3, 3);
+        flow4 = fillLine(s, full, l4, smallValues4, smallCells4, line4Box, flow4, 3);
+        flow5 = fillLine(s, full, l5, smallValues5, smallCells5, line5Box, flow5, 3);
         warn.setText(join(w));
         warn.setVisibility(w.isEmpty() ? View.GONE : View.VISIBLE);
 
@@ -2201,6 +2690,8 @@ public class OverlayService extends Service {
             fitCell(tv, cs != null ? v + "  " : v, 21 * fs(line));
             if ("camera".equals(k)) tv.setTextColor(s.cameraOver() ? 0xFFF59E0B : mainColor);
             if ("obdToggle".equals(k)) styleObdToggle(tv, s, px(18 * fs(line)));
+            if (VehicleState.isCtl(k)) styleCtl(tv, k, s, px(18 * fs(line)));
+            if ("tpms".equals(k)) styleTpms(tv, s, px(18 * fs(line)));
         }
         String f = layoutCells(box, shown, cells, old);
         box.setVisibility(shown.isEmpty() ? View.GONE : View.VISIBLE);
@@ -2215,6 +2706,97 @@ public class OverlayService extends Service {
      * 위젯 칸의 OBD 연결 버튼 (1.0.4): 켜짐 = 초록 칸, 꺼짐 = 회색 칸. 누르면 수집기에 끄기/켜기를 보냅니다
      * (설정 → 고급의 "OBD 연결" 과 같음). 차에는 아무것도 보내지 않습니다.
      */
+    /** 1.2.9 개인빌드 제어 버튼: 켜짐/꺼짐은 마지막으로 보낸 값 (차가 알려 주는 값이 없는 것들). */
+    static final java.util.Map<String, Boolean> ctlOn = new java.util.HashMap<String, Boolean>();
+    static long ctlFlashUntil;
+    static String ctlFlashKey;
+
+    /** 1.3.0: TPMS cell drawn as the car seen from above with each wheel's pressure. */
+    private void styleTpms(TextView tv, VehicleState s, float textPx) {
+        Double a = s.d("obdTpFl"), b = s.d("obdTpFr"), c = s.d("obdTpRl"), e = s.d("obdTpRr");
+        if (a == null || b == null || c == null || e == null) return;
+        tv.setText("");
+        tv.setBackgroundDrawable(new TpmsDrawable(new double[]{a, b, c, e}, textPx, tv.getCurrentTextColor()));
+        tv.setMinWidth(Math.round(textPx * 7.6f));
+        tv.setMinHeight(Math.round(textPx * 4.3f));
+        tv.setPadding(0, 0, 0, 0);
+    }
+
+    private void styleCtl(final TextView tv, final String k, VehicleState s, float textPx) {
+        boolean seat = "c_seatDrv".equals(k) || "c_seatAst".equals(k);
+        boolean temp = "c_tempDn".equals(k) || "c_tempUp".equals(k);
+        boolean on;
+        String txt = s.ctlText(k);
+        if (seat) on = !txt.endsWith("꺼짐");
+        else if (temp) on = false;
+        else on = Boolean.TRUE.equals(ctlOn.get(k));
+        if (temp) txt = txt + "  " + (14 + prefs.getInt("ctlTempCode", 16) / 2.0) + "°";
+        else if (!seat) txt = (on ? "● " : "○ ") + txt;
+        boolean flash = k.equals(ctlFlashKey) && SystemClock.uptimeMillis() < ctlFlashUntil;
+        tv.setText(txt);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, textPx);
+        tv.setTextColor(on ? 0xFFFCD34D : 0xFFCBD5E1);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(flash ? 0xE6F59E0B : on ? 0xE6713F12 : 0xE61E293B);
+        bg.setCornerRadius(px(12));
+        bg.setStroke(Math.max(2, px(2)), on ? 0xFFF59E0B : 0xFF475569);
+        tv.setBackgroundDrawable(bg);
+        tv.setPadding(px(14), px(10), px(14), px(10));
+        tv.setGravity(Gravity.CENTER);
+        if (tv.isClickable()) return;
+        tv.setClickable(true);
+        tv.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                VehicleState cur = state;
+                String cmd;
+                if ("c_seatDrv".equals(k)) cmd = "seatdrv " + cur.nextSeat(k);
+                else if ("c_seatAst".equals(k)) cmd = "seatast " + cur.nextSeat(k);
+                else if ("c_tempDn".equals(k) || "c_tempUp".equals(k)) {
+                    int c = prefs.getInt("ctlTempCode", 16) + ("c_tempUp".equals(k) ? 1 : -1);
+                    c = Math.max(2, Math.min(32, c));
+                    prefs.edit().putInt("ctlTempCode", c).apply();
+                    cmd = "temp " + c;
+                } else {
+                    boolean want = !Boolean.TRUE.equals(ctlOn.get(k));
+                    ctlOn.put(k, want);
+                    String name = k.substring(2);
+                    cmd = "c_hazard".equals(k) ? (want ? "hazard 0 1" : "hazard 0 2") : name + (want ? " 1" : " 0");
+                }
+                ctlFlashKey = k;
+                ctlFlashUntil = SystemClock.uptimeMillis() + 600;
+                // 1.3.0: 공조 계열 버튼은 공조 팝업을 바로 띄워 무엇을 바꿨는지 보여 줌
+                String now = null, hlk = null;
+                if ("c_seatDrv".equals(k) || "c_seatAst".equals(k)) {
+                    int st = Integer.parseInt(cmd.substring(cmd.indexOf(' ') + 1));
+                    boolean drv = "c_seatDrv".equals(k);
+                    now = (drv ? "운전석" : "조수석") + " 시트 " + seatWord(st);
+                    hlk = drv ? "seatDrv" : "seatAst";
+                } else if ("c_tempDn".equals(k) || "c_tempUp".equals(k)) {
+                    now = "설정 온도 " + (14 + prefs.getInt("ctlTempCode", 16) / 2.0) + "°";
+                    hlk = "temp";
+                } else if (!"c_hazard".equals(k)) {
+                    boolean onNow = Boolean.TRUE.equals(ctlOn.get(k));
+                    String nm = "c_ac".equals(k) ? "에어컨" : "c_htrstr".equals(k) ? "핸들 열선" : "c_defrost".equals(k) ? "김서림" : k.substring(2);
+                    now = nm + (onNow ? " 켬" : " 끔");
+                    hlk = k.substring(2);
+                }
+                if (now != null && prefs.getBoolean(K_AC_POP, true) && cur != null) {
+                    acNow = now;
+                    acHl = hlk;
+                    acNowUntil = SystemClock.uptimeMillis() + 6000;
+                    showClimate(cur);
+                }
+                render();
+                final String fcmd = cmd;
+                new Thread(new Runnable() {
+                    public void run() {
+                        SettingsActivity.sendFor(47829, fcmd, 3000);
+                    }
+                }).start();
+            }
+        });
+    }
+
     private void styleObdToggle(final TextView tv, VehicleState s, float textPx) {
         boolean off = s.obdDisabled();
         if (obdWantOff != null) {
