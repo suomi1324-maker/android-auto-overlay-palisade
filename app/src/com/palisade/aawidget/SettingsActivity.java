@@ -601,6 +601,37 @@ public class SettingsActivity extends Activity {
             }
             addBtnRow(c, on, off);
         }
+        // 비상등: 순정 원격 "라이트" 명령 requestTailHazardLampCmd(미등, 비상등). 값 뜻은 실차 시험 중이라 숫자를 같이 보여 줍니다.
+        TextView hzName = small("비상등 (값 뜻은 시험 중)");
+        hzName.setPadding(0, dp(10), 0, 0);
+        c.addView(hzName);
+        String[][] hz = {{"hazard 0 1", "켜기 (0,1)"}, {"hazard 0 2", "끄기 (0,2)"}, {"hazard 0 0", "요청 없음 (0,0)"}};
+        LinearLayout hr = row();
+        c.addView(hr, new LinearLayout.LayoutParams(-1, -2));
+        for (final String[] h : hz) {
+            Button bt = outBtn(h[1]);
+            final String label = "비상등 " + h[1];
+            bt.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    res.setText(label + " 보내는 중…");
+                    new Thread(new Runnable() {
+                        public void run() {
+                            final String rr = sendFor(47829, h[0], 3000);
+                            final String t = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
+                            runOnUiThread(new Runnable() {
+                                public void run() {
+                                    res.setText(label + ": " + rr + " (" + t + ")");
+                                }
+                            });
+                        }
+                    }).start();
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+            lp.topMargin = dp(8);
+            lp.rightMargin = dp(6);
+            hr.addView(bt, lp);
+        }
         // 시트 열선·통풍 (앞 두 자리): 순정 음성 앱이 쓰는 값 그대로. 2 끔, 3~5 통풍 1~3, 6~8 열선 1~3.
         String[][] seats = {{"seatdrv", "운전석 시트"}, {"seatast", "동승석 시트"}};
         String[][] lv = {{"2", "끔"}, {"3", "통풍1"}, {"4", "통풍2"}, {"5", "통풍3"}, {"6", "열선1"}, {"7", "열선2"}, {"8", "열선3"}};
