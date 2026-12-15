@@ -122,7 +122,7 @@ public class Main {
             {"startOdo", HSCAN, "getStartOdometer", "byte0"},   // 시동 걸 때 누적거리 → 이번 주행 거리
             {"curEco", HSCAN, "getCurrentFuelEconomy", "byte0"},// 연비 (km/L)
             // 요소수: 잔량 % 가 아니라 경고 단계로 봅니다 (세 기록 모두 0 = 정상). 0 이 아니면 경고만 띄웁니다.
-            {"urea", TMU, "getUrealTankInfo", "byte0"},
+            {"urea", TMU, "getUrealTankInfo"}, // 1.2.5: 순정 ITMUService 는 인자 없는 getUrealTankInfo()B (byte 인자로 찾아 늘 실패했음)
             // 계기판 조사 0.1.1 (2026-12-03): 바퀴별 공기압 '경고' 칸 (kPa 아님, 정상 차에서 넷 다 0), 마모 경고, 엔진오일 경고 (0).
             {"tpFl", HSCAN, "getFrontLeftTirePressureStatus"},
             {"tpFr", HSCAN, "getFrontRightTirePressureStatus"},
@@ -225,16 +225,23 @@ public class Main {
      * 예전에는 BCM 알림을 무조건 먼저 써서, 알림이 오지 않은 모드 변경은 옛 모드가 그대로 남거나
      * 알림이 -1 을 주면 표시가 사라졌습니다 (형 실차: "모드를 바꿔도 들어왔다 안 들어왔다").
      */
-    static String dmLast, dmBcmSeen, dmCurSeen;
+    static String dmLast, dmBcmSeen, dmCurSeen, dmEvSeen;
 
     static String driveModeNow() {
-        String cur = null, bcm = null;
+        String cur = null, bcm = null, ev = null;
         for (Read r : reads) if (r.key.equals("dmCur")) cur = r.value;
         try {
             Object m = Class.forName("com.palisade.aawidget.collector.Live").getDeclaredField("values").get(null);
             Object v = ((java.util.Map<?, ?>) m).get("dmBcm");
             bcm = v == null ? null : String.valueOf(v);
+            Object e = ((java.util.Map<?, ?>) m).get("dmEv");
+            ev = e == null ? null : String.valueOf(e);
         } catch (Throwable ignored) {
+        }
+        // 1.2.5: 순정 드라이브 모드 알림(onIndividualDriveModeChanged)이 바뀌면 그 값을 가장 최근 값으로 씁니다.
+        if (okMode(ev) && !ev.trim().equals(dmEvSeen)) {
+            dmEvSeen = ev.trim();
+            dmLast = dmEvSeen;
         }
         return pickDriveMode(cur, bcm);
     }

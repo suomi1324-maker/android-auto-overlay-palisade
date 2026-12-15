@@ -259,13 +259,24 @@ public final class VehicleState {
         return null;
     }
 
+    /** 1.2.5: 앞좌석은 순정 음성 처리 앱처럼 VR 알림 값을 먼저 씁니다 (BCM 조회는 알림 전엔 0). */
+    Integer seatState(String key) {
+        Integer v = "drvSeat".equals(key) ? i("vrDrvSeat") : "astSeat".equals(key) ? i("vrAstSeat") : null;
+        return v != null ? v : i(key);
+    }
+
+    Integer seatOpt(String key) {
+        Integer v = "drvSeatOpt".equals(key) ? i("vrDrvOpt") : "astSeatOpt".equals(key) ? i("vrAstOpt") : null;
+        return v != null ? v : i(key);
+    }
+
     /** "운전석 열선2 · 조수석 통풍1" (켜진 것이 없으면 null) */
     public String seats() {
         String[][] seats = {{"drvSeat", "drvSeatOpt", "운전석"}, {"astSeat", "astSeatOpt", "조수석"},
                 {"rlSeat", "rlSeatOpt", "뒷좌석 왼쪽"}, {"rrSeat", "rrSeatOpt", "뒷좌석 오른쪽"}};
         StringBuilder sb = new StringBuilder();
         for (String[] x : seats) {
-            String v = seat(i(x[0]), i(x[1]));
+            String v = seat(seatState(x[0]), seatOpt(x[1]));
             if (v == null) continue;
             if (sb.length() > 0) sb.append(" · ");
             sb.append(x[2]).append(' ').append(v);
@@ -665,7 +676,7 @@ public final class VehicleState {
         if ("climate".equals(key)) return climate();
         if ("fanLevel".equals(key)) {
             Integer f = i("datcFan");
-            return f == null || f < 0 || f > 20 ? null : f == 0 ? "풍량 꺼짐" : "풍량 " + f;
+            return fanText(f);
         }
         if ("lights".equals(key)) { // IBU 22 BC09: 상향등이 켜져 있으면 상향, 아니면 하향/꺼짐
             Integer hi = i("obdHiBeam"), lo = i("obdLoBeam");
@@ -702,7 +713,8 @@ public final class VehicleState {
         java.util.List<String> p = new java.util.ArrayList<String>();
         if (auto != null && auto == 1) p.add("AUTO");
         if (ac != null && ac == 1) p.add("A/C");
-        if (fan != null && fan >= 0 && fan <= 20) p.add(fan == 0 ? "풍량 꺼짐" : "풍량 " + fan);
+        String ft = fanText(fan);
+        if (ft != null) p.add(ft);
         String mn = mode == null ? null : modeName(mode);
         if (mn != null) p.add(mn);
         String inn = in == null ? null : intakeName(in);
@@ -726,7 +738,7 @@ public final class VehicleState {
                 {"rlSeat", "rlSeatOpt", "뒷좌석 왼쪽"}, {"rrSeat", "rrSeatOpt", "뒷좌석 오른쪽"}};
         java.util.List<String> p = new java.util.ArrayList<String>();
         for (String[] x : seats) {
-            String v = seat(i(x[0]), i(x[1]));
+            String v = seat(seatState(x[0]), seatOpt(x[1]));
             if (v != null) p.add(x[2] + " " + v);
         }
         return p;
@@ -740,7 +752,22 @@ public final class VehicleState {
         return (a > 0 ? "충전 " : "방전 ") + trim(Math.round(Math.abs(a) * 10) / 10.0) + " A";
     }
 
-    /** 바람 방향 이름 (DatcStatus.mDrMode 추정: 1 얼굴, 2 얼굴·발, 3 발, 4 발·앞유리, 5 앞유리). */
+    /**
+     * 풍량 (순정 DATCConstants.DatcBlowerLevel: 0 꺼짐, 1~9 단계, 10 AUTO, 11~15 예약·무효).
+     * 1.2.5: 전엔 10 이상도 "풍량 10" 처럼 숫자로 보였습니다.
+     */
+    static String fanText(Integer f) {
+        if (f == null || f < 0) return null;
+        if (f == 0) return "풍량 꺼짐";
+        if (f <= 9) return "풍량 " + f;
+        if (f == 10) return "풍량 AUTO";
+        return null;
+    }
+
+    /**
+     * 바람 방향 이름 (순정 DATCConstants.DatcModeDisp: 1 VENT, 2 BL, 3 FLOOR, 4 MIX, 5 DEF, 6 AUTODEFOG,
+     * 7 DEF+VENT, 9 DEF+VENT+FLOOR, 15 무효). 1.2.5: 6·7·9 를 추가했습니다.
+     */
     static String modeName(int mode) {
         switch (mode) {
             case 1: return "얼굴";
@@ -748,6 +775,9 @@ public final class VehicleState {
             case 3: return "발";
             case 4: return "발·앞유리";
             case 5: return "앞유리";
+            case 6: return "자동 김서림";
+            case 7: return "얼굴·앞유리";
+            case 9: return "얼굴·발·앞유리";
             default: return null;
         }
     }

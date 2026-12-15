@@ -45,6 +45,10 @@ public class HostTest {
             eq("풍량 2 · 운전석 23° · 동승석 21°", VehicleState.parse("v=1;datcFan=2;datcDrT=23.0;datcPsT=21.0;datcSync=0").climate(), "동승석 온도 (1.2.3)");
             eq("풍량 2 · 운전석 23° · 동승석 23° · SYNC", VehicleState.parse("v=1;datcFan=2;datcDrT=23.0;datcPsT=23.0;datcSync=1").climate(), "SYNC (1.2.3)");
             eq("풍량 2 · 23°", VehicleState.parse("v=1;datcFan=2;datcDrT=23.0;datcPsT=255.0").climate(), "동승석 비어 있음 (1.2.3)");
+            eq("풍량 AUTO · 얼굴·앞유리", VehicleState.parse("v=1;datcFan=10;datcMode=7").climate(), "풍량 AUTO·방향 7 (1.2.5 순정 상수)");
+            eq(null, VehicleState.parse("v=1;datcFan=15").small("fanLevel", 0), "풍량 무효 15 (1.2.5)");
+            eq("운전석 통풍2", VehicleState.parse("v=1;drvSeat=0;drvSeatOpt=0;vrDrvSeat=4;vrDrvOpt=0").seats(), "VR 좌석 알림 우선 (1.2.5)");
+            eq("운전석 열선3", VehicleState.parse("v=1;drvSeat=8").seats(), "VR 알림 없으면 BCM 조회 (1.2.5)");
             eq("전조등 켜짐", c.small("lights", 0), "전조등 (1.0.3)");
             NaviLive.media("12-13 15:09:27.110 D/SplitScreenViewBTAudio( 1162): onBtAudioStatusUpdate ...Artist name.. Amelia Moore, ASTNsong name.. next doorplay status.. 1tune key.. falsedevice name.. Phone", 0);
             eq("next door / Amelia Moore, ASTN", NaviLive.mTitle + " / " + NaviLive.mArtist, "블루투스 곡 정보 (실차 로그)");

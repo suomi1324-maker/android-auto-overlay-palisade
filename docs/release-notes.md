@@ -8,6 +8,16 @@
 
 작은 위젯이 글자 크기를 못 따라가 끝이 잘리던 문제를 고쳤습니다. 헤드유닛이 가짜 굵게로 그린 글자의 늘어난 폭(글자 수에 비례)을 재지 않아 글자가 크거나 값이 길수록 잘렸습니다. 이제 그 폭을 미리 잡고, 여백·간격·모서리도 작은 창 크기에 맞춰 커지며, 전체 창 크기·테마·색을 바꿔도 작은 창을 다시 그리고, 화면 끝을 넘으면 안쪽으로 당깁니다.
 
+**Checked against the stock firmware (순정 펌웨어 대조 점검).** Every head-unit call the widget makes was compared with the decompiled stock framework (`automotive.odex`, `com.hkmc.ext.hcan.odex`) and the stock climate, vehicle-settings and voice apps from the owner's diesel car. The widget only calls read (`get`/`is`) methods and registers listeners; it sends no control commands. Fixes:
+- SYNC never showed: the field is `mSyncDisp` (the stock app uses `getSyncDisp`), not `mSync`.
+- Seat heating/ventilation options read as 0: the stock voice app takes them from the `com.hkmc.micom.vr` listener (`onDrvSeatHeatOption`, `onDrvSeatHeatState`, …). The widget now listens there and falls back to the BCM getters.
+- Urea warning was never read: the stock `ITMUService.getUrealTankInfo()` takes no argument.
+- Drive mode now also listens to the stock `onIndividualDriveModeChanged` notification.
+- Fan level 10 is AUTO (stock `DatcBlowerLevel`), 11–15 are invalid; air direction 6, 7 and 9 now have names (stock `DatcModeDisp`).
+- "Find cluster values" now also records listeners registered with a token argument (BCM, climate) and the VR and system services.
+
+순정 펌웨어(형 디젤 차의 framework·공조·차량설정·음성 앱)를 디컴파일해 위젯이 부르는 호출을 전부 대조했습니다. 위젯은 조회(get/is)와 알림 등록만 하고 차에 제어 명령은 보내지 않습니다. 고친 것: SYNC 칸 이름(mSyncDisp), 좌석 열선·통풍 옵션을 순정 음성 앱처럼 VR 알림으로 받기, 요소수 경고 조회 인자, 드라이브 모드 순정 알림 추가, 풍량 10 = AUTO, 바람 방향 6·7·9 이름, 값 찾기 기록기에 BCM·공조·VR·시스템 알림 포함.
+
 ## 5W AA/CarPlay Widget 1.2.4
 
 **TPMS now finds its own path on every car (TPMS 자동 찾기).** Tyre pressure is not standard OBD, and Hyundai/Kia/Genesis cars answer it in different places. On the first connection the reader now tries, in order: 7A0 (body module) 22 C00B, 770 (IBU) 22 C00B, 7DF (broadcast) 22 C00B, then 22 C002 on the same three headers. The first path that answers with plausible pressures is remembered on the head unit and used from then on. If no path answers after three rounds, the car reports "no TPMS" and the tyre pressure / tyre temperature items are hidden from the widget and from the item list. All requests are read-only (service 22). The OBD check report now lists every path's raw answer and which one answered; the live reader writes `tpms-probe.txt` in its state folder.
