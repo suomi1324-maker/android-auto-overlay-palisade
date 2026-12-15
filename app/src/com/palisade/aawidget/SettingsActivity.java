@@ -46,7 +46,7 @@ public class SettingsActivity extends Activity {
 
     // 섹션 (왼쪽 메뉴)
     static final String[] SECTIONS = {"차량 · OBD", "위젯 항목", "팝업", "작은 위젯", "모양", "일반", "점검 · 진단"};
-    static final String[] FONT_LINES = {"큰 줄", "2줄", "3줄", "경고 줄"};
+    static final String[] FONT_LINES = {"큰 줄", "2줄", "3·4·5줄", "경고 줄"};
     private final LinearLayout[] pages = new LinearLayout[SECTIONS.length];
     private LinearLayout navBox;
     private static int tab = 0;
@@ -985,7 +985,7 @@ public class SettingsActivity extends Activity {
                 itemBox.addView(ph);
             }
             int n = 0;
-            for (int line = 1; line <= 3; line++) {
+            for (int line = 1; line <= 5; line++) {
                 itemBox.addView(lineHeader(line, page));
                 for (final String[] it : VehicleState.VALUES) {
                     final int ln = OverlayService.lineOf(prefs, it[0]);
@@ -1008,7 +1008,7 @@ public class SettingsActivity extends Activity {
                     name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
                     r.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
                     LinearLayout segs = row();
-                    for (int l = 1; l <= 3; l++) {
+                    for (int l = 1; l <= 5; l++) {
                         final int fl = l;
                         Button sb = seg(LINE_NAMES[l], ln == l);
                         sb.setOnClickListener(new View.OnClickListener() {
@@ -2019,7 +2019,7 @@ public class SettingsActivity extends Activity {
         sl.leftMargin = dp(6);
         sr.addView(sWhite, sl);
         addRow(dmBox, "작은 값 글자색", null, sr);
-        final boolean en = "en".equals(prefs.getString(I18n.K_LANG, "ko"));
+        final boolean en = I18n.wen;
         LinearLayout lr = row();
         Button lKo = seg("한글", !en), lEn = seg("English", en);
         lKo.setOnClickListener(new View.OnClickListener() {
@@ -2036,15 +2036,14 @@ public class SettingsActivity extends Activity {
         LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(-2, -2);
         ll.leftMargin = dp(6);
         lr.addView(lEn, ll);
-        addRow(dmBox, "이름표 언어", "일반 → 언어와 같은 설정이에요 (설정 화면도 함께 바뀜).", lr);
+        addRow(dmBox, "위젯 글자 언어", "위젯·팝업 글자만 바뀌어요. 설정 화면 언어는 일반 → 언어.", lr);
     }
 
+    /** 1.4.1: 위젯 글자 언어만 바꿉니다 (설정 화면은 그대로). */
     private void setLang(String l) {
-        if (l.equals(prefs.getString(I18n.K_LANG, "ko"))) return;
-        prefs.edit().putString(I18n.K_LANG, l).apply();
+        prefs.edit().putString(I18n.K_WIDGET_LANG, l).commit();
         I18n.load(prefs);
-        startService(new Intent(OverlayService.ACTION_REFRESH, null, this, OverlayService.class));
-        recreate();
+        changed();
     }
 
     private void colorRow(LinearLayout r, final String key, String[] names) {
@@ -2371,15 +2370,15 @@ public class SettingsActivity extends Activity {
         return bt;
     }
 
-    static final String[] LINE_NAMES = {"끔", "첫줄", "2줄", "3줄"};
+    static final String[] LINE_NAMES = {"끔", "첫줄", "2줄", "3줄", "4줄", "5줄"};
 
     private void pickLine(final String[] it, int cur, int curPg, int pages) {
-        final int n = pages * 3 + 1;
+        final int n = pages * 5 + 1;
         final int[] lines = new int[n], pgs = new int[n];
         String[] names = new String[n];
         int checked = n - 1;
         for (int p = 1, i = 0; p <= pages; p++) {
-            for (int l = 1; l <= 3; l++, i++) {
+            for (int l = 1; l <= 5; l++, i++) {
                 lines[i] = l;
                 pgs[i] = p;
                 names[i] = pages > 1 ? "Page " + p + " · " + LINE_NAMES[l] : LINE_NAMES[l];

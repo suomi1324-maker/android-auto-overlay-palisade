@@ -1,3 +1,11 @@
+## 5W AA/CarPlay Widget 1.4.2
+
+**위젯 글자 언어 따로 · 다섯째 줄까지 / Separate widget language, up to five lines**
+
+- 위젯·팝업 글자 언어(한글/English)를 설정 화면 언어와 따로 고릅니다 (모양 → 드라이브 모드별 색 · 이름표 카드).
+- 정보 칸을 다섯째 줄까지 놓을 수 있습니다. 넷째·다섯째 줄 글씨 크기는 셋째 줄 설정을 따릅니다.
+- Widget/popup text language is now separate from the settings language. Items can go on lines 4 and 5 (sized like line 3).
+
 ## 5W AA/CarPlay Widget 1.4.1
 
 **디지털 테마 겹침 수정 / Digital theme overlap fix**

@@ -96,7 +96,7 @@ final class TpmsDrawable extends Drawable {
             if (low) {
                 p.setTypeface(Typeface.DEFAULT_BOLD);
                 p.setTextSize(tp * 0.6f);
-                c.drawText(I18n.t("저압"), lx, ty - tp * 0.62f, p);
+                c.drawText(I18n.tw("저압"), lx, ty - tp * 0.62f, p);
             }
         }
         p.setTypeface(Typeface.DEFAULT_BOLD);

@@ -14,12 +14,17 @@ public final class I18n {
     public static final String[] LANGS = {"ko", "en"};
     public static final String[] LANG_NAMES = {"한국어", "English"};
     static volatile boolean en;
+    /** 1.4.1: 위젯(창·팝업) 글자 언어. 설정 화면 언어(K_LANG)와 따로. 없으면 K_LANG 을 따름. */
+    public static final String K_WIDGET_LANG = "widgetLang";
+    static volatile boolean wen;
 
     private I18n() {
     }
 
     public static void load(SharedPreferences p) {
         en = "en".equals(p.getString(K_LANG, "ko"));
+        String w = p.getString(K_WIDGET_LANG, null);
+        wen = w == null ? en : "en".equals(w);
     }
 
     public static boolean english() {
@@ -36,6 +41,8 @@ public final class I18n {
             {"드라이브 모드별 색", "Drive-mode colours"},
             {"작은 값 글자색", "Small value colour"},
             {"테마 따라감", "Follow theme"},
+            {"위젯·팝업 글자만 바뀌어요. 설정 화면 언어는 일반 → 언어.", "Only the widget and popups change. Settings language is General → Language."},
+            {"위젯 글자 언어", "Widget text language"},
             {"이름표 언어", "Label language"},
             {"흰색", "White"},
             {"켜기", "On"},
@@ -465,6 +472,15 @@ public final class I18n {
     };
 
     public static String t(String s) {
+        return tr(s, en);
+    }
+
+    /** 위젯 글자용 (위젯 언어 설정을 따름). */
+    public static String tw(String s) {
+        return tr(s, wen);
+    }
+
+    static String tr(String s, boolean en) {
         if (!en || s == null || s.length() == 0) return s;
         boolean ko = false;
         for (int i = 0; i < s.length() && !ko; i++) ko = s.charAt(i) >= 0xAC00 && s.charAt(i) <= 0xD7A3;
@@ -494,6 +510,18 @@ public final class I18n {
         @Override
         public void setText(CharSequence text, BufferType type) {
             super.setText(t(text), type);
+        }
+    }
+
+    /** 위젯 창 글자: 위젯 언어 설정을 따름 (1.4.1) */
+    public static class WText extends TextView {
+        public WText(Context c) {
+            super(c);
+        }
+
+        @Override
+        public void setText(CharSequence text, BufferType type) {
+            super.setText(text instanceof String ? tw((String) text) : text, type);
         }
     }
 
