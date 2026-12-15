@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit;
  */
 public class Main {
 
-    static final String VERSION = "1.2.5";
+    static final String VERSION = "1.2.6";
     static final int DIAG_PORT = 47821;
     static final int EVENT_PORT = 47822; // 설정 화면의 "이벤트 기록": 순정 서비스 알림을 3분 동안 기록
     static final int PORT = 47820;
@@ -364,6 +364,16 @@ public class Main {
             }, "aawidget-climate");
             cl.setDaemon(true);
             cl.start();
+            Thread as = new Thread(new Runnable() { // 1.2.6 개인빌드 전용 전체 신호 (allsignals=yes 일 때만 읽음)
+                public void run() {
+                    try {
+                        Class.forName("com.palisade.aawidget.collector.AllSignals").getDeclaredMethod("loop").invoke(null);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }, "aawidget-allsig");
+            as.setDaemon(true);
+            as.start();
             int tick = 0;
             long offSince = 0;
             while (true) {
@@ -617,6 +627,11 @@ public class Main {
         }
         try {
             Class.forName("com.palisade.aawidget.collector.NaviLive").getDeclaredMethod("append", StringBuilder.class, long.class)
+                    .invoke(null, sb, now);
+        } catch (Throwable ignored) {
+        }
+        try {
+            Class.forName("com.palisade.aawidget.collector.AllSignals").getDeclaredMethod("append", StringBuilder.class, long.class)
                     .invoke(null, sb, now);
         } catch (Throwable ignored) {
         }

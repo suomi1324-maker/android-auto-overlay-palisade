@@ -487,6 +487,7 @@ public class OverlayService extends Service {
     }
 
     private void buildViews() {
+        VehicleState.setExtras(prefs.getStringSet(SettingsActivity.K_SEENX, null)); // 1.2.6
         I18n.load(prefs);
         cellLabels.clear();
         rings.clear();
@@ -2028,6 +2029,10 @@ public class OverlayService extends Service {
     }
 
     private void render() {
+        try { // 1.2.6 개인빌드: 값이 나온 항목 기억 (allsig=1 일 때만)
+            SettingsActivity.noteSeen(prefs, state);
+        } catch (Throwable ignored) {
+        }
         if (!shown || root == null) return;
         VehicleState s = state;
         if (root == restoreBtn && restoreBtn != null) {
@@ -2081,6 +2086,7 @@ public class OverlayService extends Service {
         // 페이지: 2장 이상이면 지금 페이지에 넣은 항목만 보여 줍니다 (경고는 모든 페이지에).
         int pages = pageCount(prefs), page = curPage(prefs);
         for (String[] it : VehicleState.VALUES) {
+            if (!bigValues.containsKey(it[0])) continue; // 1.2.6: 창을 만든 뒤 설정에서 늘어난 항목은 다음 창부터
             if (pages > 1 && pageOf(prefs, it[0]) != page) continue;
             if ("camera".equals(it[0]) && camPopOn()) continue; // 단속 팝업을 켜면 큰 위젯에는 안 그림
             int ln = lineOf(prefs, it[0]);
