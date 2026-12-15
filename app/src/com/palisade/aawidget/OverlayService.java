@@ -623,8 +623,10 @@ public class OverlayService extends Service {
         }
         int alpha = Math.max(0, Math.min(100, prefs.getInt(K_ALPHA, 80)));
         mainColor = theme.value != 0 ? theme.value : TEXT_COLORS[Math.max(0, Math.min(TEXT_COLORS.length - 1, prefs.getInt(K_TEXT_COLOR, 0)))];
-        subColor = theme.sub != 0 ? theme.sub : (mainColor & 0x00FFFFFF) | 0xCC000000;   // 작은 글씨는 조금 옅게
-        labelColor = theme.label != 0 ? theme.label : (mainColor & 0x00FFFFFF) | 0x99000000;
+        // 1.3.9: small values and labels follow the main text colour (형: "정보는 흰색인데 작은 글씨는 회색").
+        //   Theme sub/label greys are no longer used; small values are the same colour, labels slightly dimmer.
+        subColor = mainColor;
+        labelColor = (mainColor & 0x00FFFFFF) | 0xD9000000;
         textShadow = alpha < 50 || theme.noBox;
         int bgRgb = theme.bg >= 0 ? theme.bg : BG_COLORS[Math.max(0, Math.min(BG_COLORS.length - 1, prefs.getInt(K_BG_COLOR, 0)))];
         LinearLayout box = new FitBox(this);

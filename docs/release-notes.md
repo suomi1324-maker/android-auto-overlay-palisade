@@ -1,3 +1,10 @@
+## 5W AA/CarPlay Widget 1.3.9
+
+**작은 글씨도 테마 글자색 / Small text follows the main text colour**
+
+- 작은 값과 이름표가 회색으로 고정되던 것을 고쳐, 큰 값과 같은 글자색을 씁니다 (이름표만 살짝 옅게).
+- Small values and labels now use the main text colour instead of fixed greys (labels slightly dimmer).
+
 ## 5W AA/CarPlay Widget 1.3.8
 
 **공조 팝업에서 시트·핸들 열선 제거 / Seats and steering heat removed from the climate popup**
