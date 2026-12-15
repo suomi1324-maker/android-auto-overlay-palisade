@@ -71,6 +71,82 @@ public class OverlayService extends Service {
     public static final String ACTION_MODE_CHANGED = "com.palisade.aawidget.MODE_CHANGED";
     public static final String ACTION_REFRESH = "com.palisade.aawidget.REFRESH";
     public static final String ACTION_SAY_TEST = "com.palisade.aawidget.SAY_TEST";
+    /** 1.2.10: 팝업 위치 미리 띄워 보기. extra "pop" = POP_NAMES 중 하나. */
+    public static final String ACTION_POS_PREVIEW = "com.palisade.aawidget.POS_PREVIEW";
+    /** 위치 조절 가능한 팝업 (설정 키 pos_/posx_/posy_ + 이름). */
+    public static final String[] POP_NAMES = {"turn", "ac", "media", "alert"};
+    public static final String[] POP_LABELS = {"◀ 방향지시등 ▶", "❄ 공조", "♪ 미디어", "⚠ 경고 · DPF 알림"};
+    /** 기본 자리: 0 위왼 1 위가운데 2 위오른 3 가운데왼 4 가운데 5 가운데오른 6 아래왼 7 아래가운데 8 아래오른. */
+    public static final int[] POP_DEF_ANCHOR = {1, 7, 1, 4};
+    private static final int[] POP_DEF_MARGIN = {30, 40, 28, 24};
+    private static final int[] ANCHOR_G = {
+            Gravity.TOP | Gravity.LEFT, Gravity.TOP | Gravity.CENTER_HORIZONTAL, Gravity.TOP | Gravity.RIGHT,
+            Gravity.CENTER_VERTICAL | Gravity.LEFT, Gravity.CENTER, Gravity.CENTER_VERTICAL | Gravity.RIGHT,
+            Gravity.BOTTOM | Gravity.LEFT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, Gravity.BOTTOM | Gravity.RIGHT};
+    public static final int POS_STEP = 20;
+
+    static int popIdx(String name) {
+        for (int i = 0; i < POP_NAMES.length; i++) if (POP_NAMES[i].equals(name)) return i;
+        return -1;
+    }
+
+    /** 사용자가 정한 자리(9칸 + 미세 이동)를 팝업 창에 적용. dx 는 항상 오른쪽(+), dy 는 항상 아래쪽(+). */
+    private void placePopup(WindowManager.LayoutParams lp, String name) {
+        int i = popIdx(name);
+        if (i < 0 || prefs == null) return;
+        int a = prefs.getInt("pos_" + name, POP_DEF_ANCHOR[i]);
+        if (a < 0 || a > 8) a = POP_DEF_ANCHOR[i];
+        int dx = prefs.getInt("posx_" + name, 0), dy = prefs.getInt("posy_" + name, 0);
+        int mx = px(24), my = px(POP_DEF_MARGIN[i]);
+        int col = a % 3, row = a / 3;
+        lp.gravity = ANCHOR_G[a];
+        lp.x = col == 0 ? mx + dx : col == 1 ? dx : mx - dx;
+        lp.y = row == 0 ? my + dy : row == 1 ? dy : my - dy;
+    }
+
+    private View posPreview;
+    private final Runnable hidePosPreview = new Runnable() {
+        public void run() {
+            if (posPreview != null) {
+                try { wm.removeView(posPreview); } catch (Throwable ignored) { }
+                posPreview = null;
+            }
+        }
+    };
+
+    private void showPosPreview(String name) {
+        int i = popIdx(name);
+        if (i < 0 || wm == null) return;
+        h.removeCallbacks(hidePosPreview);
+        hidePosPreview.run();
+        try {
+            TextView t = new TextView(this);
+            t.setText(POP_LABELS[i] + "  (위치 미리보기)");
+            t.setTextColor(0xFFFFFFFF);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(26));
+            t.setPadding(px(22), px(14), px(22), px(14));
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setColor(0xE6111827);
+            bg.setCornerRadius(px(14));
+            bg.setStroke(px(3), 0xFF60A5FA);
+            t.setBackground(bg);
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.TYPE_SYSTEM_ALERT,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT);
+            placePopup(lp, name);
+            lp.setTitle("PalisadeAaWidgetPosPreview");
+            wm.addView(t, lp);
+            posPreview = t;
+            h.postDelayed(hidePosPreview, 5000);
+        } catch (Throwable ignored) {
+            posPreview = null;
+        }
+    }
     /** 음성 안내 결과 (점검 탭에 보여 줌) */
     public static final String K_TTS_STATUS = "ttsStatus";
     public static final String K_TTS_ENGINE = "ttsEngine"; // 음성 엔진 패키지 ("" = 헤드유닛 기본)
@@ -150,6 +226,10 @@ public class OverlayService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && ACTION_SAY_TEST.equals(intent.getAction())) announce("dpf", DPF_SPEECH);
+        if (intent != null && ACTION_POS_PREVIEW.equals(intent.getAction())) {
+            showPosPreview(intent.getStringExtra("pop"));
+            return START_STICKY;
+        }
         if (intent != null && ACTION_PREVIEW.equals(intent.getAction())) {
             previewUntil = SystemClock.uptimeMillis() + 15000L;
         }
@@ -767,7 +847,7 @@ public class OverlayService extends Service {
                             | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                             | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     PixelFormat.TRANSLUCENT);
-            lp.gravity = Gravity.CENTER;
+            placePopup(lp, "alert");
             lp.setTitle("PalisadeAaWidgetAlert");
             wm.addView(v, lp);
             alertView = v;
@@ -1724,8 +1804,7 @@ public class OverlayService extends Service {
                             | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                             | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     PixelFormat.TRANSLUCENT);
-            lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-            lp.y = Math.round(28 * k);
+            placePopup(lp, "media");
             lp.setTitle("PalisadeAaWidgetMedia");
             wm.addView(card, lp);
             mediaView = card;
@@ -1810,8 +1889,7 @@ public class OverlayService extends Service {
                             | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                             | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     PixelFormat.TRANSLUCENT);
-            lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-            lp.y = Math.round(30 * k);
+            placePopup(lp, "turn");
             lp.setTitle("PalisadeAaWidgetTurn");
             wm.addView(v, lp);
             turnView = v;
@@ -1945,8 +2023,7 @@ public class OverlayService extends Service {
                             | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                             | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     PixelFormat.TRANSLUCENT);
-            lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-            lp.y = Math.round(40 * k);
+            placePopup(lp, "ac");
             lp.setTitle("PalisadeAaWidgetClimate");
             wm.addView(v, lp);
             acView = v;
