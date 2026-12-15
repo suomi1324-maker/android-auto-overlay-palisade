@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit;
  */
 public class Main {
 
-    static final String VERSION = "1.3.6";
+    static final String VERSION = "1.3.7";
     static final int DIAG_PORT = 47821;
     static final int EVENT_PORT = 47822; // 설정 화면의 "이벤트 기록": 순정 서비스 알림을 3분 동안 기록
     static final int PORT = 47820;
@@ -234,6 +234,17 @@ public class Main {
      */
     static String dmLast, dmBcmSeen, dmCurSeen, dmEvSeen;
 
+    /** 1.3.7: the stock drive-mode notification wakes the loop at once instead of waiting for the next tick. */
+    static final Object KICK = new Object();
+    static volatile boolean kicked;
+
+    static void kick() {
+        synchronized (KICK) {
+            kicked = true;
+            KICK.notifyAll();
+        }
+    }
+
     static String driveModeNow() {
         String cur = null, bcm = null, ev = null;
         for (Read r : reads) if (r.key.equals("dmCur")) cur = r.value;
@@ -249,6 +260,7 @@ public class Main {
         if (okMode(ev) && !ev.trim().equals(dmEvSeen)) {
             dmEvSeen = ev.trim();
             dmLast = dmEvSeen;
+            System.err.println("aawidget: drive mode event " + dmEvSeen + " at " + System.currentTimeMillis());
         }
         // 1.3.5: BCM 알림(dmBcm)은 번호 체계가 다릅니다 (순정 BCMConstants.DriveMode: 1 NORMAL, 2 SPORT, 3 ECO, 4 SNOW).
         //   위젯 이름표는 getIndividualDriveMode 체계(0 컴포트, 1 스포츠, 2 에코, 5 스마트)라, 섞으면 스포츠로 바꿨는데
@@ -264,6 +276,7 @@ public class Main {
         if (okMode(cur) && !cur.trim().equals(dmCurSeen)) {
             dmCurSeen = cur.trim();
             dmLast = dmCurSeen;
+            System.err.println("aawidget: drive mode read " + dmCurSeen + " at " + System.currentTimeMillis());
         }
         return dmLast;
     }
@@ -395,7 +408,9 @@ public class Main {
                 }
                 if (tick % 300 == 0) bind(); // 순정 서비스가 재시작됐을 때 다시 붙습니다 (0.2초 × 300 = 1분).
                 // 1.0.3: 속도·기어·페달·조향은 0.2초마다, 나머지는 0.6초마다 (사용자 요청)
-                if (tick % 3 == 0) pollOnce();
+                boolean kicked = Main.kicked;
+                Main.kicked = false;
+                if (tick % 3 == 0 && !kicked) pollOnce();
                 else pollFast();
                 holdDriveMode();
                 if (offNow()) {
@@ -412,7 +427,9 @@ public class Main {
                 tick++;
                 // 상태 창이 30초 넘게 안 읽으면(안드로이드 오토를 안 쓰는 중) 천천히 읽습니다.
                 boolean idle = System.currentTimeMillis() - lastClient > 30000L;
-                Thread.sleep(idle ? 5000 : FAST_POLL_MS);
+                synchronized (KICK) {
+                    if (!Main.kicked) KICK.wait(idle ? 5000 : FAST_POLL_MS);
+                }
             }
         } catch (Throwable t) {
             System.err.println("aawidget: " + t);

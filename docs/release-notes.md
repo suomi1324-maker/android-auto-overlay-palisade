@@ -1,3 +1,12 @@
+## 5W AA/CarPlay Widget 1.3.7
+
+**드라이브 모드 즉시 반영 · 공조 팝업 조절 표시 제거 / Instant drive-mode update, no control marks on the climate popup**
+
+- 순정 드라이브 모드 알림이 오면 수집기가 다음 주기를 기다리지 않고 바로 값을 내보냅니다. 알림과 조회값이 바뀐 시각을 로그에 남깁니다.
+- 공조 팝업은 보기 전용이라 온도·시트 위아래 화살표와 닫기 버튼을 그리지 않습니다.
+- The stock drive-mode notification now wakes the collector immediately; event and read times are logged.
+- The view-only climate popup no longer draws temperature/seat arrows or a close button.
+
 ## 5W AA/CarPlay Widget 1.3.6
 
 **TPMS 칸 글자 키움 · 굵게 · 테마 색 / Bigger, bold TPMS numbers in the theme colour**

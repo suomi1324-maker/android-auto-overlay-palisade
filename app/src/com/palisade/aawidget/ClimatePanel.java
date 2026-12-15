@@ -128,7 +128,7 @@ final class ClimatePanel extends View {
         if (layout == 2) cy = h * 0.47f;
 
         // close
-        if (!band) {
+        if (!band && d.controls) { // view-only panel can't be tapped, so no close button
             float cr = 15 * u, cx = w - 26 * u, ccy = 26 * u;
             p.setColor(0x0FFFFFFF);
             c.drawCircle(cx, ccy, cr, p);
@@ -199,7 +199,7 @@ final class ClimatePanel extends View {
         float g = 31 * u;
         // chevron up (heat)
         float y0 = cy - g - 52 * u;
-        chevron(c, x, y0, true, WARM, heat < 3 ? 255 : 90);
+        if (d.controls) chevron(c, x, y0, true, WARM, heat < 3 ? 255 : 90);
         // heat pills (top = 3)
         for (int i = 3; i >= 1; i--) {
             float py = cy - g - 6 * u - (i - 1) * 6 * u - 6 * u;
@@ -226,7 +226,7 @@ final class ClimatePanel extends View {
             pill(c, x, py, vent >= i ? COOL : 0);
         }
         float y1 = cy + g + 30 * u;
-        chevron(c, x, y1, false, COOL, vent < 3 ? 255 : 90);
+        if (d.controls) chevron(c, x, y1, false, COOL, vent < 3 ? 255 : 90);
         text(c, name, x, y1 + 26 * u, 11, medium, MUTED, Paint.Align.CENTER);
         if (d.controls) {
             hit(key + "Up", x - 34 * u, y0 - 22 * u, x + 34 * u, cy - g);
@@ -251,8 +251,10 @@ final class ClimatePanel extends View {
         boolean hl = key.equals(d.hl) || ("temp".equals(d.hl) && "temp".equals(key));
         if (hl) glowRing(c, x, cy, tw + 30 * u, big * 0.9f);
         float up = cy - big * 0.55f - 16 * u, dn = cy + big * 0.5f + 16 * u;
-        chevron(c, x, up, true, 0x8CF5F7FA, 255);
-        chevron(c, x, dn, false, 0x8CF5F7FA, 255);
+        if (d.controls) { // 1.3.7: view-only panel shows no temperature arrows
+            chevron(c, x, up, true, 0x8CF5F7FA, 255);
+            chevron(c, x, dn, false, 0x8CF5F7FA, 255);
+        }
         text(c, name, x, dn + 26 * u, 11, medium, MUTED, Paint.Align.CENTER);
         if (d.controls && "temp".equals(key)) {
             hit("tempUp", x - tw / 2 - 20 * u, up - 26 * u, x + tw / 2 + 20 * u, cy - 4 * u);
