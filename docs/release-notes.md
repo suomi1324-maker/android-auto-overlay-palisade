@@ -2,7 +2,9 @@
 
 **Personal builds: control buttons as widget items (개인빌드: 제어 버튼을 위젯 칸으로).** A new item group "제어 버튼 (개인빌드)" adds tappable cells for air conditioning, set temperature down/up, driver and passenger seat heat/vent (each tap steps off → heat 1·2·3 → vent 1·2·3 → off, starting from the level the car reports), steering-wheel heater, front defroster and hazard lamps. Each tap sends one command through the same collector port as the settings buttons; the cell flashes on tap and shows the last state sent (seats show the state the car reports). The group only appears in personal builds. The tailgate stays in settings only, behind its confirmation and P/stopped check.
 
-위젯 항목에 "제어 버튼 (개인빌드)" 묶음을 넣었습니다. 에어컨, 온도 ▼▲, 운전석·동승석 시트(누를 때마다 꺼짐 → 열선1·2·3 → 통풍1·2·3 → 꺼짐), 핸들 열선, 앞유리 김서림, 비상등을 위젯 칸에서 바로 누를 수 있습니다. 누를 때 한 번만 보내고, 트렁크는 확인창과 P단·정차 확인 때문에 설정에만 둡니다.
+**Personal builds: turn signal and hazard popup (개인빌드: 방향지시등·비상등 팝업).** Reads the lamp-status getters of the stock CAN service (`getLeft/RightFrontLampStatus`, `getLeft/RightRearLampStatus`, value 1 taken as lit; not yet confirmed on the car). While a side is lit, a popup at the top centre shows that side's arrow blinking every 0.4 s like the cluster; hazards show both arrows and a red triangle. It closes one second after the lamps stop. There is also a widget item "방향지시등·비상등" and a switch in the popup settings. Read-only; the hazard control button is separate.
+
+위젯 항목에 "제어 버튼 (개인빌드)" 묶음을 넣었습니다. 방향지시등·비상등은 켜지면 화면 위 가운데에 해당 방향 화살표가 0.4초마다 깜빡이는 팝업으로 뜹니다(조회만, 램프 상태 1=켜짐은 실차 확인 전). 에어컨, 온도 ▼▲, 운전석·동승석 시트(누를 때마다 꺼짐 → 열선1·2·3 → 통풍1·2·3 → 꺼짐), 핸들 열선, 앞유리 김서림, 비상등을 위젯 칸에서 바로 누를 수 있습니다. 누를 때 한 번만 보내고, 트렁크는 확인창과 P단·정차 확인 때문에 설정에만 둡니다.
 
 ## 5W AA/CarPlay Widget 1.2.8
 

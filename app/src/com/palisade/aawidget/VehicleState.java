@@ -410,12 +410,45 @@ public final class VehicleState {
             {"timing", "점화 시기 (OBD, 가솔린)", "점화 시기", "0"}, {"fuelPct", "연료 잔량 % (OBD, 가솔린)", "연료 잔량", "0"},
             {"lights", "전조등 상향·하향 (OBD)", "전조등", "0"},
             {"climate", "공조 상태 (풍량·방향·AUTO·A/C)", "공조", "0"}, {"fanLevel", "공조 풍량", "풍량", "0"},
+            {"turnSig", "방향지시등·비상등 (개인빌드, 시험)", "방향지시등", "0"},
             // 1.2.9 개인빌드 전용 제어 버튼 (누를 때 한 번만 보냄). 일반 빌드 목록에는 안 나옴.
             {"c_ac", "에어컨 켜기/끄기 버튼 (개인빌드)", "", "0"}, {"c_tempDn", "설정 온도 ▼ 버튼 (개인빌드)", "", "0"},
             {"c_tempUp", "설정 온도 ▲ 버튼 (개인빌드)", "", "0"}, {"c_seatDrv", "운전석 열선·통풍 단계 버튼 (개인빌드)", "", "0"},
             {"c_seatAst", "동승석 열선·통풍 단계 버튼 (개인빌드)", "", "0"}, {"c_htrstr", "핸들 열선 켜기/끄기 버튼 (개인빌드)", "", "0"},
             {"c_defrost", "앞유리 김서림 켜기/끄기 버튼 (개인빌드)", "", "0"}, {"c_hazard", "비상등 켜기/끄기 버튼 (개인빌드)", "", "0"},
     };
+
+    /**
+     * 1.2.9 개인빌드: 방향지시등·비상등 (조회만). 순정 CAN 서비스의 램프 상태 조회
+     * getLeft/RightFrontLampStatus·RearLampStatus (전체 신호 x_hs_…) 를 씁니다. 1 = 켜짐으로 봅니다 (실차 확인 전).
+     * 깜빡이므로 마지막으로 켜진 뒤 1.2초 동안은 켜진 것으로 봅니다. 값이 하나도 없으면 null (칸 숨김).
+     */
+    static long turnL, turnR;
+
+    public String turnSig() {
+        String[] lk = {"x_hs_getLeftFrontLampStatus", "x_hs_getLeftRearLampStatus"};
+        String[] rk = {"x_hs_getRightFrontLampStatus", "x_hs_getRightRearLampStatus"};
+        boolean any = false;
+        long now = System.currentTimeMillis();
+        for (String k : lk) {
+            Integer x = i(k);
+            if (x == null) continue;
+            any = true;
+            if (x == 1) turnL = now;
+        }
+        for (String k : rk) {
+            Integer x = i(k);
+            if (x == null) continue;
+            any = true;
+            if (x == 1) turnR = now;
+        }
+        if (!any) return null;
+        boolean l = now - turnL < 1200, r = now - turnR < 1200;
+        if (l && r) return "비상등";
+        if (l) return "◀ 좌";
+        if (r) return "우 ▶";
+        return "꺼짐";
+    }
 
     public static boolean isCtl(String k) {
         return k != null && k.startsWith("c_");
@@ -539,6 +572,7 @@ public final class VehicleState {
     /** 작은 글씨 줄에 쓰는 글자 ("외기 14°"). 값이 없으면 null. fullRangeKm 은 연료 계산용. */
     public String small(String key, int fullRangeKm) {
         if (isCtl(key)) return ctlText(key);
+        if ("turnSig".equals(key)) return turnSig() == null ? null : "방향지시등 " + turnSig();
         if (isX(key)) return v.get(key) == null ? null : xShort(key) + " " + v.get(key);
         if ("obdToggle".equals(key)) return obdToggle();
         if ("range".equals(key)) return rangeKm() == null ? null : "주행가능 " + range();
@@ -574,6 +608,7 @@ public final class VehicleState {
 
     public String big(String key, int fullRangeKm) {
         if (isCtl(key)) return ctlText(key);
+        if ("turnSig".equals(key)) return turnSig();
         if (isX(key)) return v.get(key);
         String ty = tyreLines(key);
         if (ty != null) return ty;

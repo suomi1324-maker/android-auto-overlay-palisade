@@ -228,6 +228,7 @@ public class OverlayService extends Service {
         render();
         syncCamPop();
         checkClimate();
+        checkTurn();
         checkMedia();
     }
 
@@ -1734,6 +1735,97 @@ public class OverlayService extends Service {
         }
     }
 
+    // ------------------------------------------------------------ 방향지시등·비상등 팝업 (1.2.9 개인빌드)
+    public static final String K_TURN_POP = "turnPopup";
+    private View turnView;
+    private String turnShown;
+    private TurnIcon[] turnIcons;
+    private boolean turnHidePending, turnBlinkOn;
+    private final Runnable hideTurn = new Runnable() {
+        public void run() {
+            turnHidePending = false;
+            h.removeCallbacks(turnBlink);
+            if (turnView != null) {
+                try {
+                    wm.removeView(turnView);
+                } catch (Throwable ignored) {
+                }
+                turnView = null;
+            }
+            turnShown = null;
+            turnIcons = null;
+        }
+    };
+    /** 계기판처럼 0.4초마다 켜졌다 꺼졌다 합니다. */
+    private final Runnable turnBlink = new Runnable() {
+        public void run() {
+            if (turnIcons == null) return;
+            turnBlinkOn = !turnBlinkOn;
+            for (TurnIcon ic : turnIcons) if (ic != null) ic.setLit(turnBlinkOn);
+            h.postDelayed(this, 400);
+        }
+    };
+
+    /** 방향지시등·비상등이 켜지면 화면 위 가운데에 그 방향 화살표를 깜빡이며 띄우고, 꺼지면 1초 뒤 내립니다. */
+    private void checkTurn() {
+        VehicleState s = state;
+        String t = s == null ? null : s.turnSig();
+        if (!prefs.getBoolean(K_TURN_POP, true) || t == null || "꺼짐".equals(t)) {
+            if (turnView != null && !turnHidePending) {
+                turnHidePending = true;
+                h.postDelayed(hideTurn, 1000);
+            }
+            return;
+        }
+        if (turnHidePending) {
+            h.removeCallbacks(hideTurn);
+            turnHidePending = false;
+        }
+        if (t.equals(turnShown) && turnView != null) return;
+        hideTurn.run();
+        try {
+            DisplayMetrics dm = getResources().getDisplayMetrics();
+            float k = Math.max(dm.widthPixels, dm.heightPixels) / 1920f;
+            boolean hz = "비상등".equals(t), left = hz || t.startsWith("◀"), right = hz || t.endsWith("▶");
+            LinearLayout v = new LinearLayout(this);
+            v.setOrientation(LinearLayout.HORIZONTAL);
+            v.setGravity(Gravity.CENTER_VERTICAL);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(0xE60F172A);
+            bg.setCornerRadius(Math.round(28 * k));
+            bg.setStroke(Math.max(1, Math.round(3 * k)), hz ? 0xFFEF4444 : 0xFF22C55E);
+            v.setBackgroundDrawable(bg);
+            v.setPadding(Math.round(30 * k), Math.round(14 * k), Math.round(30 * k), Math.round(14 * k));
+            TurnIcon l = left ? new TurnIcon(this, 0, k) : null;
+            TurnIcon m = hz ? new TurnIcon(this, 2, k) : null;
+            TurnIcon r = right ? new TurnIcon(this, 1, k) : null;
+            if (l != null) v.addView(l, acGap(k));
+            if (m != null) v.addView(m, acGap(k));
+            if (r != null) v.addView(r);
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.TYPE_SYSTEM_ALERT,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT);
+            lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            lp.y = Math.round(30 * k);
+            lp.setTitle("PalisadeAaWidgetTurn");
+            wm.addView(v, lp);
+            turnView = v;
+            turnShown = t;
+            turnIcons = new TurnIcon[]{l, m, r};
+            turnBlinkOn = true;
+            h.removeCallbacks(turnBlink);
+            h.postDelayed(turnBlink, 400);
+        } catch (Throwable ignored) {
+            turnView = null;
+            turnIcons = null;
+        }
+    }
+
     // ------------------------------------------------------------ 공조 팝업 (1.0.3)
     public static final String K_AC_POP = "acPopup"; // 풍량·방향·AUTO·A/C 가 바뀌면 아래 가운데에 4초 (기본 켬)
     private String lastClimate;
@@ -1995,6 +2087,8 @@ public class OverlayService extends Service {
         hideAlert.run();
         h.removeCallbacks(hideAc);
         hideAc.run();
+        h.removeCallbacks(hideTurn);
+        hideTurn.run();
         h.removeCallbacks(hideMedia);
         hideMedia.run();
         if (!shown || root == null) {
