@@ -1,3 +1,9 @@
+## 5W AA/CarPlay Widget 1.3.5
+
+**Drive mode: correct and faster**
+- KR: 드라이브 모드가 가끔 틀리게(예: 스포츠로 바꿨는데 에코) 뜨던 문제를 고쳤습니다. 순정 BCM 알림은 번호 체계가 달라서(1 NORMAL, 2 SPORT, 3 ECO) 조회값 체계(0 컴포트, 1 스포츠, 2 에코, 5 스마트)와 섞이면 엉뚱한 이름이 나왔습니다. 이제 같은 체계인 조회값과 순정 드라이브 모드 알림만 씁니다. 조회도 0.6초 → 0.2초마다로 빨라졌습니다.
+- EN: Fixed the drive mode sometimes showing the wrong name (e.g. Eco after switching to Sport). The stock BCM notification uses a different numbering (1 NORMAL, 2 SPORT, 3 ECO) from the polled value (0 Comfort, 1 Sport, 2 Eco, 5 Smart), and mixing them picked the wrong name. Only the polled value and the stock drive-mode notification (same numbering) are used now, and the poll runs every 0.2 s instead of 0.6 s.
+
 ## 5W AA/CarPlay Widget 1.3.4
 
 **Personal-build experiments removed**
