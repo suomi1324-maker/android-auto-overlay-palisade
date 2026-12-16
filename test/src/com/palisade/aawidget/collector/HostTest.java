@@ -33,6 +33,12 @@ public class HostTest {
         {
             VehicleState c = VehicleState.parse("v=1;datcFan=2;datcMode=3;datcAuto=0;datcAc=1;datcIntake=2;datcDrT=23.0;obdHiBeam=0;obdLoBeam=1");
             eq("A/C · 풍량 2 · 발 · 외기 · 23°", c.climate(), "공조 상태 (1.0.3)");
+            // 1.4.4: OBD TPMS 가 없는 차는 헤드유닛 순정 값으로 (psi·kPa 크기로 구분, 0 은 버림)
+            eq("36.0", VehicleState.parse("v=1;huTpP=36/36/35/35").v.get("obdTpFl"), "순정 TPMS psi");
+            eq("35.0", VehicleState.parse("v=1;huTpP=248/248/241/241").v.get("obdTpRr"), "순정 TPMS kPa");
+            eq(null, VehicleState.parse("v=1;huTpP=0/0/0/0").v.get("obdTpFl"), "순정 TPMS 값 없음");
+            eq(false, VehicleState.parse("v=1;obdTpmsVia=none;huTpP=36/36/35/35").tpmsNone(), "순정 TPMS 있으면 숨기지 않음");
+            eq("40.0", VehicleState.parse("v=1;obdTpFl=40.0;huTpP=36/36/35/35").v.get("obdTpFl"), "OBD 값 먼저");
             eq("[운전석 열선2, 조수석 통풍1]", VehicleState.parse("v=1;datcFan=2;drvSeat=7;astSeat=3;rlSeat=2").seatHeat().toString(), "공조 팝업 시트 (1.0.3)");
             eq("A/C · 풍량 2 · 발 · 외기 · 23°", VehicleState.parse("v=1;datcFan=2;datcMode=3;datcAc=1;datcIntake=2;datcDrT=23.0;drvSeat=7").climate(), "공조 팝업에 시트 없음 (1.3.8)");
             eq("스포츠", VehicleState.parse("v=1;dm=1;dmBcm=0;dmCur=1").driveMode(), "드라이브 모드 dm 우선 (1.2.5)");

@@ -38,7 +38,38 @@ public final class VehicleState {
         }
         VehicleState s = new VehicleState(t);
         s.v.putAll(m);
+        s.headUnitTpms();
         return s;
+    }
+
+    /**
+     * 1.4.4: OBD 로 TPMS 를 못 받는 차(가솔린 LX2 로그 2026-12-16: 7A0·770·7DF 의 22 C00B·C002 모두 NO DATA)는
+     * 헤드유닛이 CAN 으로 직접 받는 순정 값 huTpP (getTpmsPress, "앞왼/앞오/뒤왼/뒤오") 로 타이어 칸을 채웁니다.
+     * 단위는 값 크기로 고릅니다: 넷 다 15~70 이면 psi, 100~483 이면 kPa. 그 밖(0 = 센서 값 없음 등)은 쓰지 않습니다.
+     * 순정 온도(huTpT)는 단위 확인 전이라 쓰지 않습니다. OBD 값이 있으면 OBD 를 먼저 씁니다.
+     */
+    void headUnitTpms() {
+        if (v.get("obdTpFl") != null) return;
+        String raw = v.get("huTpP");
+        if (raw == null) return;
+        String[] w = raw.split("/");
+        if (w.length < 4) return;
+        double[] p = new double[4];
+        boolean psi = true, kpa = true;
+        try {
+            for (int k = 0; k < 4; k++) {
+                p[k] = Double.parseDouble(w[k].trim());
+                if (p[k] < 15 || p[k] > 70) psi = false;
+                if (p[k] < 100 || p[k] > 483) kpa = false;
+            }
+        } catch (Throwable e) {
+            return;
+        }
+        if (!psi && !kpa) return;
+        String[] key = {"Fl", "Fr", "Rl", "Rr"};
+        for (int k = 0; k < 4; k++)
+            v.put("obdTp" + key[k], String.format(java.util.Locale.US, "%.1f", psi ? p[k] : p[k] / 6.895));
+        v.put("tpmsSrc", "hu");
     }
 
     public boolean isFresh(long now) {
@@ -504,7 +535,7 @@ public final class VehicleState {
     /** 위젯 칸 버튼 (1.0.4): 설정에서 OBD 연결을 끄면 "○ OBD 꺼짐", 아니면 "● OBD 켜짐". */
     /** 1.2.4: OBD 가 TPMS 후보 경로를 모두 시험했는데 아무도 답하지 않은 차 (obdTpmsVia=none). 이때 TPMS 항목을 숨깁니다. */
     public boolean tpmsNone() {
-        return "none".equals(v.get("obdTpmsVia"));
+        return "none".equals(v.get("obdTpmsVia")) && !"hu".equals(v.get("tpmsSrc"));
     }
 
     /** TPMS 를 답한 경로 ("7A0 C00B" 등) 를 찾은 차. */

@@ -1,3 +1,9 @@
+## 5W AA/CarPlay Widget 1.4.4
+
+**TPMS from the head unit when OBD has none (순정 TPMS 사용).** On some cars no module answers the TPMS request over OBD (a gasoline Palisade log: 7A0, 770 and 7DF all answered NO DATA to 22 C00B and 22 C002). The widget now fills the tyre pressure cell from the head unit's own TPMS values (`getTpmsPress`, front-left / front-right / rear-left / rear-right) when OBD gives none. The unit is chosen from the size of the values (15–70 = psi, 100–483 = kPa); zeros and other values are ignored, and OBD values still win when present. The tyre items are no longer hidden on such cars once head-unit values arrive. Tyre temperature from the head unit is not used yet (unit unconfirmed).
+
+OBD 로 TPMS 가 안 나오는 차(가솔린 팰리세이드 로그: 모든 경로 NO DATA)는 헤드유닛이 직접 받는 순정 TPMS 값으로 공기압 칸을 채웁니다. 값 크기로 psi·kPa 를 고르고, OBD 값이 있으면 OBD 를 먼저 씁니다.
+
 ## 5W AA/CarPlay Widget 1.4.3
 
 **디지털 칩 글자 잘림 수정 / Digital chips no longer clip values**
