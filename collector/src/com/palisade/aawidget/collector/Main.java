@@ -200,7 +200,7 @@ public class Main {
     /** 시동이 꺼져 손을 뗀 상태 (park). */
     static volatile boolean parked;
     static final long PARK_AFTER_MS = 10000L;
-    static final long PARK_POLL_MS = 10000L;
+    static final long PARK_POLL_MS = 3000L;
     /** 위젯이 읽는 동안의 조회 주기 (1.0.3: 1초 → 0.5초, 사용자 요청). */
     static final long ACTIVE_POLL_MS = 500L;
     /** 1.0.3: 빨리 바뀌는 값만 0.2초마다 읽습니다. 나머지는 세 번에 한 번 (0.6초). */
@@ -406,11 +406,20 @@ public class Main {
                     Thread.sleep(PARK_POLL_MS);
                     continue;
                 }
-                // 1.4.4: 순정 서비스 다시 붙기를 실제 시간 1분마다 확인합니다.
-                // (예전엔 300번 돌 때마다라, 쉬는 중(5초 간격)엔 최대 25분 동안 공조 알림이 끊겼습니다.)
+                // 1.4.4: 순정 서비스 알림 연결은 끊기면 바로(linkToDeath) 다시 붙고, 2초마다도 확인합니다.
+                // 조회 메서드 전체 다시 찾기는 1분마다. (예전엔 300번 돌 때마다라 최대 25분 끊겼습니다.)
                 if (tick == 0 || now - lastBind >= 60000L) {
                     lastBind = now;
+                    lastLive = now;
+                    rebindLive = false;
                     bind();
+                } else if (rebindLive || now - lastLive >= 2000L) {
+                    lastLive = now;
+                    rebindLive = false;
+                    try {
+                        Class.forName("com.palisade.aawidget.collector.Live").getDeclaredMethod("ensure").invoke(null);
+                    } catch (Throwable ignored) {
+                    }
                 }
                 // 1.0.3: 속도·기어·페달·조향은 0.2초마다, 나머지는 0.6초마다 (사용자 요청)
                 boolean kicked = Main.kicked;
@@ -433,7 +442,7 @@ public class Main {
                 // 상태 창이 30초 넘게 안 읽으면(안드로이드 오토를 안 쓰는 중) 천천히 읽습니다.
                 boolean idle = System.currentTimeMillis() - lastClient > 30000L;
                 synchronized (KICK) {
-                    if (!Main.kicked) KICK.wait(idle ? 5000 : FAST_POLL_MS);
+                    if (!Main.kicked) KICK.wait(idle ? 1000 : FAST_POLL_MS);
                 }
             }
         } catch (Throwable t) {
@@ -560,7 +569,8 @@ public class Main {
     }
 
     /** 한 키만 읽습니다 (시동 꺼진 동안 쓰는 가벼운 읽기). 알림 등록·logcat·OBD 는 건드리지 않습니다. */
-    static long lastBind;
+    static long lastBind, lastLive;
+    static volatile boolean rebindLive;
     static long lastBindReads;
 
     static void pollKey(String key) {
