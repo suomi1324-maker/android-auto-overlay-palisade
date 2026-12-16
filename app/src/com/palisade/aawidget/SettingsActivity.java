@@ -1305,8 +1305,8 @@ public class SettingsActivity extends Activity {
         LinearLayout cam = card(popupBox, 2, "단속 카메라", "순정 내비 · 카메라 앞, 구간단속 안에서만", popupSwitch(OverlayService.K_CAM_POP, true));
         addStepRow(cam, "크기", OverlayService.CAM_POP_N);
         // 공조
-        if (PERSONAL_SIGNALS) // 1.2.9 개인빌드
-            addPosRows(card(popupBox, 2, "방향지시등 · 비상등", "켜지면 방향 화살표가 깜빡입니다 (조회만)", popupSwitch(OverlayService.K_TURN_POP, true)), "turn");
+        // 1.4.6: 비상등 팝업 (순정 BCM 알림, 시험)
+        addPosRows(card(popupBox, 2, "비상등 (시험)", "비상등을 켜면 양쪽 화살표가 깜빡입니다", popupSwitch(OverlayService.K_TURN_POP, true)), "turn");
         LinearLayout ac = card(popupBox, 2, "공조", "풍량 · 바람 방향 · AUTO · A/C 가 바뀌면 4초", popupSwitch(OverlayService.K_AC_POP, true));
         final boolean personal = PERSONAL_SIGNALS;
         final int lay = prefs.getInt(OverlayService.K_AC_LAYOUT, personal ? 1 : 0);
@@ -1916,7 +1916,7 @@ public class SettingsActivity extends Activity {
 
     static String seatRaw(VehicleState s) {
         StringBuilder sb = new StringBuilder("시트·공조 원값:");
-        String[] keys = {"huTpP", "huTpT", "huTpType", "huTpWp", "drvSeat", "astSeat", "vrDrvSeat", "vrDrvOpt", "vrAstSeat", "vrAstOpt", "seatEvDr", "seatEvAs", "seatWarmUsm",
+        String[] keys = {"lampSt", "huTpP", "huTpT", "huTpType", "huTpWp", "drvSeat", "astSeat", "vrDrvSeat", "vrDrvOpt", "vrAstSeat", "vrAstOpt", "seatEvDr", "seatEvAs", "seatWarmUsm",
                 "vr5", "vr6", "vr7", "vr8", "vr9", "vr10", "vr11", "vr12", "vr13", "vr22", "vr41", "vr42", "vr43"};
         for (String k : keys) {
             String v = s.v.get(k);
@@ -1925,6 +1925,8 @@ public class SettingsActivity extends Activity {
         for (java.util.Map.Entry<String, String> e : new java.util.TreeMap<String, String>(s.v).entrySet()) {
             if (e.getKey().startsWith("dz")) sb.append(' ').append(e.getKey().substring(2)).append('=').append(e.getValue());
         }
+        String lp = s.v.get("lampSt");
+        sb.append("\n램프 원값 (미등, 전조등, 안개등, 비상등): ").append(lp == null ? "아직 안 옴" : lp);
         String chg = s.v.get("chg");
         sb.append("\n공조 조회 중 바뀐 번호: ").append(chg == null ? "아직 없음" : chg.replace("|", ", "));
         return sb.toString();
