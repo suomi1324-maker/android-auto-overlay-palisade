@@ -74,6 +74,18 @@ final class Live {
                     if (!m.getName().equals(w[1])) continue;
                     if (register(proxy, m, w)) {
                         registered.put(id, b);
+                        final String did = id;
+                        final IBinder fb = b;
+                        try { // 1.4.4: 순정 서비스가 죽으면 바로 알고 다시 붙습니다.
+                            b.linkToDeath(new IBinder.DeathRecipient() {
+                                public void binderDied() {
+                                    if (registered.get(did) == fb) registered.remove(did);
+                                    Main.rebindLive = true;
+                                    Main.kick();
+                                }
+                            }, 0);
+                        } catch (Throwable ignored) {
+                        }
                         break;
                     }
                 }
