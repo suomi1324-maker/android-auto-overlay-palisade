@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit;
  */
 public class Main {
 
-    static final String VERSION = "1.4.3";
+    static final String VERSION = "1.4.4";
     static final int DIAG_PORT = 47821;
     static final int EVENT_PORT = 47822; // 설정 화면의 "이벤트 기록": 순정 서비스 알림을 3분 동안 기록
     static final int PORT = 47820;
@@ -406,7 +406,12 @@ public class Main {
                     Thread.sleep(PARK_POLL_MS);
                     continue;
                 }
-                if (tick % 300 == 0) bind(); // 순정 서비스가 재시작됐을 때 다시 붙습니다 (0.2초 × 300 = 1분).
+                // 1.4.4: 순정 서비스 다시 붙기를 실제 시간 1분마다 확인합니다.
+                // (예전엔 300번 돌 때마다라, 쉬는 중(5초 간격)엔 최대 25분 동안 공조 알림이 끊겼습니다.)
+                if (tick == 0 || now - lastBind >= 60000L) {
+                    lastBind = now;
+                    bind();
+                }
                 // 1.0.3: 속도·기어·페달·조향은 0.2초마다, 나머지는 0.6초마다 (사용자 요청)
                 boolean kicked = Main.kicked;
                 Main.kicked = false;
@@ -555,6 +560,7 @@ public class Main {
     }
 
     /** 한 키만 읽습니다 (시동 꺼진 동안 쓰는 가벼운 읽기). 알림 등록·logcat·OBD 는 건드리지 않습니다. */
+    static long lastBind;
     static long lastBindReads;
 
     static void pollKey(String key) {

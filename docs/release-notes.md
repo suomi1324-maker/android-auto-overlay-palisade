@@ -1,3 +1,9 @@
+## 5W AA/CarPlay Widget 1.4.4
+
+**Climate values come back within a minute**
+- 공조 값(순정 공조 서비스 알림)이 끊겼을 때 다시 붙는 확인을 실제 시간 1분마다 합니다. 예전에는 위젯 화면을 안 볼 때 최대 25분 동안 공조가 안 뜰 수 있었습니다.
+- The collector now re-attaches to the stock services every 60 seconds of real time. Before, it counted loop turns, so while idle it could take up to 25 minutes and climate values stopped showing.
+
 ## 5W AA/CarPlay Widget 1.4.3
 
 **디지털 칩 글자 잘림 수정 / Digital chips no longer clip values**
