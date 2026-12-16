@@ -1,8 +1,14 @@
-## 5W AA/CarPlay Widget 1.4.4
+## 5W AA/CarPlay Widget 1.4.5
 
 **TPMS from the head unit when OBD has none (순정 TPMS 사용).** On some cars no module answers the TPMS request over OBD (a gasoline Palisade log: 7A0, 770 and 7DF all answered NO DATA to 22 C00B and 22 C002). The widget now fills the tyre pressure cell from the head unit's own TPMS values (`getTpmsPress`, front-left / front-right / rear-left / rear-right) when OBD gives none. The unit is chosen from the size of the values (15–70 = psi, 100–483 = kPa); zeros and other values are ignored, and OBD values still win when present. The tyre items are no longer hidden on such cars once head-unit values arrive. Tyre temperature from the head unit is not used yet (unit unconfirmed).
 
 OBD 로 TPMS 가 안 나오는 차(가솔린 팰리세이드 로그: 모든 경로 NO DATA)는 헤드유닛이 직접 받는 순정 TPMS 값으로 공기압 칸을 채웁니다. 값 크기로 psi·kPa 를 고르고, OBD 값이 있으면 OBD 를 먼저 씁니다.
+
+**Faster reconnect and refresh**
+- 순정 서비스(공조 등) 알림 연결이 끊기면 바로 알아채 다시 붙고, 2초마다도 확인합니다. 예전에는 위젯 화면을 안 볼 때 최대 25분 동안 공조가 안 뜰 수 있었습니다.
+- 위젯 화면을 안 볼 때도 1초마다 값을 읽고(예전 5초), 시동 꺼짐 뒤 다시 켜짐도 3초 안에 알아챕니다(예전 10초).
+- The collector now notices a dropped stock-service link at once (binder death) and re-attaches, with a 2-second check as backup. Before, it could take up to 25 minutes while idle and climate values stopped showing.
+- Idle polling is now 1 s (was 5 s) and ignition-on is detected within 3 s (was 10 s).
 
 ## 5W AA/CarPlay Widget 1.4.3
 
