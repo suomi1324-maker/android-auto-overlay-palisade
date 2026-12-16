@@ -1,4 +1,6 @@
-# 5W AA/CarPlay Widget
+# 5W AA/CarPlay Widget — 팰리세이드 안드로이드오토·카플레이 OBD2 · DPF · TPMS 위젯
+
+**키워드:** 안드로이드오토, 카플레이, OBD2, ELM327 블루투스, DPF 매연·재생 알림, TPMS 타이어 공기압, 공조 팝업, 드라이브 모드, 경고등, 디젤, 현대, 기아, 팰리세이드 LX2, 5W 헤드유닛, 네메시스(NEMESIS)
 
 [English](README.md) · **한국어**
 
