@@ -1,4 +1,6 @@
-# 5W AA/CarPlay Widget
+# 5W AA/CarPlay Widget — Hyundai Palisade OBD2 · DPF · TPMS widget for Android Auto & CarPlay
+
+**Keywords:** Android Auto, CarPlay, OBD2, ELM327 Bluetooth, DPF soot / regeneration alert, TPMS tyre pressure, climate popup, drive mode, warning lights, diesel, Hyundai, Kia, Palisade LX2, Gen5W head unit, NEMESIS
 
 **English** · [한국어](README.ko.md)
 
