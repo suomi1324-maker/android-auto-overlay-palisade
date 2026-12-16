@@ -1,3 +1,9 @@
+## 5W AA/CarPlay Widget 1.4.6
+
+**Hazard light popup (test)**
+- 비상등을 켜면 화면에 양쪽 화살표가 깜빡이는 팝업이 뜹니다. 순정 BCM 램프 알림(미등·전조등·안개등·비상등)을 받고, 원래 값은 설정 → 점검·진단에서 볼 수 있습니다. 좌·우 방향지시등은 헤드유닛에 신호가 오지 않아 지원하지 않습니다.
+- Turning on the hazard lights shows a blinking popup. It uses the stock BCM lamp notification (tail, head, fog, hazard); the raw values are shown in Settings → Diagnostics. Left/right turn signals are not sent to the head unit, so they are not supported.
+
 ## 5W AA/CarPlay Widget 1.4.5
 
 **TPMS from the head unit when OBD has none (순정 TPMS 사용).** On some cars no module answers the TPMS request over OBD (a gasoline Palisade log: 7A0, 770 and 7DF all answered NO DATA to 22 C00B and 22 C002). The widget now fills the tyre pressure cell from the head unit's own TPMS values (`getTpmsPress`, front-left / front-right / rear-left / rear-right) when OBD gives none. The unit is chosen from the size of the values (15–70 = psi, 100–483 = kPa); zeros and other values are ignored, and OBD values still win when present. The tyre items are no longer hidden on such cars once head-unit values arrive. Tyre temperature from the head unit is not used yet (unit unconfirmed).
