@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- CH340/CH341 (형 ESP32 보드 USB칩) -->
+    <usb-device vendor-id="6790" product-id="29987" />  <!-- 0x1A86 / 0x7523 -->
+    <!-- CP2102 (혹시 다른 ESP32 보드) -->
+    <usb-device vendor-id="4292" product-id="60000" />  <!-- 0x10C4 / 0xEA60 -->
+</resources>
