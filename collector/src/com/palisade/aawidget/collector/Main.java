@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit;
  */
 public class Main {
 
-    static final String VERSION = "1.4.6";
+    static final String VERSION = "1.4.7";
     static final int DIAG_PORT = 47821;
     static final int EVENT_PORT = 47822; // 설정 화면의 "이벤트 기록": 순정 서비스 알림을 3분 동안 기록
     static final int PORT = 47820;
@@ -151,6 +151,7 @@ public class Main {
         Method m;
         Object target;
         boolean dead;
+        long deadAt; // 1.4.7: 시간 초과로 멈춘 때. 5초 뒤 다시 시도합니다.
         String value;
     }
 
@@ -209,6 +210,11 @@ public class Main {
             "speed", "pgsP", "pgsR", "pgsN", "park", "accel", "steer", "longAcc",
             "dmCur")); // 1.3.5: 드라이브 모드도 0.2초마다 (0.6초 → 0.2초, 형 "반응이 느려")
 
+    static boolean fastUnbound() {
+        for (Read r : reads) if (FAST.contains(r.key) && (r.m == null || r.target == null || r.dead)) return true;
+        return false;
+    }
+
     static void pollFast() {
         for (Read r : reads) if (FAST.contains(r.key)) pollRead(r);
     }
@@ -245,7 +251,39 @@ public class Main {
         }
     }
 
+    /** 1.4.7: 마지막 드라이브 모드를 파일에 남겨, 헤드유닛이 다시 켜진 직후 조회값이 15(값 없음)여도 바로 보여 줍니다. */
+    static final File DM_FILE = new File(STATE_DIR, "dm.txt");
+    static String dmSaved;
+    static boolean dmLoaded;
+
+    static void loadDriveMode() {
+        if (dmLoaded) return;
+        dmLoaded = true;
+        try {
+            java.io.BufferedReader br = new java.io.BufferedReader(new java.io.FileReader(DM_FILE));
+            String v = br.readLine();
+            br.close();
+            if (okMode(v)) {
+                dmSaved = v.trim();
+                if (dmLast == null) dmLast = dmSaved;
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    static void saveDriveMode(String v) {
+        if (!okMode(v) || v.equals(dmSaved)) return;
+        dmSaved = v;
+        try {
+            java.io.FileWriter w = new java.io.FileWriter(DM_FILE);
+            w.write(v + "\n");
+            w.close();
+        } catch (Throwable ignored) {
+        }
+    }
+
     static String driveModeNow() {
+        loadDriveMode();
         String cur = null, bcm = null, ev = null;
         for (Read r : reads) if (r.key.equals("dmCur")) cur = r.value;
         try {
@@ -265,7 +303,9 @@ public class Main {
         // 1.3.5: BCM 알림(dmBcm)은 번호 체계가 다릅니다 (순정 BCMConstants.DriveMode: 1 NORMAL, 2 SPORT, 3 ECO, 4 SNOW).
         //   위젯 이름표는 getIndividualDriveMode 체계(0 컴포트, 1 스포츠, 2 에코, 5 스마트)라, 섞으면 스포츠로 바꿨는데
         //   에코로 뜨는 식으로 틀렸습니다 (형: "될 때도 있고 안 될 때도 있고"). 같은 체계인 조회값과 순정 알림(dmEv)만 씁니다.
-        return pickDriveMode(cur, null);
+        String dm = pickDriveMode(cur, null);
+        saveDriveMode(dm);
+        return dm;
     }
 
     static String pickDriveMode(String cur, String bcm) {
@@ -397,6 +437,8 @@ public class Main {
                     if (!offNow()) {
                         parked = false;
                         offSince = 0;
+                        for (Read r : reads) r.dead = false; // 1.4.7: 시동 켜지면 모든 조회 다시 시도
+                        dmCurSeen = null; // 1.4.7: 시동 뒤 첫 조회값을 바로 씁니다
                         System.err.println("aawidget: ignition on, resuming");
                         tick = 0;
                         continue;
@@ -415,6 +457,11 @@ public class Main {
                     bind();
                 } else if (rebindLive || now - lastLive >= 2000L) {
                     lastLive = now;
+                    // 1.4.7: 드라이브 모드 등 빠른 조회가 끊겨 있으면 1분 기다리지 않고 5초 안에 다시 찾습니다.
+                    if (now - lastBindReads >= 5000L && fastUnbound()) {
+                        lastBindReads = now;
+                        bindReads();
+                    }
                     rebindLive = false;
                     try {
                         Class.forName("com.palisade.aawidget.collector.Live").getDeclaredMethod("ensure").invoke(null);
@@ -500,7 +547,7 @@ public class Main {
         List<Read> all = new ArrayList<Read>(reads);
         all.addAll(scan);
         for (Read r : all) {
-            if (r.m != null && r.target != null) continue;
+            if (r.m != null && r.target != null && !r.dead) continue;
             try {
                 if (!proxies.containsKey(r.service)) {
                     IBinder b = getService(r.service);
@@ -591,6 +638,9 @@ public class Main {
     }
 
     static void pollRead(final Read r) {
+        // 1.4.7: 시간 초과(시동 직후 순정 서비스가 바쁠 때)로 멈춘 조회는 5초 뒤 다시 시도합니다.
+        //   예전엔 한 번 멈추면 수집기가 다시 뜰 때까지 영영 안 읽어서, 재시동 뒤 드라이브 모드가 안 떴습니다.
+        if (r.dead && System.currentTimeMillis() - r.deadAt >= 5000L) r.dead = false;
         if (r.m == null || r.dead) {
             r.value = null;
             return;
@@ -615,6 +665,7 @@ public class Main {
             worker.shutdownNow();
             worker = newWorker();
             r.dead = true;
+            r.deadAt = System.currentTimeMillis();
             r.value = null;
         } catch (Throwable t) {
             // 서비스가 죽었으면 다음 bind() 때 다시 붙습니다.

@@ -47,6 +47,17 @@ public class HostTest {
             eq("1", Main.pickDriveMode("0", "1"), "모드: 알림이 바뀌면 알림");
             eq("2", Main.pickDriveMode("2", "1"), "모드: 조회값이 바뀌면 조회값");
             eq("2", Main.pickDriveMode("15", "-1"), "모드: 둘 다 값 없음이면 마지막 값 유지");
+            { // 1.4.7: 시간 초과로 멈춘 조회는 5초 뒤 다시 시도
+                Main.Read r = new Main.Read();
+                r.dead = true;
+                r.deadAt = System.currentTimeMillis() - 6000L;
+                Main.pollRead(r);
+                eq("false", String.valueOf(r.dead), "멈춘 조회 5초 뒤 다시 시도 (1.4.7)");
+                r.dead = true;
+                r.deadAt = System.currentTimeMillis();
+                Main.pollRead(r);
+                eq("true", String.valueOf(r.dead), "멈춘 조회 5초 전엔 쉼 (1.4.7)");
+            }
             eq("풍량 2 · 내기 · 23°", VehicleState.parse("v=1;datcFan=2;datcIntake=1;datcDrT=23.0").climate(), "내기 = 1 (1.2.3)");
             eq("풍량 2 · 운전석 23° · 동승석 21°", VehicleState.parse("v=1;datcFan=2;datcDrT=23.0;datcPsT=21.0;datcSync=0").climate(), "동승석 온도 (1.2.3)");
             eq("풍량 2 · 운전석 23° · 동승석 23° · SYNC", VehicleState.parse("v=1;datcFan=2;datcDrT=23.0;datcPsT=23.0;datcSync=1").climate(), "SYNC (1.2.3)");
