@@ -1,3 +1,9 @@
+## 5W AA/CarPlay Widget 1.4.7
+
+**Drive mode after restarting the engine**
+- 시동을 껐다 켜면 드라이브 모드가 안 뜨던 문제를 고쳤습니다. 시동 직후 순정 서비스가 늦게 답해 드라이브 모드 조회가 한 번 멈추면 다시 읽지 않던 것을 5초 뒤 다시 시도하게 했고, 시동이 켜지면 모든 조회를 다시 붙입니다. 마지막 모드는 기억해 두었다가 헤드유닛이 새로 켜진 직후에도 바로 보여 줍니다.
+- Fixed the drive mode not showing after the engine is restarted. A drive-mode read that timed out while the head unit was still busy at start-up was never retried; it is now retried after 5 seconds, all reads are re-attached when the ignition comes back, and the last mode is remembered so it shows right after the head unit starts.
+
 ## 5W AA/CarPlay Widget 1.4.6
 
 **Hazard light popup (test)**
