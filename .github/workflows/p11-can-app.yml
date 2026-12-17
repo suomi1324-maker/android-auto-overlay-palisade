@@ -20,6 +20,8 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
+        with:
+          packages: ''   # 폐기된 'tools' 패키지 설치 생략. 플랫폼/빌드툴은 AGP가 자동 다운로드
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.2'
