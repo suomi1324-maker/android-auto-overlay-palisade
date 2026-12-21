@@ -47,6 +47,11 @@ public class HostTest {
             eq("1", Main.pickDriveMode("0", "1"), "모드: 알림이 바뀌면 알림");
             eq("2", Main.pickDriveMode("2", "1"), "모드: 조회값이 바뀌면 조회값");
             eq("2", Main.pickDriveMode("15", "-1"), "모드: 둘 다 값 없음이면 마지막 값 유지");
+            // 1.4.8: 시동 뒤 첫 조회값(순정 초기값)은 기억한 모드를 덮지 않음, 바뀌면 씀
+            Main.dmLast = "1"; Main.dmIgnOn(System.currentTimeMillis());
+            eq("1", Main.pickDriveMode("0", null), "재시동: 첫 조회값은 기준만 (1.4.8)");
+            eq("1", Main.pickDriveMode("0", null), "재시동: 같은 값이면 기억한 모드 유지 (1.4.8)");
+            eq("2", Main.pickDriveMode("2", null), "재시동 뒤 모드 바꾸면 바뀐 모드 (1.4.8)");
             { // 1.4.7: 시간 초과로 멈춘 조회는 5초 뒤 다시 시도
                 Main.Read r = new Main.Read();
                 r.dead = true;
