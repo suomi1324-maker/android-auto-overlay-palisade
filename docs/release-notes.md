@@ -1,3 +1,9 @@
+## 5W AA/CarPlay Widget 1.4.8
+
+**Drive mode kept across engine restarts**
+- 시동을 껐다 켜도 끄기 전 마지막 드라이브 모드를 그대로 보여 줍니다. 시동 직후 순정 서비스가 주는 초기값은 기준으로만 두고, 다이얼로 모드를 바꾸면 그때 바뀐 모드로 바뀝니다.
+- The drive mode shown before the engine was switched off is kept after a restart. The stock service's start-up value is only used as a baseline; the display changes when the mode is actually changed.
+
 ## 5W AA/CarPlay Widget 1.4.7
 
 **Drive mode after restarting the engine**

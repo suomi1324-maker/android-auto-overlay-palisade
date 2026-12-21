@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit;
  */
 public class Main {
 
-    static final String VERSION = "1.4.7";
+    static final String VERSION = "1.4.8";
     static final int DIAG_PORT = 47821;
     static final int EVENT_PORT = 47822; // 설정 화면의 "이벤트 기록": 순정 서비스 알림을 3분 동안 기록
     static final int PORT = 47820;
@@ -239,6 +239,14 @@ public class Main {
      * 알림이 -1 을 주면 표시가 사라졌습니다 (형 실차: "모드를 바꿔도 들어왔다 안 들어왔다").
      */
     static String dmLast, dmBcmSeen, dmCurSeen, dmEvSeen;
+    /** 1.4.8: 시동이 켜진 뒤 첫 조회값을 기준으로 잡을 차례인지, 순정 알림을 무시하는 시각. */
+    static boolean dmNeedBase = true;
+    static long dmQuietUntil = System.currentTimeMillis() + 15000L;
+
+    static void dmIgnOn(long now) {
+        dmNeedBase = true;
+        dmQuietUntil = now + 15000L;
+    }
 
     /** 1.3.7: the stock drive-mode notification wakes the loop at once instead of waiting for the next tick. */
     static final Object KICK = new Object();
@@ -297,7 +305,8 @@ public class Main {
         // 1.2.5: 순정 드라이브 모드 알림(onIndividualDriveModeChanged)이 바뀌면 그 값을 가장 최근 값으로 씁니다.
         if (okMode(ev) && !ev.trim().equals(dmEvSeen)) {
             dmEvSeen = ev.trim();
-            dmLast = dmEvSeen;
+            // 1.4.8: 시동 직후 15초 동안 오는 알림은 순정 초기값이라 쓰지 않습니다 (형: "시동 끄기 전 마지막 상태로 유지").
+            if (System.currentTimeMillis() >= dmQuietUntil || dmLast == null) dmLast = dmEvSeen;
             System.err.println("aawidget: drive mode event " + dmEvSeen + " at " + System.currentTimeMillis());
         }
         // 1.3.5: BCM 알림(dmBcm)은 번호 체계가 다릅니다 (순정 BCMConstants.DriveMode: 1 NORMAL, 2 SPORT, 3 ECO, 4 SNOW).
@@ -313,7 +322,14 @@ public class Main {
             dmBcmSeen = bcm.trim();
             dmLast = dmBcmSeen;
         }
-        if (okMode(cur) && !cur.trim().equals(dmCurSeen)) {
+        if (okMode(cur) && dmNeedBase) {
+            // 1.4.8: 시동 뒤 첫 조회값은 기준으로만 둡니다. 순정 서비스가 시동 직후엔 실제 모드가 아닌 초기값을 줘서
+            //   1.4.7 은 기억해 둔 모드를 그 값으로 덮어썼습니다. 다이얼을 돌려 값이 바뀌면 그때부터 씁니다.
+            dmNeedBase = false;
+            dmCurSeen = cur.trim();
+            if (dmLast == null) dmLast = dmCurSeen;
+            System.err.println("aawidget: drive mode base " + dmCurSeen + " (showing " + dmLast + ")");
+        } else if (okMode(cur) && !cur.trim().equals(dmCurSeen)) {
             dmCurSeen = cur.trim();
             dmLast = dmCurSeen;
             System.err.println("aawidget: drive mode read " + dmCurSeen + " at " + System.currentTimeMillis());
@@ -438,7 +454,7 @@ public class Main {
                         parked = false;
                         offSince = 0;
                         for (Read r : reads) r.dead = false; // 1.4.7: 시동 켜지면 모든 조회 다시 시도
-                        dmCurSeen = null; // 1.4.7: 시동 뒤 첫 조회값을 바로 씁니다
+                        dmIgnOn(System.currentTimeMillis()); // 1.4.8: 시동 끄기 전 모드 유지
                         System.err.println("aawidget: ignition on, resuming");
                         tick = 0;
                         continue;
