@@ -33,6 +33,9 @@ Seat belt, low fuel, washer fluid, open windows, urea (DEF), tyre pressure, engi
 ### Bluetooth OBD2 values (optional, read-only)
 Boost, fuel rate, intake temperature, instant economy, engine load, throttle, air flow, rail pressure, EGR, ECU voltage, torque, exhaust and DPF temperatures, DPF soot load and differential pressure, distance since regeneration, regeneration count, transmission oil temperature, tyre pressures and temperatures, 12 V battery health and charge, fuel temperature and the engine ECU's gear number.
 
+> 🛒 **Bluetooth OBD2 adapter:** [buy on Coupang](https://coupa.ng/cr7KrS)  
+> _This is a Coupang Partners affiliate link; buying through it earns the developer a small commission, which goes toward equipment for developing this app. (이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다. 이 링크로 구매하시면 개발자에게 소정의 수익이 생기며, 이 수익은 앱 개발 장비 구입에 쓰입니다.)_
+
 - **Tyre pressure** differs between Hyundai and Kia models, so six read-only routes are tried in turn: data IDs `22 C00B` and `22 C002`, each at the BCM (7A0), the IBU (770) and broadcast (7DF). The first route that answers is remembered, so the next start reads it directly. Other manufacturer values (`22` reads) are found the same way; values the car never answers are hidden.
 - **DPF regeneration prediction (diesel)**: the soot level at each of the last three regenerations is learned automatically. When the soot load gets close to that average, you get a voice message, a popup and a warning line ("DPF regeneration soon"). Each of the three can be switched off, and the average can be reset under *Check · Diagnose*.
 

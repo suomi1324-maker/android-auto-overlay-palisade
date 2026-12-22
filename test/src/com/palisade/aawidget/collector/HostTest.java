@@ -33,6 +33,12 @@ public class HostTest {
         {
             VehicleState c = VehicleState.parse("v=1;datcFan=2;datcMode=3;datcAuto=0;datcAc=1;datcIntake=2;datcDrT=23.0;obdHiBeam=0;obdLoBeam=1");
             eq("A/C · 풍량 2 · 발 · 외기 · 23°", c.climate(), "공조 상태 (1.0.3)");
+            // 1.4.4: OBD TPMS 가 없는 차는 헤드유닛 순정 값으로 (psi·kPa 크기로 구분, 0 은 버림)
+            eq("36.0", VehicleState.parse("v=1;huTpP=36/36/35/35").v.get("obdTpFl"), "순정 TPMS psi");
+            eq("35.0", VehicleState.parse("v=1;huTpP=248/248/241/241").v.get("obdTpRr"), "순정 TPMS kPa");
+            eq(null, VehicleState.parse("v=1;huTpP=0/0/0/0").v.get("obdTpFl"), "순정 TPMS 값 없음");
+            eq(false, VehicleState.parse("v=1;obdTpmsVia=none;huTpP=36/36/35/35").tpmsNone(), "순정 TPMS 있으면 숨기지 않음");
+            eq("40.0", VehicleState.parse("v=1;obdTpFl=40.0;huTpP=36/36/35/35").v.get("obdTpFl"), "OBD 값 먼저");
             eq("[운전석 열선2, 조수석 통풍1]", VehicleState.parse("v=1;datcFan=2;drvSeat=7;astSeat=3;rlSeat=2").seatHeat().toString(), "공조 팝업 시트 (1.0.3)");
             eq("A/C · 풍량 2 · 발 · 외기 · 23°", VehicleState.parse("v=1;datcFan=2;datcMode=3;datcAc=1;datcIntake=2;datcDrT=23.0;drvSeat=7").climate(), "공조 팝업에 시트 없음 (1.3.8)");
             eq("스포츠", VehicleState.parse("v=1;dm=1;dmBcm=0;dmCur=1").driveMode(), "드라이브 모드 dm 우선 (1.2.5)");
@@ -41,6 +47,22 @@ public class HostTest {
             eq("1", Main.pickDriveMode("0", "1"), "모드: 알림이 바뀌면 알림");
             eq("2", Main.pickDriveMode("2", "1"), "모드: 조회값이 바뀌면 조회값");
             eq("2", Main.pickDriveMode("15", "-1"), "모드: 둘 다 값 없음이면 마지막 값 유지");
+            // 1.4.8: 시동 뒤 첫 조회값(순정 초기값)은 기억한 모드를 덮지 않음, 바뀌면 씀
+            Main.dmLast = "1"; Main.dmIgnOn(System.currentTimeMillis());
+            eq("1", Main.pickDriveMode("0", null), "재시동: 첫 조회값은 기준만 (1.4.8)");
+            eq("1", Main.pickDriveMode("0", null), "재시동: 같은 값이면 기억한 모드 유지 (1.4.8)");
+            eq("2", Main.pickDriveMode("2", null), "재시동 뒤 모드 바꾸면 바뀐 모드 (1.4.8)");
+            { // 1.4.7: 시간 초과로 멈춘 조회는 5초 뒤 다시 시도
+                Main.Read r = new Main.Read();
+                r.dead = true;
+                r.deadAt = System.currentTimeMillis() - 6000L;
+                Main.pollRead(r);
+                eq("false", String.valueOf(r.dead), "멈춘 조회 5초 뒤 다시 시도 (1.4.7)");
+                r.dead = true;
+                r.deadAt = System.currentTimeMillis();
+                Main.pollRead(r);
+                eq("true", String.valueOf(r.dead), "멈춘 조회 5초 전엔 쉼 (1.4.7)");
+            }
             eq("풍량 2 · 내기 · 23°", VehicleState.parse("v=1;datcFan=2;datcIntake=1;datcDrT=23.0").climate(), "내기 = 1 (1.2.3)");
             eq("풍량 2 · 운전석 23° · 동승석 21°", VehicleState.parse("v=1;datcFan=2;datcDrT=23.0;datcPsT=21.0;datcSync=0").climate(), "동승석 온도 (1.2.3)");
             eq("풍량 2 · 운전석 23° · 동승석 23° · SYNC", VehicleState.parse("v=1;datcFan=2;datcDrT=23.0;datcPsT=23.0;datcSync=1").climate(), "SYNC (1.2.3)");
