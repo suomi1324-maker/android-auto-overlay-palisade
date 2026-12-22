@@ -38,7 +38,38 @@ public final class VehicleState {
         }
         VehicleState s = new VehicleState(t);
         s.v.putAll(m);
+        s.headUnitTpms();
         return s;
+    }
+
+    /**
+     * 1.4.4: OBD 로 TPMS 를 못 받는 차(가솔린 LX2 로그 2026-12-16: 7A0·770·7DF 의 22 C00B·C002 모두 NO DATA)는
+     * 헤드유닛이 CAN 으로 직접 받는 순정 값 huTpP (getTpmsPress, "앞왼/앞오/뒤왼/뒤오") 로 타이어 칸을 채웁니다.
+     * 단위는 값 크기로 고릅니다: 넷 다 15~70 이면 psi, 100~483 이면 kPa. 그 밖(0 = 센서 값 없음 등)은 쓰지 않습니다.
+     * 순정 온도(huTpT)는 단위 확인 전이라 쓰지 않습니다. OBD 값이 있으면 OBD 를 먼저 씁니다.
+     */
+    void headUnitTpms() {
+        if (v.get("obdTpFl") != null) return;
+        String raw = v.get("huTpP");
+        if (raw == null) return;
+        String[] w = raw.split("/");
+        if (w.length < 4) return;
+        double[] p = new double[4];
+        boolean psi = true, kpa = true;
+        try {
+            for (int k = 0; k < 4; k++) {
+                p[k] = Double.parseDouble(w[k].trim());
+                if (p[k] < 15 || p[k] > 70) psi = false;
+                if (p[k] < 100 || p[k] > 483) kpa = false;
+            }
+        } catch (Throwable e) {
+            return;
+        }
+        if (!psi && !kpa) return;
+        String[] key = {"Fl", "Fr", "Rl", "Rr"};
+        for (int k = 0; k < 4; k++)
+            v.put("obdTp" + key[k], String.format(java.util.Locale.US, "%.1f", psi ? p[k] : p[k] / 6.895));
+        v.put("tpmsSrc", "hu");
     }
 
     public boolean isFresh(long now) {
@@ -409,7 +440,7 @@ public final class VehicleState {
             {"timing", "점화 시기 (OBD, 가솔린)", "점화 시기", "0"}, {"fuelPct", "연료 잔량 % (OBD, 가솔린)", "연료 잔량", "0"},
             {"lights", "전조등 상향·하향 (OBD)", "전조등", "0"},
             {"climate", "공조 상태 (풍량·방향·AUTO·A/C)", "공조", "0"}, {"fanLevel", "공조 풍량", "풍량", "0"},
-            {"turnSig", "방향지시등·비상등 (개인빌드, 시험)", "방향지시등", "0"},
+            {"turnSig", "비상등 (시험)", "비상등", "0"},
             // 1.2.9 개인빌드 전용 제어 버튼 (누를 때 한 번만 보냄). 일반 빌드 목록에는 안 나옴.
             // 1.3.3: 공조 제어(에어컨·온도·시트·핸들 열선·김서림) 버튼은 실차에서 안 먹혀 뺐습니다 (형 2026-12-16).
             {"c_hazard", "비상등 켜기/끄기 버튼 (개인빌드)", "", "0"},
@@ -423,28 +454,17 @@ public final class VehicleState {
     static long turnL, turnR;
 
     public String turnSig() {
-        String[] lk = {"x_hs_getLeftFrontLampStatus", "x_hs_getLeftRearLampStatus"};
-        String[] rk = {"x_hs_getRightFrontLampStatus", "x_hs_getRightRearLampStatus"};
-        boolean any = false;
-        long now = System.currentTimeMillis();
-        for (String k : lk) {
-            Integer x = i(k);
-            if (x == null) continue;
-            any = true;
-            if (x == 1) turnL = now;
+        // 1.4.6: 순정 BCM 알림 onLampStatusChanged(미등, 전조등, 안개등, 비상등) 의 4번째 값.
+        // 순정 BCMConstants.LampState: 0 = 꺼짐, 1 = 켜짐. 좌·우 방향지시등은 헤드유닛에 신호가 없습니다.
+        String raw = v.get("lampSt");
+        if (raw == null) return null;
+        String[] p = raw.split(",");
+        if (p.length < 4) return null;
+        try {
+            return (Integer.parseInt(p[3].trim()) & 0xF) != 0 ? "비상등" : "꺼짐";
+        } catch (NumberFormatException e) {
+            return null;
         }
-        for (String k : rk) {
-            Integer x = i(k);
-            if (x == null) continue;
-            any = true;
-            if (x == 1) turnR = now;
-        }
-        if (!any) return null;
-        boolean l = now - turnL < 1200, r = now - turnR < 1200;
-        if (l && r) return "비상등";
-        if (l) return "◀ 좌";
-        if (r) return "우 ▶";
-        return "꺼짐";
     }
 
     public static boolean isCtl(String k) {
@@ -504,7 +524,7 @@ public final class VehicleState {
     /** 위젯 칸 버튼 (1.0.4): 설정에서 OBD 연결을 끄면 "○ OBD 꺼짐", 아니면 "● OBD 켜짐". */
     /** 1.2.4: OBD 가 TPMS 후보 경로를 모두 시험했는데 아무도 답하지 않은 차 (obdTpmsVia=none). 이때 TPMS 항목을 숨깁니다. */
     public boolean tpmsNone() {
-        return "none".equals(v.get("obdTpmsVia"));
+        return "none".equals(v.get("obdTpmsVia")) && !"hu".equals(v.get("tpmsSrc"));
     }
 
     /** TPMS 를 답한 경로 ("7A0 C00B" 등) 를 찾은 차. */
@@ -569,7 +589,7 @@ public final class VehicleState {
     /** 작은 글씨 줄에 쓰는 글자 ("외기 14°"). 값이 없으면 null. fullRangeKm 은 연료 계산용. */
     public String small(String key, int fullRangeKm) {
         if (isCtl(key)) return ctlText(key);
-        if ("turnSig".equals(key)) return turnSig() == null ? null : "방향지시등 " + turnSig();
+        if ("turnSig".equals(key)) return turnSig() == null ? null : "비상등 " + ("비상등".equals(turnSig()) ? "켜짐" : "꺼짐");
         if (isX(key)) return v.get(key) == null ? null : xShort(key) + " " + v.get(key);
         if ("obdToggle".equals(key)) return obdToggle();
         if ("range".equals(key)) return rangeKm() == null ? null : "주행가능 " + range();

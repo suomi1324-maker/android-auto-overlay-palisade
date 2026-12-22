@@ -1,3 +1,33 @@
+## 5W AA/CarPlay Widget 1.4.8
+
+**Drive mode kept across engine restarts**
+- 시동을 껐다 켜도 끄기 전 마지막 드라이브 모드를 그대로 보여 줍니다. 시동 직후 순정 서비스가 주는 초기값은 기준으로만 두고, 다이얼로 모드를 바꾸면 그때 바뀐 모드로 바뀝니다.
+- The drive mode shown before the engine was switched off is kept after a restart. The stock service's start-up value is only used as a baseline; the display changes when the mode is actually changed.
+
+## 5W AA/CarPlay Widget 1.4.7
+
+**Drive mode after restarting the engine**
+- 시동을 껐다 켜면 드라이브 모드가 안 뜨던 문제를 고쳤습니다. 시동 직후 순정 서비스가 늦게 답해 드라이브 모드 조회가 한 번 멈추면 다시 읽지 않던 것을 5초 뒤 다시 시도하게 했고, 시동이 켜지면 모든 조회를 다시 붙입니다. 마지막 모드는 기억해 두었다가 헤드유닛이 새로 켜진 직후에도 바로 보여 줍니다.
+- Fixed the drive mode not showing after the engine is restarted. A drive-mode read that timed out while the head unit was still busy at start-up was never retried; it is now retried after 5 seconds, all reads are re-attached when the ignition comes back, and the last mode is remembered so it shows right after the head unit starts.
+
+## 5W AA/CarPlay Widget 1.4.6
+
+**Hazard light popup (test)**
+- 비상등을 켜면 화면에 양쪽 화살표가 깜빡이는 팝업이 뜹니다. 순정 BCM 램프 알림(미등·전조등·안개등·비상등)을 받고, 원래 값은 설정 → 점검·진단에서 볼 수 있습니다. 좌·우 방향지시등은 헤드유닛에 신호가 오지 않아 지원하지 않습니다.
+- Turning on the hazard lights shows a blinking popup. It uses the stock BCM lamp notification (tail, head, fog, hazard); the raw values are shown in Settings → Diagnostics. Left/right turn signals are not sent to the head unit, so they are not supported.
+
+## 5W AA/CarPlay Widget 1.4.5
+
+**TPMS from the head unit when OBD has none (순정 TPMS 사용).** On some cars no module answers the TPMS request over OBD (a gasoline Palisade log: 7A0, 770 and 7DF all answered NO DATA to 22 C00B and 22 C002). The widget now fills the tyre pressure cell from the head unit's own TPMS values (`getTpmsPress`, front-left / front-right / rear-left / rear-right) when OBD gives none. The unit is chosen from the size of the values (15–70 = psi, 100–483 = kPa); zeros and other values are ignored, and OBD values still win when present. The tyre items are no longer hidden on such cars once head-unit values arrive. Tyre temperature from the head unit is not used yet (unit unconfirmed).
+
+OBD 로 TPMS 가 안 나오는 차(가솔린 팰리세이드 로그: 모든 경로 NO DATA)는 헤드유닛이 직접 받는 순정 TPMS 값으로 공기압 칸을 채웁니다. 값 크기로 psi·kPa 를 고르고, OBD 값이 있으면 OBD 를 먼저 씁니다.
+
+**Faster reconnect and refresh**
+- 순정 서비스(공조 등) 알림 연결이 끊기면 바로 알아채 다시 붙고, 2초마다도 확인합니다. 예전에는 위젯 화면을 안 볼 때 최대 25분 동안 공조가 안 뜰 수 있었습니다.
+- 위젯 화면을 안 볼 때도 1초마다 값을 읽고(예전 5초), 시동 꺼짐 뒤 다시 켜짐도 3초 안에 알아챕니다(예전 10초).
+- The collector now notices a dropped stock-service link at once (binder death) and re-attaches, with a 2-second check as backup. Before, it could take up to 25 minutes while idle and climate values stopped showing.
+- Idle polling is now 1 s (was 5 s) and ignition-on is detected within 3 s (was 10 s).
+
 ## 5W AA/CarPlay Widget 1.4.3
 
 **디지털 칩 글자 잘림 수정 / Digital chips no longer clip values**
