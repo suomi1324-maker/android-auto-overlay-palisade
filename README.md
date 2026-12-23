@@ -6,7 +6,10 @@
 
 A NEMESIS package for the Gen5W head unit (Android 4.4) in the Hyundai Palisade LX2. It draws a **small vehicle status widget on top of Android Auto and CarPlay**, with values from the car's own services and, optionally, a Bluetooth OBD2 adapter.
 
-Current version: **1.4.3** · [Releases](../../releases) · [Installation guide](docs/INSTALL.md) · [Changes](docs/release-notes.md)
+> 🛒 **Bluetooth OBD2 adapter:** [buy on Coupang](https://coupa.ng/cr7KrS)  
+> _This is a Coupang Partners affiliate link; buying through it earns the developer a small commission, which goes toward equipment for developing this app. (이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다. 이 링크로 구매하시면 개발자에게 소정의 수익이 생기며, 이 수익은 앱 개발 장비 구입에 쓰입니다.)_
+
+Current version: **1.4.8** · [Releases](../../releases) · [Installation guide](docs/INSTALL.md) · [Changes](docs/release-notes.md)
 
 ![Digital theme over Android Auto](docs/images/en/preview.png)
 
