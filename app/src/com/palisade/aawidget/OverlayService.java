@@ -83,6 +83,16 @@ public class OverlayService extends Service {
         return Math.max(FONT_MIN, Math.min(FONT_MAX, prefs.getInt(K_FONT_PREFIX + line, 100))) / 100f;
     }
 
+    /** 1.4.9: 높이를 늘렸을 때의 칸 글자 배율까지 곱한 줄별 글씨 크기. 같은 줄의 값은 같은 크기로 커집니다. */
+    private float fz(int line) {
+        return fs(line) * (line == 1 ? zBig : zSmall);
+    }
+
+    /** 이름표는 값만큼 크게 키우지 않습니다. */
+    private float fl(int line) {
+        return fs(line) * Math.min(LABEL_MAX, line == 1 ? zBig : zSmall);
+    }
+
     public static final String K_SIZE = "size";       // 창 크기 % (60~140, 글자·여백이 함께 커지고 작아짐)
     public static final String K_POS_X = "posX";     // 끌어서 옮긴 위치 (왼쪽 위 기준 px, -1 = 모서리 설정 사용)
     public static final String K_POS_Y = "posY";
@@ -274,6 +284,7 @@ public class OverlayService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        CrashLog.install(this);
         wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         startInForeground();
@@ -510,8 +521,9 @@ public class OverlayService extends Service {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
         c.setGravity(theme.labelTop ? Gravity.LEFT : Gravity.CENTER_HORIZONTAL);
-        TextView l = text(14 * fs(1), labelColor, true);
+        TextView l = text(14 * fl(1), labelColor, true);
         l.setText(label);
+        fitLabel(l, label);
         // 값과 이름 모두 칸 폭을 꽉 채우고 가운데 정렬: "DPF" 처럼 짧은 이름도 값의 가운데 아래에 옵니다.
         LinearLayout.LayoutParams fill = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -531,13 +543,13 @@ public class OverlayService extends Service {
         if (theme.digital && !"tpms".equals(key) && !VehicleState.isCtl(key) && !"obdToggle".equals(key)) {
             FuelBar gb = new FuelBar(this);
             gb.setStyle(FuelBar.FLAT, theme.track);
-            LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(Math.min(Math.round(cellW * 0.8f), Math.round(px(110 * fs(1)))), Math.max(2, px(3)));
+            LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(Math.min(Math.round(cellW * 0.8f), Math.round(px(110 * fz(1)))), Math.max(2, px(3)));
             gp.topMargin = px(6);
             gb.setVisibility(View.GONE);
             c.addView(gb, gp);
             gauges.put(key, gb);
             SparkView sv = new SparkView(this);
-            LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(Math.min(Math.round(cellW * 0.8f), Math.round(px(120 * fs(1)))), px(20 * fs(1)));
+            LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(Math.min(Math.round(cellW * 0.8f), Math.round(px(120 * fz(1)))), px(20 * fz(1)));
             sp.topMargin = px(2);
             sv.setVisibility(View.GONE);
             c.addView(sv, sp);
@@ -551,18 +563,19 @@ public class OverlayService extends Service {
             bg.setStroke(Math.max(1, px(theme.strokeW)), theme.stroke);
             c.setBackgroundDrawable(bg);
             c.setPadding(px(14), px(8), px(14), px(8));
-            c.setMinimumWidth(px(130 * fs(1)));
+            c.setMinimumWidth(Math.min(cellW, px(130 * fz(1))));
+            if (tallMode) c.setGravity(Gravity.CENTER);
             return c;
         }
         if (theme.cells == Theme.CELL_RING) { // 링: 고리 안에 값과 이름
             android.widget.FrameLayout f = new android.widget.FrameLayout(this);
-            int d = px(120 * fs(1));
-            RingView rv = new RingView(this, Math.max(3, px(8 * fs(1))), theme.track);
+            int d = ringSize();
+            RingView rv = new RingView(this, Math.max(3, px(8 * fz(1))), theme.track);
             f.addView(rv, new android.widget.FrameLayout.LayoutParams(d, d, Gravity.CENTER_HORIZONTAL));
             f.addView(c, new android.widget.FrameLayout.LayoutParams(d, d, Gravity.CENTER_HORIZONTAL));
             c.setGravity(Gravity.CENTER);
             value.setGravity(Gravity.CENTER);
-            l.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(12 * fs(1)));
+            l.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(12 * fl(1)));
             l.setMaxWidth(Math.round(d * 0.7f));
             l.setEllipsize(android.text.TextUtils.TruncateAt.END);
             rings.put(key, rv);
@@ -586,8 +599,9 @@ public class OverlayService extends Service {
     private View smallCell(TextView value, String label, int line) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        TextView l = text(12 * fs(line), labelColor, true);
+        TextView l = text(12 * fl(line), labelColor, true);
         l.setText(label);
+        fitLabel(l, label);
         l.setEllipsize(android.text.TextUtils.TruncateAt.END);
         value.setGravity(Gravity.CENTER_HORIZONTAL);
         l.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -600,8 +614,10 @@ public class OverlayService extends Service {
             pill.setCornerRadius(px(12));
             c.setBackgroundDrawable(pill);
             c.setPadding(px(6), px(4), px(6), px(5));
-            l.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(11 * fs(line)));
+            l.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(11 * fl(line)));
             value.setTypeface(Typeface.DEFAULT);
+            fitLabel(l, label);
+            if (tallMode) c.setGravity(Gravity.CENTER_VERTICAL);
             c.addView(l, fill);
             c.addView(value, new LinearLayout.LayoutParams(fill));
             if (label.length() > 0) chipLabels.add(l);
@@ -624,6 +640,202 @@ public class OverlayService extends Service {
         return Math.round(Math.max(dm.widthPixels, dm.heightPixels) * Math.min(60, pct) / 100f);
     }
 
+    /** 위젯이 넘지 않을 폭(px) = 미디어 칸 폭. 폭이 "자동"이면 기본 미디어 칸 폭을 씁니다. */
+    int mediaWidth() {
+        int ww = widgetWidth();
+        if (ww > 0) return ww;
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        return Math.round(Math.max(dm.widthPixels, dm.heightPixels) * WIDTH_DEFAULT / 100f);
+    }
+
+    /** 칸이 커지면 이름표도 커지므로 칸 폭을 넘지 않게 줄입니다. */
+    private void fitLabel(TextView l, String label) {
+        if (!tallMode || label.length() == 0) return;
+        float inner = cellW - px(26), w = l.getPaint().measureText(I18n.tw(label));
+        if (w > inner && inner > 0) l.setTextSize(TypedValue.COMPLEX_UNIT_PX, l.getTextSize() * inner / w);
+    }
+
+    /** 버튼·타이어 그림 글자 크기: 높이를 늘려 커져도 칸 폭 안에 둡니다. */
+    private float ctlPx(float size, int line) {
+        float p = px(size * fz(line));
+        return !tallMode || p <= px(size * fs(line)) ? p : Math.min(p, Math.max(px(size * fs(line)), (cellW - px(28)) / 7.6f));
+    }
+
+    private int ringSize() {
+        int d = px(120 * fz(1));
+        return tallMode ? Math.min(d, cellW) : d;
+    }
+
+    // ------------------------------------------------------------ 위젯 높이 (1.4.9)
+    // 폭은 미디어 칸에 묶어 두고 아래로만 늘립니다. 늘어난 만큼 글자를 키우고, 한 줄 칸 수를 줄이는 편이
+    // 글자가 더 커지면 줄을 나눕니다. 남는 높이는 줄 사이에 고르게 나눕니다.
+
+    /** 높이를 정한 상태로 만든 창인지, 칸 글자 배율, 한 줄 칸 수. */
+    private boolean tallMode;
+    private float zBig = 1f, zSmall = 1f;
+    private int perLine = VehicleState.PER_LINE;
+    private String tuneSig;
+    private int tuneNatural;
+    private boolean tuning, touching;
+    private View grip;
+    private static final float TALL_MIN = 0.7f, TALL_MAX = 3f, LABEL_MAX = 1.6f;
+
+    /** 정한 창 높이(px). 0 이면 내용만큼. 창 위쪽 자리에서 화면 아래 끝까지를 넘지 않습니다. */
+    private int targetHeight() {
+        int pct = prefs.getInt(K_HEIGHT_PCT, 0);
+        if (pct <= 0) return 0;
+        int sh = getResources().getDisplayMetrics().heightPixels;
+        int y = winParams == null ? 0 : Math.max(0, winParams.y);
+        return Math.min(Math.round(sh * Math.min(100, pct) / 100f), sh - y);
+    }
+
+    private int cellWidth(int per) {
+        int ww = widgetWidth();
+        int tileGap = theme.cells == Theme.CELL_TILE ? px(8) : theme.cells == Theme.CELL_RING ? px(12) : 0;
+        int max = (mediaWidth() - boxPadH) / per - tileGap;
+        return ww > 0 || tallMode ? max : Math.min(max, px(170 * fs(1)));
+    }
+
+    private int boxPadH;
+
+    private int naturalHeight() {
+        root.measure(View.MeasureSpec.makeMeasureSpec(mediaWidth(), View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        return root.getMeasuredHeight();
+    }
+
+    /** 줄 하나의 재료: 항목 키, 배율 1일 때 값의 폭(px)과 줄 수. */
+    private static final class Row {
+        List<String> keys;
+        float design;
+        int line;
+        float[] width;
+        int[] rows;
+    }
+
+    private List<Row> measureRows(VehicleState s, int full, List<List<String>> lines) {
+        List<Row> out = new java.util.ArrayList<Row>();
+        for (int i = 0; i < lines.size(); i++) {
+            Row r = new Row();
+            r.keys = lines.get(i);
+            r.line = Math.min(3, i + 1);
+            r.design = px((i == 0 ? theme.cells == Theme.CELL_RING ? 26 : 30 : 21) * fs(r.line));
+            r.width = new float[r.keys.size()];
+            r.rows = new int[r.keys.size()];
+            for (int k = 0; k < r.keys.size(); k++) {
+                TextView tv = (i == 0 ? bigValues : smallValues).get(r.keys.get(k));
+                android.graphics.Paint p = new android.graphics.Paint(tv.getPaint());
+                p.setTextSize(r.design);
+                String v = s.big(r.keys.get(k), full);
+                String[] part = I18n.tw(v == null ? "" : v).split("\n");
+                r.width[k] = 1;
+                r.rows[k] = part.length;
+                for (String x : part) r.width[k] = Math.max(r.width[k], p.measureText(x));
+            }
+            out.add(r);
+        }
+        return out;
+    }
+
+    /** 한 줄에 per 칸일 때 값이 칸 안에서 커질 수 있는 배율. 원래도 칸에 겨우 드는 긴 값은 따로 줄어들므로 빼고 봅니다. */
+    private float widthCap(List<Row> rows, int per, boolean big) {
+        if (big && theme.cells == Theme.CELL_RING) return cellWidth(per) / (float) px(120 * fs(1));
+        float inner = cellWidth(per) - px(theme.digital ? 26 : 10), cap = TALL_MAX;
+        for (Row r : rows) {
+            if ((r.line == 1) != big) continue;
+            for (int k = 0; k < r.width.length; k++) {
+                float c = inner / r.width[k];
+                String key = r.keys.get(k);
+                if (c >= 1.1f && !"tpms".equals(key) && !"obdToggle".equals(key) && !VehicleState.isCtl(key)) cap = Math.min(cap, c);
+            }
+        }
+        return cap;
+    }
+
+    /** 칸 수 per, 큰 줄 배율 zb, 작은 줄 배율 zs 일 때 줄들의 높이 어림값. */
+    private float rowsHeight(List<Row> rows, int per, float zb, float zs) {
+        float inner = cellWidth(per) - px(theme.digital ? 26 : 10), sum = 0;
+        for (Row r : rows) {
+            boolean big = r.line == 1;
+            float z = big ? zb : zs, rowMax = 0;
+            float label = px((big ? 14 : 12) * fs(r.line)) * Math.min(LABEL_MAX, z) * 1.18f;
+            float pad = px(big ? (theme.digital ? 14 : theme.cells == Theme.CELL_TILE ? 22 : 6) : theme.digital ? 13 : 4);
+            for (int k = 0; k < r.keys.size(); k++) {
+                String key = r.keys.get(k);
+                float h = Math.min(r.design * z, r.design * inner / r.width[k]) * 1.18f * r.rows[k];
+                boolean btn = "obdToggle".equals(key) || VehicleState.isCtl(key);
+                if (btn || "tpms".equals(key)) {
+                    float t = Math.min(px((big ? 22 : 18) * fs(r.line)) * z, inner / 7.6f);
+                    h = btn ? t * 1.18f + px(20) : t * 4.3f;
+                }
+                h = big && theme.cells == Theme.CELL_RING ? px(120 * fs(1)) * z : h + label + pad;
+                rowMax = Math.max(rowMax, h);
+                if (k % per == per - 1 || k == r.keys.size() - 1) {
+                    sum += rowMax;
+                    rowMax = 0;
+                }
+            }
+        }
+        return sum;
+    }
+
+    /** 보이는 항목·높이가 바뀌었을 때만: 높이에 맞는 칸 수와 글자 배율을 골라 창을 다시 만듭니다. */
+    private void tune(VehicleState s, int full, List<List<String>> lines, String sig, int target) {
+        tuneSig = sig;
+        tuning = true;
+        View old = root;
+        try {
+            List<Row> rows = measureRows(s, full, lines);
+            float over = naturalHeight() - rowsHeight(rows, perLine, zBig, zSmall);
+            int per = VehicleState.PER_LINE;
+            float z = TALL_MIN, best = -1, capB = TALL_MAX, capS = TALL_MAX;
+            for (int c = VehicleState.PER_LINE; c >= 2; c--) {
+                float cb = widthCap(rows, c, true), cs = widthCap(rows, c, false), fit = 0, score = 0;
+                for (float t = TALL_MIN; t <= TALL_MAX + 0.01f; t += 0.05f) {
+                    if (over + rowsHeight(rows, c, Math.min(t, cb), Math.min(t, cs)) > target) break;
+                    fit = t;
+                }
+                if (fit == 0) continue;
+                for (Row r : rows) {
+                    int n = r.keys.size();
+                    float rz = Math.min(fit, r.line == 1 ? cb : cs);
+                    score += n * rz * (n > c && n % c != 0 ? 0.75f : 1f); // 3+1 처럼 빈칸이 남는 배치는 되도록 피함
+                }
+                if (score > best * 1.03f) {
+                    best = score;
+                    per = c;
+                    z = fit;
+                    capB = cb;
+                    capS = cs;
+                }
+            }
+            perLine = per;
+            z = Math.min(z, Math.max(capB, capS));
+            for (int k = 0; k < 4; k++) { // 어림값이 조금 넘치면 줄여서 다시
+                zBig = Math.min(z, capB);
+                zSmall = Math.min(z, capS);
+                buildViews();
+                render();
+                tuneNatural = naturalHeight();
+                if (tuneNatural <= target || z <= TALL_MIN) break;
+                z = Math.max(TALL_MIN, z * Math.min(0.96f, (target - over) / Math.max(1f, tuneNatural - over)));
+            }
+            winParams.height = windowHeight(target);
+            wm.addView(root, winParams);
+            attachDrag(root);
+            keepOnScreen(root);
+            wm.removeView(old);
+        } catch (Throwable t) {
+            root = old; // 새 창을 못 띄우면 다음 새로고침까지 지금 창을 그대로 둡니다
+        } finally {
+            tuning = false;
+        }
+    }
+
+    private int windowHeight(int target) {
+        return Math.min(getResources().getDisplayMetrics().heightPixels, Math.max(target, tuneNatural));
+    }
+
     /** 칸 안에 들어가게 글자를 줄입니다. */
     private void fitCell(TextView tv, String v, float designSize) {
         float base = px(designSize), inner = cellW - px(theme != null && theme.digital ? 26 : 10); // 1.4.3: 칩 여백만큼 더 좁게
@@ -644,13 +856,14 @@ public class OverlayService extends Service {
         box.removeAllViews();
         LinearLayout r = null;
         for (int k = 0; k < keys.size(); k++) {
-            if (k % VehicleState.PER_LINE == 0) {
+            if (k % perLine == 0) {
                 r = new LinearLayout(this);
                 r.setOrientation(LinearLayout.HORIZONTAL);
-                r.setGravity(Gravity.CENTER_HORIZONTAL);
-                box.addView(r);
+                r.setGravity(tallMode ? Gravity.CENTER : Gravity.CENTER_HORIZONTAL);
+                box.addView(r, rowParams());
             }
-            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(theme.digital ? cellW - px(6) : cellW, LinearLayout.LayoutParams.WRAP_CONTENT);
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(theme.digital ? cellW - px(6) : cellW,
+                    tallMode && theme.digital ? LinearLayout.LayoutParams.MATCH_PARENT : LinearLayout.LayoutParams.WRAP_CONTENT);
             if (theme.digital) { // 칩 사이 틈
                 cp.leftMargin = px(3);
                 cp.rightMargin = px(3);
@@ -659,6 +872,22 @@ public class OverlayService extends Service {
             r.addView(cells.get(keys.get(k)), cp);
         }
         return flow;
+    }
+
+    /** 줄 하나: 높이를 정한 창이면 남는 높이를 줄마다 고르게 나눠 갖습니다. */
+    private LinearLayout.LayoutParams rowParams() {
+        return tallMode ? new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                : new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+    }
+
+    /** 줄 묶음이 줄 수만큼 높이를 나눠 갖게 합니다. */
+    private void weigh(LinearLayout box, int count, int per) {
+        if (!tallMode) return;
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) box.getLayoutParams();
+        float w = (count + per - 1) / per;
+        if (lp.weight == w) return;
+        lp.weight = w;
+        box.setLayoutParams(lp);
     }
 
     private void buildViews() {
@@ -695,7 +924,8 @@ public class OverlayService extends Service {
         smallColor = prefs.getBoolean(K_SMALL_WHITE, false) ? 0xFFFFFFFF : mainColor;
         textShadow = alpha < 50 || theme.noBox;
         int bgRgb = theme.bg >= 0 ? theme.bg : BG_COLORS[Math.max(0, Math.min(BG_COLORS.length - 1, prefs.getInt(K_BG_COLOR, 0)))];
-        LinearLayout box = new FitBox(this);
+        FitBox box = new FitBox(this);
+        box.maxWidth = mediaWidth();
         box.setOrientation(LinearLayout.VERTICAL);
         int a8 = (alpha * 255 / 100) << 24;
         if (theme.noBox) {
@@ -706,21 +936,20 @@ public class OverlayService extends Service {
                     ? new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{a8 | bgRgb, a8 | theme.bg2})
                     : new GradientDrawable();
             if (theme.bg2 < 0) bg.setColor(a8 | bgRgb);
-            bg.setCornerRadius(px(Math.min(theme.radius, 200)));
+            bg.setCornerRadius(px(Math.min(theme.radius, tallMode ? 32 : 200)));
             // 완전 투명이면 테두리도 없앱니다.
             if (alpha > 0 && theme.stroke != 0) bg.setStroke(Math.max(1, px(theme.strokeW)), theme.stroke);
             box.setBackgroundDrawable(bg);
         }
         // 칸 폭: 위젯 폭을 정했으면 (폭 - 좌우 여백) / 3, 아니면 고정 칸 폭. 모든 줄이 같은 칸 폭을 씁니다.
         int ww = widgetWidth();
-        int padH = box.getPaddingLeft() + box.getPaddingRight();
-        int tileGap = theme.cells == Theme.CELL_TILE ? px(8) : theme.cells == Theme.CELL_RING ? px(12) : 0;
-        cellW = ww > 0 ? (ww - padH) / VehicleState.PER_LINE - tileGap : px(170 * fs(1));
-        if (ww > 0) box.setMinimumWidth(ww);
+        int padH = boxPadH = box.getPaddingLeft() + box.getPaddingRight();
+        cellW = cellWidth(perLine);
+        if (ww > 0 || tallMode) box.setMinimumWidth(mediaWidth());
         if (theme.digital && alpha > 0) { // 1.4.0: 위쪽 빛 줄 (드라이브 모드 색)
             glowLine = new View(this);
             // 1.4.1: 음수 여백이 위젯 폭을 화면 전체로 늘려 칸이 다 겹쳤습니다 (형 실차 사진). 여백 안에서만 그립니다.
-            LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(ww > 0 ? ww - box.getPaddingLeft() - box.getPaddingRight()
+            LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(ww > 0 || tallMode ? mediaWidth() - padH
                     : LinearLayout.LayoutParams.MATCH_PARENT, Math.max(2, px(2)));
             gl.bottomMargin = px(4);
             box.addView(glowLine, gl);
@@ -763,6 +992,7 @@ public class OverlayService extends Service {
         // 화면보다 길면 자르지 않고 두 줄로 접습니다.
         compactLine.setSingleLine(false);
         compactLine.setMaxLines(4);
+        compactLine.setMaxWidth(mediaWidth() - padH);
         box.addView(compactLine);
 
         fullBox = new LinearLayout(this);
@@ -771,7 +1001,7 @@ public class OverlayService extends Service {
         bigCells.clear();
         bigFlow = null;
         for (String[] it : VehicleState.VALUES) {
-            TextView v = text((theme.cells == Theme.CELL_RING ? 26 : 30) * fs(1), mainColor, true);
+            TextView v = text((theme.cells == Theme.CELL_RING ? 26 : 30) * fz(1), mainColor, true);
             if (twoLine(it[0])) twoLines(v);
             bigValues.put(it[0], v);
             bigCells.put(it[0], cell(it[0], v, it[2]));
@@ -801,19 +1031,19 @@ public class OverlayService extends Service {
         flow2 = null;
         flow3 = null;
         for (String[] it : VehicleState.VALUES) {
-            TextView v2 = text(21 * fs(2), smallColor, true);
+            TextView v2 = text(21 * fz(2), smallColor, true);
             if (twoLine(it[0])) twoLines(v2);
             smallValues.put(it[0], v2);
             smallCells2.put(it[0], smallCell(v2, it[2], 2));
-            TextView v3 = text(21 * fs(3), smallColor, true);
+            TextView v3 = text(21 * fz(3), smallColor, true);
             if (twoLine(it[0])) twoLines(v3);
             smallValues3.put(it[0], v3);
             smallCells3.put(it[0], smallCell(v3, it[2], 3));
-            TextView v4 = text(21 * fs(3), smallColor, true);
+            TextView v4 = text(21 * fz(3), smallColor, true);
             if (twoLine(it[0])) twoLines(v4);
             smallValues4.put(it[0], v4);
             smallCells4.put(it[0], smallCell(v4, it[2], 3));
-            TextView v5 = text(21 * fs(3), smallColor, true);
+            TextView v5 = text(21 * fz(3), smallColor, true);
             if (twoLine(it[0])) twoLines(v5);
             smallValues5.put(it[0], v5);
             smallCells5.put(it[0], smallCell(v5, it[2], 3));
@@ -836,7 +1066,7 @@ public class OverlayService extends Service {
         fullBox.addView(line5Box);
         warn = text(18 * fs(4), theme.warnPill ? 0xFFFEF3C7 : 0xFFF59E0B, true);
         wrap(warn);
-        if (ww > 0) warn.setMaxWidth(ww - padH);
+        warn.setMaxWidth(mediaWidth() - padH);
         warn.setGravity(Gravity.CENTER_HORIZONTAL);
         if (theme.warnPill) { // 타일: 경고는 주황 바탕
             GradientDrawable wb = new GradientDrawable();
@@ -864,12 +1094,25 @@ public class OverlayService extends Service {
         pager.addView(pageLabel);
         pager.addView(next);
         fullBox.addView(pager);
-        box.addView(fullBox);
-
+        box.addView(fullBox, rowParams());
 
         status = text(15, labelColor, false);
         status.setGravity(Gravity.CENTER_HORIZONTAL);
         box.addView(status);
+
+        // 아래 끝 손잡이: 여기를 잡고 내리면 위젯이 아래로 길어집니다 (잡는 자리는 GRIP_ZONE, attachDrag).
+        grip = new View(this);
+        GradientDrawable gg = new GradientDrawable();
+        gg.setColor((mainColor & 0x00FFFFFF) | 0x59000000);
+        gg.setCornerRadius(px(3));
+        grip.setBackgroundDrawable(gg);
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(px(64), Math.max(3, px(4)));
+        gp.topMargin = px(10);
+        // 폭이 정해진 것을 창에 바로 넣으면 폭 "자동"일 때 창이 그 폭으로 줄어들어, 창 폭을 채우는 줄에 담습니다.
+        LinearLayout gripRow = new LinearLayout(this);
+        gripRow.setGravity(Gravity.CENTER_HORIZONTAL);
+        gripRow.addView(grip, gp);
+        box.addView(gripRow, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         // 누르면 작게/크게, 길게 누르면 설정 화면
         box.setOnClickListener(new View.OnClickListener() {
@@ -1062,8 +1305,8 @@ public class OverlayService extends Service {
     private void attachDrag(final View v, final Mini mini) {
         v.setOnTouchListener(new View.OnTouchListener() {
             float downX, downY;
-            int startX, startY;
-            boolean dragging;
+            int startX, startY, startH;
+            boolean dragging, resizing;
 
             public boolean onTouch(View view, android.view.MotionEvent e) {
                 WindowManager.LayoutParams wp = mini == null ? winParams : mini.lp;
@@ -1078,7 +1321,11 @@ public class OverlayService extends Service {
                         view.getLocationOnScreen(loc);
                         startX = loc[0];
                         startY = loc[1];
+                        startH = view.getHeight();
                         dragging = false;
+                        // 큰 창의 아래 끝을 잡으면 옮기기가 아니라 높이 늘리기입니다 (작게 보기에서는 옮기기만).
+                        resizing = mini == null && !prefs.getBoolean(K_COMPACT, false) && e.getY() > startH - GRIP_ZONE;
+                        if (mini == null) touching = true;
                         return false;
                     }
                     case android.view.MotionEvent.ACTION_MOVE: {
@@ -1091,8 +1338,18 @@ public class OverlayService extends Service {
                         if (!dragging) return false;
                         DisplayMetrics dm = getResources().getDisplayMetrics();
                         wp.gravity = Gravity.TOP | Gravity.LEFT;
-                        wp.x = Math.max(0, Math.min(dm.widthPixels - view.getWidth(), Math.round(startX + dx)));
-                        wp.y = Math.max(0, Math.min(dm.heightPixels - view.getHeight(), Math.round(startY + dy)));
+                        if (resizing) { // 위쪽과 폭은 그대로, 아래 끝만 손가락을 따라감
+                            wp.x = startX;
+                            wp.y = startY;
+                            wp.height = Math.max(dm.heightPixels * HEIGHT_MIN / 100, Math.min(dm.heightPixels - startY, Math.round(startH + dy)));
+                        } else {
+                            boolean stretched = mini == null && tallMode && wp.height > 0;
+                            int room = stretched ? Math.min(startH, dm.heightPixels * 2 / 5) : view.getHeight();
+                            wp.x = Math.max(0, Math.min(dm.widthPixels - view.getWidth(), Math.round(startX + dx)));
+                            wp.y = Math.max(0, Math.min(dm.heightPixels - room, Math.round(startY + dy)));
+                            // 길게 늘린 창을 아래로 옮기면 화면 아래 끝에 맞춰 짧아집니다.
+                            if (stretched) wp.height = Math.min(startH, dm.heightPixels - wp.y);
+                        }
                         try {
                             wm.updateViewLayout(win, wp);
                         } catch (Throwable ignored) {
@@ -1101,8 +1358,25 @@ public class OverlayService extends Service {
                     }
                     case android.view.MotionEvent.ACTION_UP:
                     case android.view.MotionEvent.ACTION_CANCEL:
+                        if (mini == null) touching = false;
                         if (dragging) {
                             dragging = false;
+                            if (resizing) {
+                                int sh = getResources().getDisplayMetrics().heightPixels;
+                                // 화면 아래 끝까지 내렸으면 100%: 위치를 옮겨도 늘 끝까지 채웁니다.
+                                int pct = wp.y + wp.height >= sh - 8 ? 100 : Math.round(wp.height * 100f / sh);
+                                prefs.edit().putInt(K_POS_X, wp.x).putInt(K_POS_Y, wp.y).putInt(K_HEIGHT_PCT, pct).commit();
+                                boolean first = !tallMode;
+                                tallMode = true;
+                                tuneSig = null;
+                                if (first) { // 내용만큼이던 창은 줄 배치부터 다시 만듭니다
+                                    removeWindow();
+                                    step();
+                                } else {
+                                    render();
+                                }
+                                return true;
+                            }
                             if (mini == null) prefs.edit().putInt(K_POS_X, wp.x).putInt(K_POS_Y, wp.y).commit();
                             else prefs.edit().putInt(mini.pre + "x", wp.x).putInt(mini.pre + "y", wp.y).commit();
                             return true;
@@ -1148,8 +1422,12 @@ public class OverlayService extends Service {
             return;
         }
         try {
-            buildViews();
             winParams = params();
+            tallMode = prefs.getInt(K_HEIGHT_PCT, 0) > 0;
+            zBig = zSmall = 1f;
+            perLine = VehicleState.PER_LINE;
+            tuneSig = null;
+            buildViews();
             wm.addView(root, winParams);
             attachDrag(root);
             keepOnScreen(root);
@@ -2435,6 +2713,7 @@ public class OverlayService extends Service {
     }
 
     private void removeWindow() {
+        touching = false;
         h.removeCallbacks(hideAlert);
         hideAlert.run();
         h.removeCallbacks(hideAc);
@@ -2545,7 +2824,8 @@ public class OverlayService extends Service {
         sortByOrder(prefs, l3);
         sortByOrder(prefs, l4);
         sortByOrder(prefs, l5);
-        // 큰 글씨 줄: 값이 있는 칸만, 한 줄에 3칸씩.
+        boolean capsule = theme.oneRow && !tallMode && capsuleFits(s, full, l1);
+        // 큰 글씨 줄: 값이 있는 칸만, 한 줄에 perLine 칸씩.
         List<String> bigShown = new java.util.ArrayList<String>();
         for (String k : l1) {
             String v = s.big(k, full);
@@ -2555,20 +2835,20 @@ public class OverlayService extends Service {
             CharSequence cs = "camera".equals(k) ? CameraSign.cell(s) : null;
             if (cs != null) tv.setText(cs);
             else tv.setText(v);
-            if (!theme.oneRow && rings.get(k) == null) fitCell(tv, cs != null ? v + "  " : v, 30 * fs(1));
+            if (!capsule && rings.get(k) == null) fitCell(tv, cs != null ? v + "  " : v, 30 * fz(1));
             boolean orange = ("battery".equals(k) && s.batteryLow()) || ("fuel".equals(k) && lowFuel)
                     || ("camera".equals(k) && s.cameraOver());
             tv.setTextColor(orange ? 0xFFF59E0B : mainColor);
-            if ("obdToggle".equals(k)) styleObdToggle(tv, s, px(22 * fs(1)));
-            if (VehicleState.isCtl(k)) styleCtl(tv, k, s, px(22 * fs(1)));
-            if ("tpms".equals(k)) styleTpms(tv, s, px(22 * fs(1)));
+            if ("obdToggle".equals(k)) styleObdToggle(tv, s, ctlPx(22, 1));
+            if (VehicleState.isCtl(k)) styleCtl(tv, k, s, ctlPx(22, 1));
+            if ("tpms".equals(k)) styleTpms(tv, s, ctlPx(22, 1));
             RingView rv = rings.get(k);
             if (rv != null) {
                 rv.set(Theme.ringFraction(k, v, fr), orange ? 0xFFF59E0B : ringColor(k));
-                fitRing(tv, v, 26 * fs(1));
+                fitRing(tv, v, 26 * fz(1));
             }
         }
-        String flow = bigShown.toString();
+        String flow = capsule + bigShown.toString();
         if (!flow.equals(bigFlow)) { // 바뀔 때만 다시 놓습니다
             bigFlow = flow;
             for (View cv : bigCells.values()) {
@@ -2576,9 +2856,9 @@ public class OverlayService extends Service {
             }
             bigBox.removeAllViews();
             LinearLayout r = null;
-            int per = theme.oneRow ? 99 : VehicleState.PER_LINE;
+            int per = capsule ? 99 : perLine;
             for (int k = 0; k < bigShown.size(); k++) {
-                if (theme.oneRow && k > 0) { // 캡슐: 칸 사이 세로 줄
+                if (capsule && k > 0) { // 캡슐: 칸 사이 세로 줄
                     View dv = new View(this);
                     dv.setBackgroundColor(0x33FFFFFF);
                     LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(Math.max(1, px(1)), px(40 * fs(1)));
@@ -2588,11 +2868,11 @@ public class OverlayService extends Service {
                 if (k % per == 0) {
                     r = new LinearLayout(this);
                     r.setOrientation(LinearLayout.HORIZONTAL);
-                    r.setGravity(Gravity.CENTER_HORIZONTAL);
+                    r.setGravity(tallMode && !theme.digital ? Gravity.CENTER : Gravity.CENTER_HORIZONTAL);
                     if (k > 0) r.setPadding(0, px(6), 0, 0);
-                    bigBox.addView(r);
+                    bigBox.addView(r, rowParams());
                 }
-                LinearLayout.LayoutParams lp = theme.oneRow ? cellParams()
+                LinearLayout.LayoutParams lp = capsule ? cellParams()
                         : new LinearLayout.LayoutParams(cellW, LinearLayout.LayoutParams.WRAP_CONTENT);
                 if (theme.cells == Theme.CELL_TILE) {
                     lp.leftMargin = px(4);
@@ -2604,6 +2884,7 @@ public class OverlayService extends Service {
                 r.addView(bigCells.get(bigShown.get(k)), lp);
             }
         }
+        weigh(bigBox, bigShown.size(), perLine);
         bigBox.setVisibility(bigShown.isEmpty() ? View.GONE : View.VISIBLE);
 
         fuelBar.setVisibility(fr < 0 || hidden.contains("fuelBar") || page != 1 ? View.GONE : View.VISIBLE);
@@ -2652,6 +2933,47 @@ public class OverlayService extends Service {
             status.setVisibility(View.VISIBLE);
             status.setText("차량 정보 연결 중… (수집기 확인)");
         }
+        grip.setVisibility(compact ? View.GONE : View.VISIBLE);
+        if (tuning || touching) return;
+        int target = compact ? 0 : targetHeight();
+        if (tallMode && target > 0) {
+            List<List<String>> lines = new java.util.ArrayList<List<String>>();
+            lines.add(bigShown);
+            StringBuilder sig = new StringBuilder(target + "|" + w + fresh + fuelBar.getVisibility() + pages + bigShown);
+            for (List<String> l : java.util.Arrays.asList(l2, l3, l4, l5)) {
+                List<String> on = new java.util.ArrayList<String>();
+                for (String k : l) if (s.big(k, full) != null) on.add(k);
+                lines.add(on);
+                sig.append(on);
+            }
+            if (!sig.toString().equals(tuneSig)) {
+                tune(s, full, lines, sig.toString(), target);
+                return;
+            }
+        }
+        int wantH = tallMode && target > 0 ? windowHeight(target) : WindowManager.LayoutParams.WRAP_CONTENT;
+        if (winParams.height != wantH) {
+            winParams.height = wantH;
+            try {
+                wm.updateViewLayout(root, winParams);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /** 캡슐 테마: 한 줄로 놓아도 미디어 칸 폭 안에 들어가는지. 넘으면 다른 테마처럼 칸으로 나눕니다. */
+    private boolean capsuleFits(VehicleState s, int full, List<String> keys) {
+        float sum = boxPadH;
+        for (String k : keys) {
+            String v = s.big(k, full);
+            if (v == null) continue;
+            android.graphics.Paint p = new android.graphics.Paint(bigValues.get(k).getPaint());
+            p.setTextSize(px(30 * fs(1)));
+            float cw = p.measureText(I18n.tw(v));
+            p.setTextSize(px(14 * fs(1)));
+            sum += Math.max(cw, p.measureText(I18n.tw(VehicleState.bigLabel(k)))) * 1.06f + px(26);
+        }
+        return sum <= mediaWidth();
     }
 
     /** ◀ / ▶ 단추. 누르면 앞·뒤 페이지로 (끝에서는 처음/마지막으로 돌아갑니다). */
@@ -2687,13 +3009,14 @@ public class OverlayService extends Service {
             CharSequence cs = "camera".equals(k) ? CameraSign.cell(s) : null;
             if (cs != null) tv.setText(cs);
             else tv.setText(v);
-            fitCell(tv, cs != null ? v + "  " : v, 21 * fs(line));
+            fitCell(tv, cs != null ? v + "  " : v, 21 * fz(line));
             if ("camera".equals(k)) tv.setTextColor(s.cameraOver() ? 0xFFF59E0B : mainColor);
-            if ("obdToggle".equals(k)) styleObdToggle(tv, s, px(18 * fs(line)));
-            if (VehicleState.isCtl(k)) styleCtl(tv, k, s, px(18 * fs(line)));
-            if ("tpms".equals(k)) styleTpms(tv, s, px(18 * fs(line)));
+            if ("obdToggle".equals(k)) styleObdToggle(tv, s, ctlPx(18, line));
+            if (VehicleState.isCtl(k)) styleCtl(tv, k, s, ctlPx(18, line));
+            if ("tpms".equals(k)) styleTpms(tv, s, ctlPx(18, line));
         }
         String f = layoutCells(box, shown, cells, old);
+        weigh(box, shown.size(), perLine);
         box.setVisibility(shown.isEmpty() ? View.GONE : View.VISIBLE);
         return f;
     }
@@ -2834,7 +3157,7 @@ public class OverlayService extends Service {
 
     /** 링 안에 값이 들어가게 글자를 줄입니다 (고리 안쪽 폭의 약 70%). */
     private void fitRing(TextView tv, String v, float designSize) {
-        float base = px(designSize), inner = px(120 * fs(1)) * 0.70f;
+        float base = px(designSize), inner = ringSize() * 0.70f;
         android.graphics.Paint p = new android.graphics.Paint(tv.getPaint());
         p.setTextSize(base);
         float w = p.measureText(v);
@@ -2855,6 +3178,9 @@ public class OverlayService extends Service {
 
     public static final String K_WIDTH_PCT = "widthPct";   // 위젯 폭: 화면 폭의 % (0 = 내용만큼)
     public static final int WIDTH_DEFAULT = 33;            // 처음 값: 안드로이드 오토 넓은 화면의 미디어 칸 폭쯤
+    public static final String K_HEIGHT_PCT = "heightPct"; // 위젯 높이: 화면 높이의 % (0 = 내용만큼, 100 = 화면 아래 끝까지)
+    public static final int HEIGHT_MIN = 20;
+    private static final int GRIP_ZONE = 44;               // 아래 끝에서 이만큼(화면 px)이 늘리기 손잡이
     public static final String K_PAGES = "pages";          // 위젯 페이지 수 1~3
     public static final String K_PAGE_PREFIX = "page_";    // page_range 등: 그 항목이 나올 페이지 (1~3)
     public static final String K_CUR_PAGE = "curPage";     // 지금 보고 있는 페이지

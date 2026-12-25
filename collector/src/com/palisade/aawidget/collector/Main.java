@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit;
  */
 public class Main {
 
-    static final String VERSION = "1.4.8";
+    static final String VERSION = "1.4.9";
     static final int DIAG_PORT = 47821;
     static final int EVENT_PORT = 47822; // 설정 화면의 "이벤트 기록": 순정 서비스 알림을 3분 동안 기록
     static final int PORT = 47820;
@@ -361,6 +361,8 @@ public class Main {
         try {
             new File(STATE_DIR).mkdirs();
             Runtime.getRuntime().exec(new String[]{"chmod", "755", STATE_DIR}).waitFor();
+            ReportLog.install(new File(STATE_DIR, "report.log"));
+            System.err.println("aawidget: collector start " + VERSION);
             bind();
             if (args.length > 0 && "once".equals(args[0])) {
                 pollOnce();
@@ -501,6 +503,7 @@ public class Main {
                 }
                 latest = format(now);
                 writeState(latest);
+                ReportLog.obd(latest);
                 tick++;
                 // 상태 창이 30초 넘게 안 읽으면(안드로이드 오토를 안 쓰는 중) 천천히 읽습니다.
                 boolean idle = System.currentTimeMillis() - lastClient > 30000L;

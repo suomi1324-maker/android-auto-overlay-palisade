@@ -24,9 +24,10 @@ rm -rf "$B"; mkdir -p "$B/col" "$B/app/classes" "$B/app/gen" "$B/pkg/lib" "$B/pk
 JAVAC="javac -nowarn -encoding UTF-8 -source 8 -target 8 -Xlint:-options"
 
 echo "== PC 시험"
-$JAVAC -d "$B/test" $(find "$HERE/test/src" -name '*.java') "$HERE/collector/src/com/palisade/aawidget/collector/Main.java" "$HERE/collector/src/com/palisade/aawidget/collector/ObdParse.java" "$HERE/collector/src/com/palisade/aawidget/collector/NaviLive.java" "$HERE/app/src/com/palisade/aawidget/VehicleState.java" "$HERE/app/src/com/palisade/aawidget/DisplayMode.java"
+$JAVAC -d "$B/test" $(find "$HERE/test/src" -name '*.java') "$HERE/collector/src/com/palisade/aawidget/collector/Main.java" "$HERE/collector/src/com/palisade/aawidget/collector/ReportLog.java" "$HERE/collector/src/com/palisade/aawidget/collector/ObdParse.java" "$HERE/collector/src/com/palisade/aawidget/collector/NaviLive.java" "$HERE/app/src/com/palisade/aawidget/VehicleState.java" "$HERE/app/src/com/palisade/aawidget/DisplayMode.java" "$HERE/app/src/com/palisade/aawidget/LogReport.java" "$HERE/app/src/com/palisade/aawidget/QrCode.java"
 java -cp "$B/test" com.palisade.aawidget.collector.HostTest
 java -cp "$B/test" com.palisade.aawidget.DisplayModeTest
+java -Dfile.encoding=UTF-8 -cp "$B/test" com.palisade.aawidget.LogReportTest "$HERE/docs/r/index.html"
 
 dex() { # dex <out.jar|out.dex> <classes dir>
   if [ -n "$BT" ]; then

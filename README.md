@@ -10,7 +10,7 @@ A NEMESIS package for the Gen5W head unit (Android 4.4) in the Hyundai Palisade 
 > 🛒 **OBD Y-splitter cable:** [buy on Coupang](https://link.coupang.com/a/jKcc4qM3OK)  
 > _These are Coupang Partners affiliate links; buying through them earns the developer a small commission, which goes toward equipment for developing this app. (이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다. 이 링크로 구매하시면 개발자에게 소정의 수익이 생기며, 이 수익은 앱 개발 장비 구입에 쓰입니다.)_
 
-Current version: **1.4.8** · [Releases](../../releases) · [Installation guide](docs/INSTALL.md) · [Changes](docs/release-notes.md)
+Current version: **1.4.9** · [Releases](../../releases) · [Installation guide](docs/INSTALL.md) · [Changes](docs/release-notes.md)
 
 ![Digital theme over Android Auto](docs/images/en/preview.png)
 
@@ -73,7 +73,8 @@ Settings has seven sections in a scrollable side menu: **Vehicle · OBD**, **Wid
 ## Read-only and privacy
 
 - The app only **reads** values from the stock vehicle services and the OBD adapter and never changes a vehicle setting. OBD commands are limited to an allowlist: adapter setup, Mode 01 current values and read-only manufacturer requests (`22`). The only exception is *clear trouble codes*, which runs only when you press it.
-- Values are exchanged only inside the head unit (127.0.0.1). **Nothing is sent to the internet or to any server.** OBD reports and diagnostic logs are saved only on the head unit and your USB stick. The developer collects no data.
+- Values are exchanged only inside the head unit (127.0.0.1). **The app sends nothing to the internet or to any server.** OBD reports and diagnostic logs are saved only on the head unit and your USB stick.
+- **A log report is sent only if you send it yourself.** Scan the QR in Settings → Diagnostics → Log report with your phone: you see the contents first, and only pressing Send saves them to the developer's Google Drive. They are used only to fix bugs and deleted after 7 days. The VIN, OBD address and PIN, and location are removed when the QR is made.
 
 ## Vehicle status for other packages
 

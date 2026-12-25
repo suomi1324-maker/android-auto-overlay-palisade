@@ -52,7 +52,7 @@ public class SettingsActivity extends Activity {
     private static int tab = 0;
 
     // 다시 그리는 동적 영역
-    private LinearLayout modeRow, cornerRow, sizeRow, widthRow, alphaRow, themeBox, fontBox, textColorRow, bgColorRow, dmBox;
+    private LinearLayout modeRow, cornerRow, sizeRow, widthRow, heightRow, alphaRow, themeBox, fontBox, textColorRow, bgColorRow, dmBox;
     private LinearLayout pagesRow, itemBox, toggleBox, clusterBox, popupBox, miniBox, engRow;
     private LinearLayout dpfBox;
     private Button modelBtn;
@@ -67,6 +67,7 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        CrashLog.install(this);
         prefs = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE);
         I18n.load(prefs);
         startService(new Intent(this, OverlayService.class));
@@ -412,12 +413,29 @@ public class SettingsActivity extends Activity {
         addStack(c2, "배경 투명도 (100% = 완전 투명)", null, alphaRow);
         sizeRow = column();
         widthRow = row();
+        heightRow = row();
         LinearLayout c3 = card(p, 4, "크기", "모든 테마에 함께 적용돼요.", null);
         addStack(c3, "창 크기 (전체)", null, sizeRow);
         addStack(c3, "위젯 폭 (미디어 칸 맞추기)", "− / + 로 1%씩. 위치는 위젯을 끌어서 맞추세요.", widthRow);
+        addStack(c3, "위젯 높이 (아래로 늘리기)", "위젯 아래 끝의 손잡이를 잡고 내려도 돼요. 폭은 그대로예요.", heightRow);
         fontBox = column();
         LinearLayout c4 = card(p, 4, "줄마다 글씨 크기", "네 줄의 크기를 따로 맞춰요.", null);
         c4.addView(fontBox);
+    }
+
+    private void setHeight(int pct) {
+        prefs.edit().putInt(OverlayService.K_HEIGHT_PCT, pct).commit();
+        changed();
+    }
+
+    private Button heightSeg(String label, final int pct, boolean on) {
+        Button b = seg(label, on);
+        b.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                setHeight(pct);
+            }
+        });
+        return b;
     }
 
     private void buildGeneral() {
@@ -640,6 +658,16 @@ public class SettingsActivity extends Activity {
     private void buildCheck() {
         LinearLayout p = pages[6];
         sectionHead(p, "점검 · 진단", "차에 읽기만 합니다. 결과는 USB 에 저장돼요.");
+
+        // 버그 제보: 요약 로그를 QR 로 띄우고, 폰에서 확인한 뒤 보냅니다. 차에서는 아무것도 전송하지 않습니다.
+        Button qr = chipBtn("");
+        qr.setText("QR 만들기");
+        qr.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                startActivity(new Intent(SettingsActivity.this, LogReportActivity.class));
+            }
+        });
+        card(p, 7, "로그 리포트", "문제가 생기면 QR을 폰으로 찍어 개발자에게 보내 주세요.", qr).setVisibility(View.GONE);
 
         info = small("");
         LinearLayout c0 = card(p, 6, "수집기 상태", "지금 읽고 있는 값", null);
@@ -864,6 +892,34 @@ public class SettingsActivity extends Activity {
         LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(0, -2, 1f);
         wlp.leftMargin = dp(8);
         widthRow.addView(wstep, wlp);
+
+        // 위젯 높이
+        heightRow.removeAllViews();
+        final int hp = prefs.getInt(OverlayService.K_HEIGHT_PCT, 0);
+        heightRow.addView(heightSeg("자동", 0, hp <= 0), new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(0, -2, 1.3f);
+        hl.leftMargin = dp(8);
+        heightRow.addView(heightSeg("화면 끝까지", 100, hp >= 100), hl);
+        Button hMinus = stepBtn("−"), hPlus = stepBtn("+");
+        hMinus.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                setHeight(Math.max(OverlayService.HEIGHT_MIN, (hp <= 0 ? 60 : hp) - 5));
+            }
+        });
+        hPlus.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                setHeight(Math.min(100, (hp <= 0 ? 50 : hp) + 5));
+            }
+        });
+        LinearLayout hstep = row();
+        hstep.setGravity(Gravity.CENTER_VERTICAL);
+        hstep.setBackground(panel(CARD2, STROKE, 11));
+        hstep.addView(hMinus);
+        hstep.addView(stepVal(hp <= 0 ? "--" : hp + "%"));
+        hstep.addView(hPlus);
+        LinearLayout.LayoutParams hslp = new LinearLayout.LayoutParams(-2, -2);
+        hslp.leftMargin = dp(8);
+        heightRow.addView(hstep, hslp);
 
         // 배경 투명도
         alphaRow.removeAllViews();
@@ -1728,6 +1784,15 @@ public class SettingsActivity extends Activity {
                 case 6: { // 점검 (돋보기)
                     cv.drawCircle(ox + 10 * u, oy + 10 * u, 5 * u, p);
                     cv.drawLine(ox + 13.7f * u, oy + 13.7f * u, ox + 19 * u, oy + 19 * u, p);
+                    break;
+                }
+                case 7: { // 로그 리포트 (QR 모서리 무늬)
+                    float[][] c = {{4, 4}, {14, 4}, {4, 14}};
+                    for (float[] a : c) cv.drawRoundRect(new RectF(ox + a[0] * u, oy + a[1] * u, ox + (a[0] + 6) * u, oy + (a[1] + 6) * u), 1.5f * u, 1.5f * u, p);
+                    cv.drawLine(ox + 14 * u, oy + 14 * u, ox + 16 * u, oy + 14 * u, p);
+                    cv.drawLine(ox + 20 * u, oy + 14 * u, ox + 20 * u, oy + 17 * u, p);
+                    cv.drawLine(ox + 14 * u, oy + 18 * u, ox + 14 * u, oy + 20 * u, p);
+                    cv.drawLine(ox + 18 * u, oy + 20 * u, ox + 20 * u, oy + 20 * u, p);
                     break;
                 }
                 default:
