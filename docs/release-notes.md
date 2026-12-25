@@ -1,3 +1,11 @@
+## 5W AA/CarPlay Widget 1.4.9
+
+**Stretch the widget down, never wider than the media panel (위젯을 아래로 쭉 늘리기)**
+- 위젯 아래 끝의 손잡이를 잡고 내리면 위젯이 화면 아래 끝까지 길어집니다. 폭은 "위젯 폭 (미디어 칸 맞추기)" 에서 정한 폭을 넘지 않고, 늘어난 만큼 글자와 칸이 커집니다. 한 줄에 4칸보다 2~3칸으로 나누는 편이 글자가 커지면 줄을 나눕니다.
+- 설정 → 모양 → 크기에 "위젯 높이 (아래로 늘리기)" 가 생겼습니다: 자동(예전처럼 내용만큼), 화면 끝까지, 5%씩.
+- 폭 "자동"과 한 줄 캡슐 테마도 이제 미디어 칸 폭 안에 머뭅니다. 캡슐이 한 줄에 안 들어가면 칸으로 나눕니다.
+- Drag the handle at the bottom edge to extend the widget down to the bottom of the screen. The width stays within the media-panel width; the extra height makes the values larger, using 2-3 cells per line when that gives bigger text. Also in Settings → Look → Size: "Widget height" (Auto, To the bottom, 5% steps). "Auto" width and the one-line capsule theme now stay within the media-panel width too.
+
 ## 5W AA/CarPlay Widget 1.4.8
 
 **Drive mode kept across engine restarts**
