@@ -6,6 +6,11 @@
 - 폭 "자동"과 한 줄 캡슐 테마도 이제 미디어 칸 폭 안에 머뭅니다. 캡슐이 한 줄에 안 들어가면 칸으로 나눕니다.
 - Drag the handle at the bottom edge to extend the widget down to the bottom of the screen. The width stays within the media-panel width; the extra height makes the values larger, using 2-3 cells per line when that gives bigger text. Also in Settings → Look → Size: "Widget height" (Auto, To the bottom, 5% steps). "Auto" width and the one-line capsule theme now stay within the media-panel width too.
 
+**Log report by QR (로그 리포트)**
+- 설정 → 점검 · 진단 맨 위에 "로그 리포트" 가 생겼습니다. 문제가 생기면 QR 을 폰으로 찍고, 내용을 확인한 뒤 보내기를 누르면 개발자에게 전달됩니다. 차에는 인터넷이 없어도 되고, 보내기를 누르기 전에는 아무것도 전송되지 않습니다. 차대번호, OBD 주소와 PIN, 위치는 QR 을 만들 때 빼고, 받은 로그는 7일 뒤 지웁니다.
+- 위젯이 꺼진 이유와 OBD 연결 상태가 바뀐 시각을 헤드유닛 안에 짧게 기록합니다.
+- Settings → Diagnostics now has "Log report": scan the QR with your phone, check the contents and press Send. The car needs no internet and nothing is sent before you press Send. The VIN, OBD address and PIN, and location are removed when the QR is made, and reports are deleted after 7 days. The widget also keeps a short local record of crashes and OBD connection changes.
+
 ## 5W AA/CarPlay Widget 1.4.8
 
 **Drive mode kept across engine restarts**

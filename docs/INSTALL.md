@@ -123,7 +123,7 @@ Nothing to set up. Put *DPF soot load* on the widget if you want to see it. Afte
 ## 5. Read-only and privacy
 
 - The widget only **reads** from the car's own services and the OBD adapter. OBD commands are limited to an allowlist (adapter setup, Mode 01 values, read-only `22` requests). The only exception is the manual trouble-code clear in 4-5.
-- **No data is sent to the internet or to any server.** Reports and logs stay on the head unit and your USB stick. The developer collects nothing.
+- **The app sends nothing to the internet or to any server.** Reports and logs stay on the head unit and your USB stick. Only if you scan the log report QR with your phone and press Send is that report saved to the developer's Google Drive, where it is deleted after 7 days.
 
 ## 6. Troubleshooting
 
