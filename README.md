@@ -10,7 +10,7 @@ A NEMESIS package for the Gen5W head unit (Android 4.4) in the Hyundai Palisade 
 > 🛒 **OBD Y-splitter cable:** [buy on Coupang](https://link.coupang.com/a/jKcc4qM3OK)  
 > _These are Coupang Partners affiliate links; buying through them earns the developer a small commission, which goes toward equipment for developing this app. (이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다. 이 링크로 구매하시면 개발자에게 소정의 수익이 생기며, 이 수익은 앱 개발 장비 구입에 쓰입니다.)_
 
-Current version: **1.4.8** · [Releases](../../releases) · [Installation guide](docs/INSTALL.md) · [Changes](docs/release-notes.md)
+Current version: **1.4.9** · [Releases](../../releases) · [Installation guide](docs/INSTALL.md) · [Changes](docs/release-notes.md)
 
 ![Digital theme over Android Auto](docs/images/en/preview.png)
 

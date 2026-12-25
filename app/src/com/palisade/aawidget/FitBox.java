@@ -9,6 +9,9 @@ import android.widget.LinearLayout;
  * 여기서는 화면 폭으로 먼저 재 보고, 주어진 폭보다 넓으면 "좁다"고 알려 창이 내용만큼 넓어지게 합니다.
  */
 public class FitBox extends LinearLayout {
+    /** 넘지 않을 폭 px (미디어 칸 폭). 0 이면 화면 폭까지. */
+    int maxWidth;
+
     public FitBox(Context c) {
         super(c);
     }
@@ -16,6 +19,7 @@ public class FitBox extends LinearLayout {
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
         int screen = getResources().getDisplayMetrics().widthPixels;
+        if (maxWidth > 0) screen = Math.min(screen, maxWidth);
         int mode = MeasureSpec.getMode(widthSpec), avail = MeasureSpec.getSize(widthSpec);
         if (mode == MeasureSpec.AT_MOST && avail < screen) {
             super.onMeasure(MeasureSpec.makeMeasureSpec(screen, MeasureSpec.AT_MOST), heightSpec);
@@ -24,6 +28,7 @@ public class FitBox extends LinearLayout {
                 return;
             }
         }
+        if (mode != MeasureSpec.EXACTLY && maxWidth > 0) widthSpec = MeasureSpec.makeMeasureSpec(screen, MeasureSpec.AT_MOST);
         super.onMeasure(widthSpec, heightSpec);
     }
 }

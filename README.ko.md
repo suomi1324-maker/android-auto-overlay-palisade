@@ -10,7 +10,7 @@
 > 🛒 **OBD 분배용 Y케이블:** [쿠팡에서 보기](https://link.coupang.com/a/jKcc4qM3OK)  
 > _이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다. 이 링크로 구매하시면 개발자에게 소정의 수익이 생기며, 이 수익은 앱 개발 장비 구입에 쓰입니다._
 
-현재 버전: **1.4.8** · [릴리즈](../../releases) · [설치 안내](docs/INSTALL.ko.md) · [바뀐 내용](docs/release-notes.md)
+현재 버전: **1.4.9** · [릴리즈](../../releases) · [설치 안내](docs/INSTALL.ko.md) · [바뀐 내용](docs/release-notes.md)
 
 ![안드로이드 오토 위 디지털 테마](docs/images/ko/preview.png)
 

@@ -52,7 +52,7 @@ public class SettingsActivity extends Activity {
     private static int tab = 0;
 
     // 다시 그리는 동적 영역
-    private LinearLayout modeRow, cornerRow, sizeRow, widthRow, alphaRow, themeBox, fontBox, textColorRow, bgColorRow, dmBox;
+    private LinearLayout modeRow, cornerRow, sizeRow, widthRow, heightRow, alphaRow, themeBox, fontBox, textColorRow, bgColorRow, dmBox;
     private LinearLayout pagesRow, itemBox, toggleBox, clusterBox, popupBox, miniBox, engRow;
     private LinearLayout dpfBox;
     private Button modelBtn;
@@ -413,12 +413,29 @@ public class SettingsActivity extends Activity {
         addStack(c2, "배경 투명도 (100% = 완전 투명)", null, alphaRow);
         sizeRow = column();
         widthRow = row();
+        heightRow = row();
         LinearLayout c3 = card(p, 4, "크기", "모든 테마에 함께 적용돼요.", null);
         addStack(c3, "창 크기 (전체)", null, sizeRow);
         addStack(c3, "위젯 폭 (미디어 칸 맞추기)", "− / + 로 1%씩. 위치는 위젯을 끌어서 맞추세요.", widthRow);
+        addStack(c3, "위젯 높이 (아래로 늘리기)", "위젯 아래 끝의 손잡이를 잡고 내려도 돼요. 폭은 그대로예요.", heightRow);
         fontBox = column();
         LinearLayout c4 = card(p, 4, "줄마다 글씨 크기", "네 줄의 크기를 따로 맞춰요.", null);
         c4.addView(fontBox);
+    }
+
+    private void setHeight(int pct) {
+        prefs.edit().putInt(OverlayService.K_HEIGHT_PCT, pct).commit();
+        changed();
+    }
+
+    private Button heightSeg(String label, final int pct, boolean on) {
+        Button b = seg(label, on);
+        b.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                setHeight(pct);
+            }
+        });
+        return b;
     }
 
     private void buildGeneral() {
@@ -875,6 +892,34 @@ public class SettingsActivity extends Activity {
         LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(0, -2, 1f);
         wlp.leftMargin = dp(8);
         widthRow.addView(wstep, wlp);
+
+        // 위젯 높이
+        heightRow.removeAllViews();
+        final int hp = prefs.getInt(OverlayService.K_HEIGHT_PCT, 0);
+        heightRow.addView(heightSeg("자동", 0, hp <= 0), new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(0, -2, 1.3f);
+        hl.leftMargin = dp(8);
+        heightRow.addView(heightSeg("화면 끝까지", 100, hp >= 100), hl);
+        Button hMinus = stepBtn("−"), hPlus = stepBtn("+");
+        hMinus.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                setHeight(Math.max(OverlayService.HEIGHT_MIN, (hp <= 0 ? 60 : hp) - 5));
+            }
+        });
+        hPlus.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                setHeight(Math.min(100, (hp <= 0 ? 50 : hp) + 5));
+            }
+        });
+        LinearLayout hstep = row();
+        hstep.setGravity(Gravity.CENTER_VERTICAL);
+        hstep.setBackground(panel(CARD2, STROKE, 11));
+        hstep.addView(hMinus);
+        hstep.addView(stepVal(hp <= 0 ? "--" : hp + "%"));
+        hstep.addView(hPlus);
+        LinearLayout.LayoutParams hslp = new LinearLayout.LayoutParams(-2, -2);
+        hslp.leftMargin = dp(8);
+        heightRow.addView(hstep, hslp);
 
         // 배경 투명도
         alphaRow.removeAllViews();
