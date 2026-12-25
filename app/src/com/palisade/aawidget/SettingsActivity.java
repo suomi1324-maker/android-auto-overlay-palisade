@@ -67,6 +67,7 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        CrashLog.install(this);
         prefs = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE);
         I18n.load(prefs);
         startService(new Intent(this, OverlayService.class));

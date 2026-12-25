@@ -38,39 +38,74 @@ public class LogReportActivity extends Activity {
         SharedPreferences prefs = getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE);
         I18n.load(prefs);
         k = Math.min(getResources().getDisplayMetrics().widthPixels / 1920f, getResources().getDisplayMetrics().heightPixels / 720f);
-        report = LogReport.make(head(prefs), log());
-        draw();
+        View wait = new View(this);
+        wait.setBackgroundColor(BG);
+        setContentView(wait);
+        new Thread(new Runnable() {
+            public void run() {
+                final LogReport.Result r = collect();
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        show(r);
+                    }
+                });
+            }
+        }).start();
     }
 
-    List<String> head(SharedPreferences prefs) {
+    /** 상태 줄. 차량값 원본은 넣지 않고 버전·연결 상태만 고릅니다. */
+    static List<String> head(String version, SharedPreferences prefs, String line, long now) {
         List<String> h = new ArrayList<String>();
         h.add("[상태]");
-        try {
-            h.add("위젯 " + getPackageManager().getPackageInfo(getPackageName(), 0).versionName);
-        } catch (Throwable ignored) {
-        }
+        h.add("위젯 " + version);
         h.add("안드로이드 " + android.os.Build.VERSION.RELEASE);
         h.add("차종 " + prefs.getString(CarModels.K_MODEL, "palisade") + " " + prefs.getString(SettingsActivity.K_ENGINE, "diesel"));
+        VehicleState s = line == null || line.length() == 0 ? null : VehicleState.parse(line);
+        if (s == null) {
+            h.add("수집기 응답 없음");
+            return h;
+        }
+        h.add("수집기 " + (s.isFresh(now) ? "정상" : "값이 오래됨") + " " + s.v.get("v"));
+        String o = s.v.get("obd"), t = s.v.get("obdTry"), e = s.v.get("obdErr");
+        h.add("OBD " + (o == null ? "없음" : o) + (t == null || "0".equals(t) ? "" : " · 다시 시도 " + t + "번") + (e == null ? "" : " · " + e));
         return h;
     }
 
-    List<String> log() {
-        List<String> l = new ArrayList<String>();
+    private LogReport.Result collect() {
+        String ver = "";
         try {
-            File f = new File("/data/local/tmp/palisade-aawidget/collector.log");
-            FileInputStream in = new FileInputStream(f);
-            try {
-                long skip = f.length() - 16384;
-                if (skip > 0) in.skip(skip);
-                BufferedReader r = new BufferedReader(new InputStreamReader(in, "UTF-8"));
-                if (skip > 0) r.readLine(); // 잘린 첫 줄
-                for (String s; (s = r.readLine()) != null; ) l.add(s);
-            } finally {
-                in.close();
-            }
+            ver = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
         } catch (Throwable ignored) {
         }
+        String line = OverlayService.readSocket();
+        if (line == null || line.length() == 0) line = OverlayService.readFile();
+        List<List<String>> logs = new ArrayList<List<String>>();
+        logs.add(read(CrashLog.file(this)));
+        logs.add(read(new File("/data/local/tmp/palisade-aawidget/report.log")));
+        return LogReport.make(head(ver, getSharedPreferences(OverlayService.PREFS, MODE_PRIVATE), line, System.currentTimeMillis()), LogReport.merge(logs));
+    }
+
+    /** 바로 앞 파일(.1)까지 이어서 읽습니다. */
+    static List<String> read(File f) {
+        List<String> l = new ArrayList<String>();
+        for (File x : new File[]{new File(f.getPath() + ".1"), f}) {
+            try {
+                BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(x), "UTF-8"));
+                try {
+                    for (String s; (s = r.readLine()) != null; ) l.add(s);
+                } finally {
+                    r.close();
+                }
+            } catch (Throwable ignored) {
+                // 아직 없는 파일
+            }
+        }
         return l;
+    }
+
+    void show(LogReport.Result r) {
+        report = r;
+        draw();
     }
 
     void toggleText() {

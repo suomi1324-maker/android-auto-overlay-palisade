@@ -9,7 +9,31 @@ public class HostTest {
         if (!String.valueOf(want).equals(String.valueOf(got))) { fail++; System.out.println("FAIL " + what + ": want [" + want + "] got [" + got + "]"); }
         else System.out.println("ok   " + what + ": " + got);
     }
+    static void reportLog() throws Exception {
+        java.io.File f = java.io.File.createTempFile("report", ".log");
+        f.delete();
+        java.io.PrintStream old = System.err;
+        ReportLog.install(f);
+        eq("OBD fail: 연결 x", ReportLog.obd("v=1;obd=fail;obdTry=1;obdErr=연결 x;rpm=0"), "OBD 상태 바뀜 기록");
+        eq(null, ReportLog.obd("v=1;obd=connecting;obdTry=2"), "연결 시도 중은 안 남김");
+        eq(null, ReportLog.obd("v=1;obd=fail;obdTry=2;obdErr=연결 x"), "같은 실패는 한 번만");
+        new RuntimeException("시험").printStackTrace();
+        System.setErr(old);
+        java.util.List<String> l = java.nio.file.Files.readAllLines(f.toPath());
+        eq(true, l.get(0).matches("20\\d\\d-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d OBD fail: 연결 x"), "시각을 붙여 저장");
+        eq(true, l.get(1).endsWith("java.lang.RuntimeException: 시험") && l.get(2).startsWith("\tat "), "오류 위치 줄에는 시각 안 붙임");
+        byte[] big = new byte[ReportLog.MAX + 1];
+        java.nio.file.Files.write(f.toPath(), big);
+        ReportLog.install(f);
+        System.err.println("새 줄");
+        System.setErr(old);
+        eq(true, f.length() < 100 && new java.io.File(f.getPath() + ".1").length() > ReportLog.MAX, "커지면 새 파일로 넘김");
+        new java.io.File(f.getPath() + ".1").delete();
+        f.delete();
+    }
+
     public static void main(String[] a) throws Exception {
+        reportLog();
         Main.bind();
         long t0 = System.currentTimeMillis();
         Main.pollOnce();

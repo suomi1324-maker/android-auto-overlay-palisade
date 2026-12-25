@@ -70,6 +70,8 @@ public final class LogReport {
             if (digits(text(h, l, mid)).length() <= room) hi = mid;
             else lo = mid + 1;
         }
+        // 기록을 다 빼도 넘치면(오류 글이 아주 긴 경우) 상태 줄도 뒤에서부터 뺍니다.
+        while (lo == l.size() && h.size() > 1 && digits(text(h, l, lo)).length() > room) h.remove(h.size() - 1);
         Result r = new Result();
         r.dropped = lo;
         r.text = text(h, l, lo);
@@ -77,6 +79,42 @@ public final class LogReport {
         r.qr = QrCode.make(PAGE, r.digits, MAX_VERSION);
         return r;
     }
+
+    private static final int FRAMES = 6;
+
+    /**
+     * 여러 기록 파일의 줄을 시각 순으로 합칩니다. 시각이 없는 줄은 바로 앞줄에 이어지는 내용으로 보고,
+     * 오류 위치 줄은 FRAMES 개까지만 남깁니다.
+     */
+    static List<String> merge(List<List<String>> files) {
+        List<String[]> items = new ArrayList<String[]>();
+        for (List<String> f : files) {
+            String[] cur = null;
+            int frames = 0;
+            for (String s : f) {
+                if (STAMP.matcher(s).find()) {
+                    cur = new String[]{s.substring(0, 19), s.substring(5)};
+                    items.add(cur);
+                    frames = 0;
+                } else if (cur != null) {
+                    String t = s.trim();
+                    if (t.startsWith("Caused by:")) frames = 0;
+                    if (t.length() == 0 || t.startsWith("... ") || t.startsWith("at ") && ++frames > FRAMES) continue;
+                    cur[1] += "\n" + (t.startsWith("at ") ? "  " : "") + t;
+                }
+            }
+        }
+        java.util.Collections.sort(items, new java.util.Comparator<String[]>() {
+            public int compare(String[] a, String[] b) {
+                return a[0].compareTo(b[0]);
+            }
+        });
+        List<String> out = new ArrayList<String>();
+        for (String[] x : items) out.addAll(java.util.Arrays.asList(x[1].split("\n")));
+        return out;
+    }
+
+    private static final Pattern STAMP = Pattern.compile("^20[0-9]{2}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} ");
 
     private static List<String> masked(List<String> in) {
         List<String> out = new ArrayList<String>();

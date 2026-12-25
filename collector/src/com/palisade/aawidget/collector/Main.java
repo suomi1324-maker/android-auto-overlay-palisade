@@ -361,6 +361,8 @@ public class Main {
         try {
             new File(STATE_DIR).mkdirs();
             Runtime.getRuntime().exec(new String[]{"chmod", "755", STATE_DIR}).waitFor();
+            ReportLog.install(new File(STATE_DIR, "report.log"));
+            System.err.println("aawidget: collector start " + VERSION);
             bind();
             if (args.length > 0 && "once".equals(args[0])) {
                 pollOnce();
@@ -501,6 +503,7 @@ public class Main {
                 }
                 latest = format(now);
                 writeState(latest);
+                ReportLog.obd(latest);
                 tick++;
                 // 상태 창이 30초 넘게 안 읽으면(안드로이드 오토를 안 쓰는 중) 천천히 읽습니다.
                 boolean idle = System.currentTimeMillis() - lastClient > 30000L;
