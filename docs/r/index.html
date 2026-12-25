@@ -54,8 +54,8 @@ button:disabled{opacity:.55}
 </main>
 <script>
 {
-// 받는 주소 (구글 Apps Script 웹앱). 비어 있으면 보내기가 "아직 준비 중" 으로 끝납니다.
-const ENDPOINT = '';
+// 받는 주소 (구글 Apps Script 웹앱). 비우면 보내기가 "아직 준비 중" 으로 끝납니다.
+const ENDPOINT = 'https://script.google.com/macros/s/AKfycbxo-RQDC5fXWPV1-C-tJIph8q8kO55u8CY4F-nJB9bchmvkiMjDdFapSHjpfAetTFKL/exec';
 const FORMAT = 1;
 // LogReport.java 의 DICT 와 글자 하나까지 같아야 합니다.
 const DICT = "java.lang.SecurityException: java.lang.IllegalStateException: java.lang.IllegalArgumentException: java.lang.RuntimeException: java.lang.NullPointerException: java.net.BindException: bind failed: EADDRINUSE (Address already in use)java.io.IOException: read failed, socket might closed or timeout, read ret: -1\n  at android.app.ActivityThread.\n  at android.os.Handler.dispatchMessage(Handler.java:102)\n  at android.view.View\n  at com.palisade.obd.\n  at com.palisade.aawidget.collector.Main.\n  at com.palisade.aawidget.SettingsActivity.\n  at com.palisade.aawidget.OverlayService. aawidget: server failed: aawidget: drive mode event aawidget: drive mode base (showing aawidget: drive mode read aawidget: ignition on, resuming\naawidget: ignition off, parking\nOBD 연결 insecure-ch1: 20초 안에 연결 안 됨\nOBD 통신: 블루투스 꺼짐\n[상태]\n위젯 1.4.\n안드로이드 4.4.2\n차종 palisade diesel gasoline\n수집기 정상\nOBD 연결됨\n화면 AA·카플레이\n[오류]\n[기록]\n12-";
