@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>로그 리포트</title>
+<style>
+*{box-sizing:border-box}
+html{color-scheme:dark;background:#0a0e16}
+body{margin:0;min-height:100vh;color:#eaf0f7;font:16px/1.55 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",Roboto,sans-serif;word-break:keep-all;
+background:radial-gradient(120% 60% at 80% -10%,#17325a 0,#0a0e1600 70%) no-repeat #0a0e16}
+main{max-width:480px;margin:auto;padding:36px 22px 150px}
+.app{color:#7fb8ff;font-size:14px}
+h1{margin:6px 0 8px;font-weight:300;font-size:32px;line-height:1.25;letter-spacing:-.02em}
+p{margin:0}.sub{color:#9aa7b8}
+.facts{display:grid;gap:2px;margin:28px 0 0}
+.facts div{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid #ffffff14}
+.facts dt{color:#9aa7b8}.facts dd{margin:0;text-align:right}
+h2{font-size:16px;font-weight:500;margin:30px 0 10px;display:flex;justify-content:space-between}
+h2 span{color:#9aa7b8;font-weight:400;font-size:14px}
+pre{margin:0;max-height:250px;overflow:auto;padding:16px;border-radius:18px;background:#ffffff0b;color:#c3cedb;
+font:13px/1.65 ui-monospace,Menlo,"Roboto Mono",monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+textarea{display:block;width:100%;min-height:96px;padding:14px 16px;border:1px solid #ffffff1f;border-radius:18px;background:#ffffff0b;color:inherit;font:inherit;resize:vertical}
+textarea:focus-visible,button:focus-visible{outline:2px solid #7fb8ff;outline-offset:2px}
+.note{margin-top:26px;color:#9aa7b8;font-size:14px}
+.note b{color:#eaf0f7;font-weight:500}
+.bar{position:fixed;inset:auto 0 0;padding:26px 22px calc(18px + env(safe-area-inset-bottom));background:linear-gradient(#0a0e1600,#0a0e16 30%)}
+button{display:block;width:100%;max-width:436px;margin:auto;height:56px;border:0;border-radius:28px;background:#4c9dff;color:#06182e;font:600 17px/1 inherit;font-family:inherit;cursor:pointer}
+button:disabled{opacity:.55}
+.err{color:#ffb4a8;font-size:14px;text-align:center;margin:0 0 12px}
+.done{padding-top:22vh;text-align:center}.done svg{width:64px;height:64px;stroke:#7fb8ff}
+.done h1{margin-top:20px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main id="review" hidden>
+  <p class="app">5W AA / CarPlay Widget</p>
+  <h1 data-t="title"></h1>
+  <p class="sub" data-t="sub"></p>
+  <dl class="facts" id="facts"></dl>
+  <h2><label for="memo" data-t="memo"></label><span data-t="optional"></span></h2>
+  <textarea id="memo" maxlength="1000"></textarea>
+  <h2><span data-t="log" style="color:inherit;font-size:16px"></span><span id="count"></span></h2>
+  <pre id="log" tabindex="0"></pre>
+  <p class="note"><b data-t="noteHead"></b><br><span data-t="note"></span></p>
+  <div class="bar"><p class="err" id="err" role="alert" hidden></p><button id="send"></button></div>
+</main>
+<main id="message" class="done" hidden>
+  <svg viewBox="0 0 24 24" fill="none" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path id="mark"/></svg>
+  <h1 id="mTitle" tabindex="-1"></h1><p class="sub" id="mSub"></p>
+</main>
+<script>
+{
+// 받는 주소 (구글 Apps Script 웹앱). 비어 있으면 보내기가 "아직 준비 중" 으로 끝납니다.
+const ENDPOINT = '';
+const FORMAT = 1;
+// LogReport.java 의 DICT 와 글자 하나까지 같아야 합니다.
+const DICT = "java.lang.SecurityException: java.lang.IllegalStateException: java.lang.IllegalArgumentException: java.lang.RuntimeException: java.lang.NullPointerException: java.net.BindException: bind failed: EADDRINUSE (Address already in use)java.io.IOException: read failed, socket might closed or timeout, read ret: -1\n  at android.app.ActivityThread.\n  at android.os.Handler.dispatchMessage(Handler.java:102)\n  at android.view.View\n  at com.palisade.obd.\n  at com.palisade.aawidget.collector.Main.\n  at com.palisade.aawidget.SettingsActivity.\n  at com.palisade.aawidget.OverlayService. aawidget: server failed: aawidget: drive mode event aawidget: drive mode base (showing aawidget: drive mode read aawidget: ignition on, resuming\naawidget: ignition off, parking\nOBD 연결 insecure-ch1: 20초 안에 연결 안 됨\nOBD 통신: 블루투스 꺼짐\n[상태]\n위젯 1.4.\n안드로이드 4.4.2\n차종 palisade diesel gasoline\n수집기 정상\nOBD 연결됨\n화면 AA·카플레이\n[오류]\n[기록]\n12-";
+
+const KO = {
+  title: '이 내용을 보낼까요?', sub: '보내기를 누르기 전에는 아무것도 전송되지 않아요.',
+  memo: '어떤 문제였나요?', optional: '선택', ph: '예: 시동을 다시 걸면 공기압이 안 떠요', log: '보낼 기록', lines: n => n + '줄',
+  noteHead: '보내면 이렇게 써요', note: '위 내용과 적어 주신 글만 개발자의 구글 드라이브에 저장하고, 버그를 고치는 데만 써요. 90일이 지나면 지워요. 차대번호, OBD 주소와 PIN, 위치는 차에서 미리 뺐어요.',
+  send: '보내기', sending: '보내는 중…', fail: '보내지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.', notReady: '아직 받을 준비가 안 됐어요. 보낸 것은 없어요.',
+  done: '보냈어요', doneSub: '고마워요. 이 창은 닫아도 돼요.', bad: 'QR을 다시 찍어 주세요', badSub: '주소가 잘려서 내용을 읽지 못했어요. 보낸 것은 없어요.',
+  old: '브라우저를 업데이트해 주세요', oldSub: '이 브라우저에서는 내용을 풀 수 없어요. 보낸 것은 없어요.',
+};
+const EN = {
+  title: 'Send this report?', sub: 'Nothing is sent until you press Send.',
+  memo: 'What went wrong?', optional: 'Optional', ph: 'e.g. Tyre pressure is missing after a restart', log: 'Log to send', lines: n => n + ' lines',
+  noteHead: 'How it is used', note: 'Only the text above and your note are saved to the developer’s Google Drive, used only to fix bugs, and deleted after 90 days. The VIN, OBD address and PIN, and location were removed in the car.',
+  send: 'Send', sending: 'Sending…', fail: 'Could not send. Check your connection and try again.', notReady: 'Reports cannot be received yet. Nothing was sent.',
+  done: 'Sent', doneSub: 'Thank you. You can close this page.', bad: 'Please scan the QR again', badSub: 'The address was cut off. Nothing was sent.',
+  old: 'Please update your browser', oldSub: 'This browser cannot open the report. Nothing was sent.',
+};
+const T = /^ko/i.test(navigator.language) ? KO : EN;
+document.documentElement.lang = T === KO ? 'ko' : 'en';
+const $ = id => document.getElementById(id);
+
+async function unpack(digits) {
+  if (!/^\d{20,5000}$/.test(digits)) throw new Error('bad');
+  let hex = BigInt(digits).toString(16);
+  if (hex.length % 2) hex = '0' + hex;
+  const raw = Uint8Array.from(hex.match(/../g), h => parseInt(h, 16));
+  if (raw[0] !== FORMAT) throw new Error('bad');
+  // 미리 정한 말(DICT)을 압축 안 한 첫 블록으로 붙이면 브라우저 기본 기능만으로 풀립니다.
+  const dict = new TextEncoder().encode(DICT), n = dict.length;
+  const head = Uint8Array.of(0, n & 255, n >> 8, ~n & 255, ~n >> 8 & 255);
+  const reader = new Blob([head, dict, raw.subarray(1)]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+  const parts = [];
+  for (let size = 0; ;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if ((size += value.length) > 200000) throw new Error('bad');
+    parts.push(value);
+  }
+  const all = new Uint8Array(await new Blob(parts).arrayBuffer());
+  return new TextDecoder('utf-8', { fatal: true }).decode(all.subarray(n));
+}
+
+function message(title, sub, ok) {
+  $('review').hidden = true; $('message').hidden = false;
+  $('mark').setAttribute('d', ok ? 'M7.5 12.4l3 3 6-6.4' : 'M12 7v6M12 16.4v.1');
+  $('mTitle').textContent = title; $('mSub').textContent = sub; $('mTitle').focus();
+}
+
+async function start() {
+  if (typeof DecompressionStream === 'undefined') return message(T.old, T.oldSub);
+  let text;
+  try { text = await unpack(window.PREVIEW_DIGITS || location.hash.slice(1)); } catch (e) { return message(T.bad, T.badSub); }
+  for (const e of document.querySelectorAll('[data-t]')) e.textContent = T[e.dataset.t];
+  $('memo').placeholder = T.ph; $('send').textContent = T.send;
+  const [top, log = ''] = text.split('[기록]\n');
+  for (const l of top.split('\n')) {
+    const i = l.indexOf(' ');
+    if (i < 1) continue;
+    const row = document.createElement('div'), a = document.createElement('dt'), b = document.createElement('dd');
+    a.textContent = l.slice(0, i); b.textContent = l.slice(i + 1); row.append(a, b); $('facts').append(row);
+  }
+  $('log').textContent = log.trim();
+  $('count').textContent = T.lines(log.trim() ? log.trim().split('\n').length : 0);
+  $('review').hidden = false;
+  $('send').onclick = async () => {
+    const b = $('send'); $('err').hidden = true;
+    const fail = m => { $('err').textContent = m; $('err').hidden = false; b.disabled = false; b.textContent = T.send; };
+    b.disabled = true; b.textContent = T.sending;
+    if (window.PREVIEW_DIGITS) return setTimeout(message, 700, T.done, T.doneSub, true);
+    if (!ENDPOINT) return fail(T.notReady);
+    try {
+      // text/plain 이라야 브라우저가 사전 확인(preflight) 없이 Apps Script 로 보냅니다.
+      const r = await fetch(ENDPOINT, { method: 'POST', body: JSON.stringify({ v: FORMAT, log: text, memo: $('memo').value.trim() }) });
+      if (!(await r.json()).ok) throw new Error('refused');
+      message(T.done, T.doneSub, true);
+    } catch (e) { fail(T.fail); }
+  };
+}
+start();
+}
+</script>
+</body>
+</html>

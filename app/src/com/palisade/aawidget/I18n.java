@@ -33,6 +33,21 @@ public final class I18n {
 
     /** 긴 말부터 바꿉니다 (예: "주행가능거리" 를 "주행" 보다 먼저). */
     static final String[][] D = {
+            // 로그 리포트
+            {"문제가 생기면 QR을 폰으로 찍어 개발자에게 보내 주세요.", "If something goes wrong, scan the QR with your phone to send it to the developer."},
+            {"폰 카메라로\nQR을 찍어 주세요", "Scan the QR with\nyour phone camera"},
+            {"확인하고 보내기를 눌러야 전송돼요. 차에는 인터넷이 없어도 돼요.", "Nothing is sent until you press Send. The car needs no internet."},
+            {"폰에 내용이 먼저 보여요", "You see the contents on your phone first"},
+            {"버전 · 차종 · 연결 상태 · 최근 오류", "Version · model · connection · recent errors"},
+            {"QR에 들어가는 만큼 최근 기록부터 담았어요.", "Newest entries first, as many as the QR can hold."},
+            {"최근 기록을 모두 담았어요.", "All recent entries are included."},
+            {"차대번호 · OBD 주소와 PIN · 위치는 빼요", "No VIN, OBD address or PIN, or location"},
+            {"전화번호와 이메일도 가려요.", "Phone numbers and emails are hidden too."},
+            {"QR에 담긴 내용", "What the QR contains"},
+            {"담긴 내용 보기", "View contents"},
+            {"안내 보기", "Back to guide"},
+            {"로그 리포트", "Log report"},
+            {"QR 만들기", "Create QR"},
             // 1.4.1: 1.4.0 에서 더한 설정 문구 (긴 말부터)
             {"디지털 테마의 빛 줄·게이지·그래프·모드 이름이 모드마다 색이 바뀌어요.", "The Digital theme's glow line, gauges, trend lines and mode name change colour with the drive mode."},
             {"일반 → 언어와 같은 설정이에요 (설정 화면도 함께 바뀜).", "Same as General → Language (the settings screen changes too)."},
