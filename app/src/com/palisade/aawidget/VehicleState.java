@@ -38,8 +38,58 @@ public final class VehicleState {
         }
         VehicleState s = new VehicleState(t);
         s.v.putAll(m);
+        s.canBackfill();
         s.headUnitTpms();
         return s;
+    }
+
+    /**
+     * 1.5.0: 헤드유닛 hscan_mux CAN(수집기 CanLive)에서 온 can* 값으로 빈 칸을 채웁니다.
+     * 순정 서비스가 값을 주면 그대로 두고, 없거나 못 받던 것만 CAN 값으로 메웁니다
+     * (요소수·DPF·주행가능거리·연료·냉각수·오일온도·외기온·속도·회전수·기어·경고등 등).
+     * 5W(P11) 길안내 프로젝트가 이 값들을 받던 바로 그 경로입니다.
+     */
+    void canBackfill() {
+        fill("coolant", "canCoolant");
+        fill("rpm", "canRpm");
+        fill("ambient", "canOutT");
+        fill("speed", "canSpeed");
+        fill("obdOilT", "canOilT");
+        // 주행가능거리: 순정 range 가 없거나 범위를 벗어나면 CAN 의 주행가능거리(canDte, km)를 씁니다.
+        Integer r = i("range");
+        String dte = v.get("canDte");
+        if ((r == null || r <= 0 || r > 2000) && dte != null) v.put("range", dte);
+        // 저연료 경고 플래그
+        if (v.get("lowFuel") == null && v.get("canLowFuel") != null) v.put("lowFuel", v.get("canLowFuel"));
+    }
+
+    /** dst 키가 비어 있으면 src 값으로 채웁니다 (원래 값이 있으면 건드리지 않음). */
+    private void fill(String dst, String src) {
+        if (v.get(dst) == null && v.get(src) != null) v.put(dst, v.get(src));
+    }
+
+    /** CAN 요소수 잔량 "12.5 L" (디젤, hscan_mux). 없으면 null. */
+    public String ureaCan() {
+        Double l = d("canUrea");
+        if (l == null || l < 0 || l > 100) return null;
+        return trim(l) + " L";
+    }
+
+    /** CAN 요소수 잔여 주행거리 "1,840 km". 없으면 null. */
+    public String ureaKm() {
+        Integer km = i("canUreaKm");
+        if (km == null || km <= 0 || km > 25000) return null;
+        return String.format(Locale.US, "%,d km", km);
+    }
+
+    /** CAN DPF 경고등: 2 이상이면 켜짐. 없으면 null. */
+    public Integer dpfLamp() {
+        return i("canDpfLamp");
+    }
+
+    /** CAN TPMS 경고등: 2 이상이면 켜짐. 없으면 null. */
+    public Integer tpmsLamp() {
+        return i("canTpmsLamp");
     }
 
     /**
@@ -250,6 +300,9 @@ public final class VehicleState {
             if (g == null) g = i("obdGear");
             return g != null && g >= 1 && g <= 10 ? "D" + g : "D";
         }
+        // 1.5.0: 순정 주차 서비스가 값을 안 줄 때 CAN 기어(canGear = P·R·N·D·S·M)를 씁니다.
+        String cg = v.get("canGear");
+        if (cg != null && cg.length() > 0) return cg;
         return null;
     }
 
@@ -322,8 +375,12 @@ public final class VehicleState {
         Integer low = i("lowFuel");
         if (low != null && low == 1) w.add("연료 부족");
         Integer urea = i("urea");
-        if (urea != null && urea != 0) w.add(UREA_WARN);
+        Integer canUreaWarn = i("canUreaWarn");
+        if ((urea != null && urea != 0) || (canUreaWarn != null && canUreaWarn > 0)) w.add(UREA_WARN);
         if (dpfRegen()) w.add(DPF_WARN);
+        // 1.5.0: CAN DPF 경고등 (hscan_mux). 재생 중(dpfRegen, OBD)과 별개의 순정 경고등입니다.
+        Integer dl = dpfLamp();
+        if (dl != null && dl >= 2 && !dpfRegen()) w.add("DPF 경고등");
         Integer washer = i("washer");
         if (washer != null && washer == 1) w.add("워셔액 부족");
         if (batteryLow()) w.add("12V 배터리 낮음");
@@ -335,6 +392,9 @@ public final class VehicleState {
             if (x != null && x != 0) tp.append(tp.length() > 0 ? "·" : "").append(t[1]);
         }
         if (tp.length() > 0) w.add("타이어 공기압 " + tp);
+        // 1.5.0: 바퀴별 값이 없을 때만 CAN TPMS 경고등으로 알립니다.
+        Integer tl = tpmsLamp();
+        if (tp.length() == 0 && tl != null && tl >= 2) w.add("타이어 공기압 경고등");
         Integer tread = i("tread");
         if (tread != null && tread != 0) w.add("타이어 점검");
         Integer oil = i("engOil");
@@ -422,6 +482,8 @@ public final class VehicleState {
             {"dpfDist", "DPF 재생 후 주행거리 (OBD)", "재생 후", "3"}, {"dpfDp", "DPF 차압 (OBD)", "DPF 차압", "0"},
             {"dpfReq", "매연 재생요청 횟수 (OBD)", "재생요청", "0"}, {"dpfCnt", "DPF 재생 횟수 (OBD)", "DPF 재생", "0"},
             {"dpfFuel", "재생 후 연료 사용 (OBD)", "재생 후 연료", "0"}, {"ureaLvl", "요소수 잔량 (OBD)", "요소수", "3"},
+            // 1.5.0: 헤드유닛 CAN(hscan_mux) 에서 직접 받는 요소수 (순정 서비스로는 못 받던 값)
+            {"ureaCan", "요소수 잔량 (CAN)", "요소수", "2"}, {"ureaKm", "요소수 잔여거리 (CAN)", "요소수 거리", "0"},
             // 1.0.2 추가 OBD 값
             {"batAmp", "12V 배터리 전류 (OBD, 시험)", "배터리 전류", "0"},
             {"batCharge", "12V 충전·방전 전류 (OBD)", "충전 전류", "0"},
@@ -608,6 +670,8 @@ public final class VehicleState {
         if ("seats".equals(key)) return seats();
         if ("camera".equals(key)) return camera();
         if ("odo".equals(key)) return odometer() == null ? null : "누적 " + odometer();
+        if ("ureaCan".equals(key)) return ureaCan() == null ? null : "요소수 " + ureaCan();
+        if ("ureaKm".equals(key)) return ureaKm() == null ? null : "요소수 " + ureaKm();
         return extra(key);
     }
 
@@ -639,6 +703,8 @@ public final class VehicleState {
         if ("coolant".equals(key)) return coolant();
         if ("epb".equals(key)) return epbOn() ? "체결" : null;
         if ("odo".equals(key)) return odometer();
+        if ("ureaCan".equals(key)) return ureaCan();
+        if ("ureaKm".equals(key)) return ureaKm();
         String t = small(key, fullRangeKm);
         if (t == null) return null;
         String label = bigLabel(key) + " ";
