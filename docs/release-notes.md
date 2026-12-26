@@ -1,3 +1,14 @@
+## 5W AA/CarPlay Widget 1.5.0
+
+**More vehicle values, read straight from the head unit's CAN (헤드유닛 CAN 에서 값 더 받기)**
+- 순정 차량 서비스로는 안 들어오던 값들을 헤드유닛의 CAN 신호 통로(`hscan_mux`, 듣기 전용)에서 직접 받아 채웁니다. 새로 보이는 값: 요소수(DEF) 잔량과 잔여 주행거리, 요소수·DPF·타이어 공기압 경고등, 엔진 오일 온도, 주행가능거리, 연료·저연료, 드라이브 모드, 냉각수·외기온·속도·엔진 회전수, 기어(P·R·N·D·S·M), 문·트렁크·보닛 열림과 전조등·방향지시/비상등·안전벨트 상태, 그리고 크루즈(SCC)·차선유지(LFA/HDA·LKAS)·사각지대(BSD)·전방충돌(FCW) 같은 운전보조 상태입니다.
+- 순정 서비스가 값을 주면 그대로 두고, 없거나 못 받던 값만 CAN 값으로 메웁니다. 기어는 순정 주차 서비스가 값을 안 줄 때 CAN 기어(S·M 포함)로 보여 줍니다. 요소수 잔량·잔여거리는 설정 → 항목에서 켤 수 있는 새 칸입니다.
+- 읽기만 하며 아무 신호도 보내지 않습니다. 헤드유닛 보안 정책으로 이 통로가 안 열리는 차에서는 예전 동작 그대로입니다.
+- 타이어 바퀴별 공기압(psi)은 이 통로에는 담겨 오지 않아, 예전처럼 OBD 어댑터나 순정 TPMS 값으로 채웁니다(이번 판은 TPMS 경고등만 CAN 에서 받습니다).
+- Fills in values the stock vehicle services never returned by reading them straight from the head unit's CAN channel (`hscan_mux`, listen-only). Newly shown: DEF (urea) level and remaining distance; urea, DPF and tyre-pressure warning lamps; engine oil temperature; distance-to-empty; fuel level and low-fuel; drive mode; coolant, outside temp, speed and engine rpm; gear (P·R·N·D·S·M); door/trunk/hood-open and headlight, turn/hazard and seatbelt states; plus driver-assist states such as SCC, LFA/HDA, LKAS, BSD and FCW.
+- Stock service values are kept when present; CAN only fills what was missing. Gear falls back to the CAN gear (including S·M) when the stock parking service gives nothing. DEF level and remaining distance are new cells you can enable in Settings → Items.
+- Listen-only — it sends nothing. On cars where the head unit's security policy does not open this channel, behaviour is unchanged. Per-wheel tyre pressure (psi) is not carried on this channel, so it is still filled from the OBD adapter or the stock TPMS values (only the TPMS warning lamp comes from CAN in this release).
+
 ## 5W AA/CarPlay Widget 1.4.9
 
 **Stretch the widget down, never wider than the media panel (위젯을 아래로 쭉 늘리기)**
