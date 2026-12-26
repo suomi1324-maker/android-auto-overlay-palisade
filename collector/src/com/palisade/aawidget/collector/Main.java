@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit;
  */
 public class Main {
 
-    static final String VERSION = "1.4.9";
+    static final String VERSION = "1.5.0";
     static final int DIAG_PORT = 47821;
     static final int EVENT_PORT = 47822; // 설정 화면의 "이벤트 기록": 순정 서비스 알림을 3분 동안 기록
     static final int PORT = 47820;
@@ -532,6 +532,10 @@ public class Main {
             Class.forName("com.palisade.aawidget.collector.NaviLive").getDeclaredMethod("ensure").invoke(null);
         } catch (Throwable ignored) {
         }
+        try { // 1.5.0: 헤드유닛 hscan_mux CAN 직접 읽기 (CanLive). 요소수·DPF·주행거리 등.
+            Class.forName("com.palisade.aawidget.collector.CanLive").getDeclaredMethod("ensure").invoke(null);
+        } catch (Throwable ignored) {
+        }
         bindReads();
     }
 
@@ -620,7 +624,7 @@ public class Main {
         lastDm = null;
         lastTerrain = null;
         System.err.println("aawidget: ignition off, parking");
-        String[] parts = {"Live", "NaviLive", "ObdLive"};
+        String[] parts = {"Live", "NaviLive", "ObdLive", "CanLive"};
         for (String c : parts) {
             try {
                 Class.forName("com.palisade.aawidget.collector." + c).getDeclaredMethod("park").invoke(null);
@@ -730,6 +734,11 @@ public class Main {
         }
         try {
             Class.forName("com.palisade.aawidget.collector.AllSignals").getDeclaredMethod("append", StringBuilder.class, long.class)
+                    .invoke(null, sb, now);
+        } catch (Throwable ignored) {
+        }
+        try { // 1.5.0: 헤드유닛 CAN 직접 읽기 값 (CanLive) — 요소수·DPF·주행거리 등.
+            Class.forName("com.palisade.aawidget.collector.CanLive").getDeclaredMethod("append", StringBuilder.class, long.class)
                     .invoke(null, sb, now);
         } catch (Throwable ignored) {
         }
