@@ -2,7 +2,7 @@
 
 **English** · [한국어](INSTALL.ko.md)
 
-This guide is for 5W AA/CarPlay Widget **1.4.3**.
+This guide is for 5W AA/CarPlay Widget **1.5.1**.
 
 ## 1. What you need
 
@@ -38,6 +38,7 @@ To remove it, uninstall "5W AA/CarPlay Widget" in the NEMESIS package manager.
 | Action | Result |
 | --- | --- |
 | Tap the widget | Small / large |
+| Tap the climate or A/C cell | Open the climate control panel (1.5.1, not yet confirmed in a car) |
 | Drag the widget | Move it |
 | Long-press the widget | Open settings |
 | ◀ ▶ under the widget | Change page (with 2 or 3 pages) |
@@ -50,7 +51,7 @@ The side menu scrolls; the last sections are further down.
 | --- | --- |
 | **Vehicle · OBD** | Car and engine type, OBD connection on/off, adapter search and address, adapter sleep after engine off |
 | **Widget items** | Pages, and the items on each line. Long-press an item and drag it to reorder or move it to another line (big line and lines 2–5, up to 4 per line). ✕ turns an item off |
-| **Popups** | Climate popup (strip / half / full), warning, DPF, speed camera and media popups: on/off, position and display time (0 = stay) |
+| **Popups** | Climate popup (strip / half / full), climate control on/off (공조 조작), warning, DPF, speed camera and media popups: on/off, position and display time (0 = stay) |
 | **Small widgets** | Extra small windows |
 | **Look** | Theme (14, including Digital), text and background colour, transparency, size, width, text size per line, drive-mode colours, small value colour, widget text language |
 | **General** | Settings language (언어 / Language), display mode, corner position, fuel 100 % calibration, voice alerts |
@@ -122,7 +123,7 @@ Nothing to set up. Put *DPF soot load* on the widget if you want to see it. Afte
 
 ## 5. Read-only and privacy
 
-- The widget only **reads** from the car's own services and the OBD adapter. The one exception is **climate control**: a tap in the climate control panel sends that one command through the stock climate service. Turn it off in *Popups → 공조 조작* (Climate control). OBD commands are limited to an allowlist (adapter setup, Mode 01 values, read-only `22` requests). The only OBD exception is the manual trouble-code clear in 4-5.
+- The widget only **reads** from the car's own services and the OBD adapter. The one exception is **climate control**: a tap in the climate control panel sends that one command through the stock services. Turn it off in *Popups → 공조 조작* (Climate control). OBD commands are limited to an allowlist (adapter setup, Mode 01 values, read-only `22` requests). The only OBD exception is the manual trouble-code clear in 4-5.
 - **The app sends nothing to the internet or to any server.** Reports and logs stay on the head unit and your USB stick. Only if you scan the log report QR with your phone and press Send is that report saved to the developer's Google Drive, where it is deleted after 7 days.
 
 ## 6. Troubleshooting
