@@ -127,15 +127,22 @@ public class OverlayService extends Service {
         return "꺼짐";
     }
 
-    /** 핸들 열선 / 김서림: 순정 신호 값 1 = 켜짐으로 보고(실차 확인 전), 없으면 마지막으로 보낸 상태. */
-    private boolean steerHeatOn(VehicleState s) {
-        Integer v = s == null ? null : s.i("x_tmu_getHeatStrWheelStatus");
-        return v != null ? v == 1 : Boolean.TRUE.equals(ctlOn.get("c_htrstr"));
+    /**
+     * 1.5.1: 핸들 열선. 순정 서비스는 차가 아무것도 안 보내도 0 을 주므로, 한 번이라도 켜짐(1)을 본 차에서만 0 을 "꺼짐"으로 봅니다.
+     * 그 전에는 null (모름).
+     */
+    private Boolean steerHeatOn(VehicleState s) {
+        Integer v = s == null ? null : s.steerHeat();
+        if (v == null) return null;
+        boolean seen = prefs.getBoolean("steerHeatSeen", false);
+        if (v == 1 && !seen) prefs.edit().putBoolean("steerHeatSeen", true).commit();
+        return v == 1 ? Boolean.TRUE : seen ? Boolean.FALSE : null;
     }
 
     private boolean defrostOn(VehicleState s) {
-        Integer v = s == null ? null : s.i("x_hs_getFrontDefrosterOnOffStatus");
-        return v != null ? v == 1 : Boolean.TRUE.equals(ctlOn.get("c_defrost"));
+        // 1.5.1: 바람 방향이 앞유리(5)나 자동 김서림 제거(6)면 켜진 것으로 봅니다. (전엔 안 들어오는 신호를 봤습니다)
+        Integer v = s == null ? null : s.i("datcMode");
+        return v != null && (v == 5 || v == 6);
     }
 
     private void hlChip(TextView chip, float k) {
@@ -1117,6 +1124,10 @@ public class OverlayService extends Service {
         // 누르면 작게/크게, 길게 누르면 설정 화면
         box.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
+                if (acControls() && climateCellAt(touchRawX, touchRawY)) { // 1.5.1: 공조 칸을 누르면 조작 화면
+                    openClimateControl();
+                    return;
+                }
                 prefs.edit().putBoolean(K_COMPACT, !prefs.getBoolean(K_COMPACT, false)).commit();
                 render();
             }
@@ -1316,6 +1327,10 @@ public class OverlayService extends Service {
                     case android.view.MotionEvent.ACTION_DOWN: {
                         downX = e.getRawX();
                         downY = e.getRawY();
+                        if (mini == null) {
+                            touchRawX = downX;
+                            touchRawY = downY;
+                        }
                         // 지금 창의 왼쪽 위 화면 좌표에서 시작합니다.
                         int[] loc = new int[2];
                         view.getLocationOnScreen(loc);
@@ -2384,17 +2399,23 @@ public class OverlayService extends Service {
                 }
                 acView = null;
             }
+            acCtlOpen = false;
         }
     };
 
     /** 공조 상태가 바뀌면 팝업을 띄웁니다. 처음 받은 값(화면이 막 뜬 때)에는 띄우지 않습니다. */
     private void checkClimate() {
         VehicleState s = state;
+        if (acCtlOpen && acView != null && s != null) {
+            confirmClimate(s);
+            if (acView != null) ((ClimatePanel) acView).setData(climateData(s));
+        }
         String c = s == null ? null : s.climate();
         if (c == null) return;
         c = c + (defrostOn(s) ? "|defrost" : ""); // 1.3.8: steering heat no longer pops the panel
         String old = lastClimate;
         lastClimate = c;
+        if (acCtlOpen && acView != null) return; // 조작 화면이 떠 있으면 거기에 바로 보입니다
         if (old == null || old.equals(c) || !shown || !prefs.getBoolean(K_AC_POP, true)) return;
         showClimate(s);
     }
@@ -2415,13 +2436,42 @@ public class OverlayService extends Service {
         acWant.put(k, new long[]{v, SystemClock.uptimeMillis() + 5000});
     }
 
-    /** 1.3.3: 공조 조절은 실차에서 안 먹혀 취소. 공조 팝업은 보기만 하고 터치는 아래로 넘깁니다. */
+    /** 1.5.1: 공조 조작 화면 켜기/끄기 (기본 켬). 끄면 예전처럼 보기만 하고 터치는 아래로 넘깁니다. */
+    public static final String K_AC_CTL = "acControl";
+    private static final long AC_CTL_MS = 8000;
+    private boolean acCtlOpen;
+    private float touchRawX, touchRawY;
+
     private boolean acControls() {
-        return false;
+        return prefs.getBoolean(K_AC_CTL, true);
     }
 
     private int acLayout() {
-        return prefs.getInt(K_AC_LAYOUT, acControls() ? 1 : 0);
+        int l = prefs.getInt(K_AC_LAYOUT, 0);
+        return acCtlOpen && l == 0 ? 1 : l; // 조작 단추는 띠에 다 못 들어가 반 화면으로 엽니다
+    }
+
+    /** 누른 자리가 위젯의 공조 칸(공조 상태·풍량·에어컨 온도)인지. */
+    private boolean climateCellAt(float x, float y) {
+        for (java.util.Map<?, ?> m : new java.util.Map<?, ?>[]{bigCells, bigValues, smallCells2, smallValues, smallCells3, smallValues3,
+                smallCells4, smallValues4, smallCells5, smallValues5}) {
+            for (String k : new String[]{"climate", "fanLevel", "outside"}) {
+                View v = (View) m.get(k);
+                if (v == null || !v.isShown() || v.getWidth() == 0) continue;
+                int[] loc = new int[2];
+                v.getLocationOnScreen(loc);
+                if (x >= loc[0] && x < loc[0] + v.getWidth() && y >= loc[1] && y < loc[1] + v.getHeight()) return true;
+            }
+        }
+        return false;
+    }
+
+    private void openClimateControl() {
+        VehicleState s = state;
+        if (s == null) return;
+        hideAc.run();
+        acCtlOpen = true;
+        showClimate(s);
     }
 
     private ClimatePanel.Data climateData(VehicleState s) {
@@ -2437,16 +2487,21 @@ public class OverlayService extends Service {
         Integer wf = want("fan");
         if (wf != null) d.fan = wf;
         d.mode = s.i("datcMode");
+        Integer wm0 = want("mode");
+        if (wm0 != null) d.mode = wm0;
         Integer in = s.i("datcIntake");
         d.intake = in == null ? null : ClimateIcons.intake(in) == 2 ? Integer.valueOf(1) : ClimateIcons.intake(in) == 1 ? Integer.valueOf(2) : null;
+        Integer wi = want("intake");
+        if (wi != null) d.intake = wi == 1 ? 1 : 2;
         Integer au = s.i("datcAuto"), ac = s.i("datcAc");
         d.auto = au != null && au == 1;
+        if (want("auto") != null) d.auto = true;
         d.ac = ac != null && ac == 1;
         Integer wa = want("ac");
         if (wa != null) d.ac = wa == 1;
-        d.steer = steerHeatOn(s);
-        Integer ws = want("htrstr");
-        if (ws != null) d.steer = ws == 1;
+        d.steerHeat = steerHeatOn(s);
+        Integer sau = s.i("seatAuto"), ws = want("seatauto");
+        d.seatAuto = sau == null ? null : Boolean.valueOf((ws != null ? ws : sau) == 2);
         d.defrost = defrostOn(s);
         Integer wd = want("defrost");
         if (wd != null) d.defrost = wd == 1;
@@ -2460,7 +2515,7 @@ public class OverlayService extends Service {
         boolean fresh = acNow != null && SystemClock.uptimeMillis() < acNowUntil;
         d.toast = fresh ? acNow : null;
         d.hl = fresh ? acHl : null;
-        d.controls = acControls();
+        d.controls = acCtlOpen;
         return d;
     }
 
@@ -2472,7 +2527,9 @@ public class OverlayService extends Service {
             if (acView instanceof ClimatePanel && acLayoutShown == layout) {
                 ((ClimatePanel) acView).setData(climateData(s));
             } else {
+                boolean ctl = acCtlOpen; // hideAc 가 끄므로 되살립니다
                 hideAc.run();
+                acCtlOpen = ctl;
                 DisplayMetrics dm = getResources().getDisplayMetrics();
                 int sw = dm.widthPixels, sh = dm.heightPixels;
                 float size = Math.max(MINI_SIZE_MIN, Math.min(MINI_SIZE_MAX, miniStyle(prefs, AC_POP_N, MS_SIZE))) / 100f;
@@ -2483,7 +2540,7 @@ public class OverlayService extends Service {
                         climateAction(key);
                     }
                 });
-                boolean touch = acControls();
+                boolean touch = acCtlOpen || acControls(); // 보기만 하는 팝업도 누르면 조작 화면이 열립니다
                 int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
@@ -2511,78 +2568,163 @@ public class OverlayService extends Service {
                 acLayoutShown = layout;
             }
             int csec = prefs.getInt(K_AC_SEC, AC_SEC_DEFAULT);
-            if (csec > 0) h.postDelayed(hideAc, csec * 1000L);
+            if (acCtlOpen) h.postDelayed(hideAc, AC_CTL_MS);
+            else if (csec > 0) h.postDelayed(hideAc, csec * 1000L);
         } catch (Throwable ignored) {
             acView = null;
         }
     }
 
-    /** 1.3.0: 공조 팝업 안에서 누른 것. 개인빌드에서만 불림. */
+    /** 보낸 명령 하나: 차가 알려 주는 값이 바뀌는지 봅니다. */
+    private static final class AcSent {
+        String name, word;
+        int val;
+        long at;
+    }
+
+    private AcSent acSent;
+    private final java.util.HashMap<String, Runnable> acQueue = new java.util.HashMap<String, Runnable>();
+    private final java.util.concurrent.ExecutorService acSender = java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    /** 1.5.1: 차가 알려 준 값이 보낸 값과 같은지. 아직 모르면 false. */
+    static boolean climateMatches(VehicleState s, String name, int v) {
+        if ("temp".equals(name)) {
+            Double t = s.d("datcDrT");
+            return t != null && Math.abs(t - (14 + v / 2.0)) < 0.26;
+        }
+        Integer mode = s.i("datcMode"), fan = s.i("datcFan"), x;
+        if ("fan".equals(name)) return fan != null && fan == v;
+        if ("off".equals(name)) return fan != null && fan == 0;
+        if ("mode".equals(name)) return mode != null && mode == v;
+        if ("defrost".equals(name)) return mode != null && (mode == 5 || mode == 6) == (v == 1);
+        if ("intake".equals(name)) return (x = s.i("datcIntake")) != null && x == (v == 1 ? 1 : 2);
+        if ("seatauto".equals(name)) return (x = s.i("seatAuto")) != null && x == v;
+        x = s.i("ac".equals(name) ? "datcAc" : "datcAuto");
+        return x != null && x == v;
+    }
+
+    /** 누른 값을 차가 실제로 바꿨는지 화면에 알립니다. 5초 안에 안 바뀌면 원래 값으로 돌리고 알립니다. */
+    private void confirmClimate(VehicleState s) {
+        AcSent a = acSent;
+        if (a == null) return;
+        long now = SystemClock.uptimeMillis();
+        if (climateMatches(s, a.name, a.val)) {
+            acSent = null;
+            acWant.clear();
+            say(a.word + " · 차에 적용됨", 3000);
+        } else if (now - a.at > 5000) {
+            acSent = null;
+            acWant.clear();
+            say(a.word + " · 차가 반응하지 않았습니다", 5000);
+            h.removeCallbacks(hideAc);
+            h.postDelayed(hideAc, 5000);
+        }
+    }
+
+    private void say(String s, long ms) {
+        acNow = s;
+        acHl = null;
+        acNowUntil = SystemClock.uptimeMillis() + ms;
+    }
+
+    /** 1.5.1: 조작 화면에서 누른 것. key = "temp+", "fan-", "mode3", "intake1", "auto", "ac", "defrost", "off", "close", "open". */
     private void climateAction(String key) {
         VehicleState s = state;
         if (s == null) return;
-        String cmd = null, now = null, hl = null;
+        if ("open".equals(key)) {
+            openClimateControl();
+            return;
+        }
         if ("close".equals(key)) {
             h.removeCallbacks(hideAc);
             hideAc.run();
             return;
         }
-        if (key.startsWith("seatDrv") || key.startsWith("seatAst")) {
-            boolean drv = key.startsWith("seatDrv");
-            Integer cur = want(drv ? "seatDrv" : "seatAst");
-            if (cur == null) {
-                Integer c = s.seatState(drv ? "drvSeat" : "astSeat");
-                cur = c != null && c >= 2 && c <= 8 ? c : 2;
+        ClimatePanel.Data d = climateData(s);
+        String name = key, word;
+        int v;
+        if (key.startsWith("temp")) {
+            name = "temp";
+            int cur = d.drT != null && d.drT >= 15 && d.drT <= 30 ? (int) Math.round((d.drT - 14) * 2) : -1;
+            if (cur < 0) { // LO·HI 이거나 아직 모름: 끝에서 한 칸이 아니라 22도부터 맞춥니다
+                v = 16;
+            } else {
+                v = Math.max(2, Math.min(32, cur + (key.endsWith("+") ? 1 : -1)));
             }
-            int nx = key.endsWith("Up") ? ClimatePanel.seatUp(cur) : key.endsWith("Dn") ? ClimatePanel.seatDown(cur) : 2;
-            setWant(drv ? "seatDrv" : "seatAst", nx);
-            cmd = (drv ? "seatdrv " : "seatast ") + nx;
-            now = (drv ? "운전석" : "동승석") + " 시트 " + seatWord(nx);
-            hl = drv ? "seatDrv" : "seatAst";
-        } else if ("tempUp".equals(key) || "tempDn".equals(key)) {
-            Integer cur = want("temp");
-            if (cur == null) {
-                Double t = s.d("datcDrT");
-                cur = t != null && t >= 15 && t <= 30 ? (int) Math.round((t - 14) * 2) : prefs.getInt("ctlTempCode", 16);
+            word = "설정 온도 " + (14 + v / 2.0) + "°";
+        } else if (key.startsWith("fan")) {
+            name = "fan";
+            int cur = d.fan == null || d.fan > 9 ? 5 : Math.max(1, d.fan);
+            v = Math.max(2, Math.min(9, cur + (key.endsWith("+") ? 1 : -1)));
+            word = "풍량 " + (v - 1) + "단";
+        } else if (key.startsWith("mode")) {
+            name = "mode";
+            v = key.charAt(4) - '0';
+            word = "바람 방향 " + VehicleState.modeName(v);
+        } else if (key.startsWith("intake")) {
+            name = "intake";
+            v = key.charAt(6) - '0';
+            word = v == 1 ? "내기" : "외기";
+        } else if ("auto".equals(key)) {
+            v = 1;
+            word = "AUTO";
+        } else if ("ac".equals(key)) {
+            v = d.ac ? 0 : 1;
+            word = "A/C " + (v == 1 ? "켜기" : "끄기");
+        } else if ("defrost".equals(key)) {
+            v = d.defrost ? 0 : 1;
+            word = "앞유리 김서림 " + (v == 1 ? "켜기" : "끄기");
+        } else if ("seatauto".equals(key)) {
+            if (d.seatAuto == null) { // 차가 이 기능을 알려 준 적이 없으면 보내지 않습니다
+                say("시트·핸들 자동 · 이 차에서 상태가 오지 않습니다", 4000);
+                showClimate(s);
+                return;
             }
-            int nx = Math.max(2, Math.min(32, cur + ("tempUp".equals(key) ? 1 : -1)));
-            setWant("temp", nx);
-            prefs.edit().putInt("ctlTempCode", nx).apply();
-            cmd = "temp " + nx;
-            now = "설정 온도 " + (14 + nx / 2.0) + "°";
-            hl = "temp";
-        } else if ("fanUp".equals(key) || "fanDn".equals(key)) {
-            Integer cur = want("fan");
-            if (cur == null) {
-                Integer f = s.i("datcFan");
-                cur = f != null && f >= 0 && f <= 8 ? f : 4;
-            }
-            int nx = Math.max(1, Math.min(8, cur + ("fanUp".equals(key) ? 1 : -1)));
-            setWant("fan", nx);
-            cmd = "fan " + nx;
-            now = "풍량 " + nx + "단 (시험)";
-            hl = "fan";
-        } else if ("ac".equals(key) || "htrstr".equals(key) || "defrost".equals(key)) {
-            ClimatePanel.Data d = climateData(s);
-            boolean cur = "ac".equals(key) ? d.ac : "htrstr".equals(key) ? d.steer : d.defrost;
-            boolean nx = !cur;
-            setWant(key, nx ? 1 : 0);
-            ctlOn.put("c_" + key, nx);
-            cmd = key + (nx ? " 1" : " 0");
-            now = ("ac".equals(key) ? "에어컨" : "htrstr".equals(key) ? "핸들 열선" : "앞유리 김서림") + (nx ? " 켬" : " 끔");
-            hl = key;
+            v = d.seatAuto ? 1 : 2;
+            word = "시트·핸들 자동 " + (v == 2 ? "켜기" : "끄기");
+        } else if ("off".equals(key)) {
+            v = 0;
+            word = "공조 끄기";
+        } else {
+            return;
         }
-        if (cmd == null) return;
-        acNow = now;
-        acHl = hl;
-        acNowUntil = SystemClock.uptimeMillis() + 4000;
+        setWant("off".equals(name) ? "fan" : name, v);
+        AcSent a = new AcSent();
+        a.name = name;
+        a.word = word;
+        a.val = v;
+        a.at = SystemClock.uptimeMillis();
+        acSent = a;
+        say(word + " · 보내는 중", 6000);
         showClimate(s);
-        final String fcmd = cmd;
-        new Thread(new Runnable() {
+        sendClimate(a);
+    }
+
+    /** 온도·풍량을 빠르게 여러 번 누르면 마지막 값만 보냅니다 (0.3초). 순서는 누른 차례 그대로입니다. */
+    private void sendClimate(final AcSent a) {
+        Runnable old = acQueue.remove(a.name);
+        if (old != null) h.removeCallbacks(old);
+        Runnable r = new Runnable() {
             public void run() {
-                SettingsActivity.sendFor(47829, fcmd, 3000);
+                acQueue.remove(a.name);
+                acSender.execute(new Runnable() {
+                    public void run() {
+                        final String r = SettingsActivity.sendFor(47829, a.name + " " + a.val, 3000);
+                        if (r != null && r.startsWith("보냄")) return;
+                        h.post(new Runnable() {
+                            public void run() {
+                                if (acSent != a) return;
+                                acSent = null;
+                                acWant.clear();
+                                say(a.word + " · 보내지 못했습니다 (" + r + ")", 6000);
+                            }
+                        });
+                    }
+                });
             }
-        }).start();
+        };
+        acQueue.put(a.name, r);
+        h.postDelayed(r, "temp".equals(a.name) || "fan".equals(a.name) ? 300 : 0);
     }
 
     /** 공조 팝업 크기는 작은 창 10번 자리 이름(mini10_size)에 저장합니다. */

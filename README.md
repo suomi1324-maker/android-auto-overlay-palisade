@@ -55,7 +55,7 @@ Boost, fuel rate, intake temperature, instant economy, engine load, throttle, ai
 
 ## Popups
 
-- **Climate popup (view only)**: opens when the climate settings change and shows both temperatures, fan level, air direction, recirculation or fresh air, AUTO, A/C, SYNC and defrost. Choose strip, half screen or full screen.
+- **Climate popup**: opens when the climate settings change and shows both temperatures, fan level, air direction, recirculation or fresh air, AUTO, A/C, SYNC and defrost. Choose strip, half screen or full screen. Tap it, or the climate or A/C cell, to open the **climate control panel**: driver temperature, fan, vent mode, AUTO, A/C, recirculation or fresh air, front defog and off.
 - **Warning popup**, **DPF popup**, **section control and speed camera** (from the stock navigation) and **media popup**.
 - Every popup's position and display time can be changed; time 0 keeps it on screen.
 
@@ -72,7 +72,7 @@ Settings has seven sections in a scrollable side menu: **Vehicle · OBD**, **Wid
 
 ## Read-only and privacy
 
-- The app only **reads** values from the stock vehicle services and the OBD adapter and never changes a vehicle setting. OBD commands are limited to an allowlist: adapter setup, Mode 01 current values and read-only manufacturer requests (`22`). The only exception is *clear trouble codes*, which runs only when you press it.
+- The app only **reads** values from the stock vehicle services and the OBD adapter and does not change vehicle settings on its own. The one exception is **climate control**: a tap in the climate control panel sends that one command through the stock climate service. Turn it off in *Popups → 공조 조작* (Climate control). OBD commands are limited to an allowlist: adapter setup, Mode 01 current values and read-only manufacturer requests (`22`). The only exception is *clear trouble codes*, which runs only when you press it.
 - Values are exchanged only inside the head unit (127.0.0.1). **The app sends nothing to the internet or to any server.** OBD reports and diagnostic logs are saved only on the head unit and your USB stick.
 - **A log report is sent only if you send it yourself.** Scan the QR in Settings → Diagnostics → Log report with your phone: you see the contents first, and only pressing Send saves them to the developer's Google Drive. They are used only to fix bugs and deleted after 7 days. The VIN, OBD address and PIN, and location are removed when the QR is made.
 

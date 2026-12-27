@@ -1,3 +1,15 @@
+## 5W AA/CarPlay Widget 1.5.1
+
+**Climate control from the widget (위젯에서 공조 조작)**
+- 위젯의 공조·에어컨 칸이나 공조 팝업을 누르면 조작 화면이 열립니다: 운전석 온도(15~30°, 0.5° 단위), 풍량 1~8단, 바람 방향 5가지, AUTO, A/C, 내기/외기, 앞유리 김서림, 공조 끄기. 설정 → 팝업 → 공조 조작에서 끌 수 있습니다.
+- 순정 음성 명령과 같은 순정 함수로, 누를 때만 보냅니다. 보낸 뒤 차가 알려 주는 값이 실제로 바뀌었는지 확인해 "차에 적용됨" 또는 "차가 반응하지 않았습니다"로 알려 줍니다.
+- "시트·핸들 자동" 버튼: 순정 설정의 "핸들 열선과 운전석 시트의 열선 및 통풍이 공조 설정에 맞춰 자동으로 작동"을 켜고 끕니다. 차가 이 기능의 상태를 알려 줄 때만 보냅니다.
+- 핸들 열선이 켜졌는지 보여 줍니다 (보기만). 차가 켜짐을 한 번이라도 알려 주기 전에는 "--"로 둡니다.
+- SYNC·동승석 온도는 보기만 합니다. 좌석 열선·통풍 단계는 헤드유닛 micom(V039)이 상태를 올려 주지도, 명령을 차로 보내지도 않아 넣지 않았습니다. 핸들 열선을 직접 켜는 명령도 같은 이유로 없습니다.
+- 공조 조작은 순정 펌웨어 V039 분석과 에뮬레이터 시험까지 마쳤고, 실차 확인은 아직입니다. (Climate control is based on V039 firmware analysis and emulator tests; not yet confirmed in a car.)
+- 풍량 숫자를 순정 공조 화면과 맞췄습니다. 전에는 한 단 크게 보였습니다.
+- Tap the climate or A/C cell, or the climate popup, to open a control panel: driver temperature, fan 1-8, five vent modes, AUTO, A/C, recirculation/fresh, front defog and off. Commands are sent only when you tap, through the same stock function the voice assistant uses, and the panel tells you whether the car actually changed. The "시트·핸들 자동" button switches the stock option that runs the steering-wheel warmer and the driver seat warmer/ventilation automatically from the climate settings, and the panel shows whether the steering-wheel warmer is on. SYNC, passenger temperature, individual seat levels and direct steering-wheel warmer control are not possible because the head unit's micom does not forward them (it does not report seat levels either). Fan numbers now match the stock climate screen (they were one step too high).
+
 ## 5W AA/CarPlay Widget 1.5.0
 
 **More vehicle values, read straight from the head unit's CAN (헤드유닛 CAN 에서 값 더 받기)**

@@ -33,6 +33,8 @@ final class ClimatePanel extends View {
         boolean auto, ac, sync, steer, defrost;
         int seatDrv = 2, seatAst = 2; // 2 off, 3..5 vent 1..3, 6..8 heat 1..3
         boolean drvOpt = true, astOpt = true;
+        /** 1.5.1: 핸들 열선 (null = 차에서 아직 안 옴), 시트·핸들 자동 (null = 차가 지원한다고 알려 주지 않음). */
+        Boolean steerHeat, seatAuto;
         String toast, hl;
         boolean controls;
     }
@@ -151,6 +153,10 @@ final class ClimatePanel extends View {
             text(c, d.toast, tx + 26 * u, ty + th / 2 + 4.5f * u, 13, medium, GOLD, Paint.Align.LEFT);
         }
 
+        if (d.controls && !band) {
+            controls(c, w, h);
+            return;
+        }
         float side = band ? 40 * u : 60 * u;
         // left zone: seat + temp
         float seatX = side + 30 * u;
@@ -190,6 +196,75 @@ final class ClimatePanel extends View {
             if (hl) glowRing(c, x, ty - 14 * u, 52 * u, 18 * u);
             if (key[i] != null && d.controls) hit(key[i], x - 60 * u, ty - 34 * u, x + 60 * u, ty + 10 * u);
         }
+    }
+
+    /** 1.5.1: 조작 화면. 온도(운전석)·풍량·바람 방향·AUTO·A/C·내기/외기·김서림·시트·핸들 자동·끄기. 동승석 온도·SYNC·핸들 열선은 보기만. */
+    private void controls(Canvas c, float w, float h) {
+        // 반 화면(300)·전체 화면(420) 기준 단위로 아래쪽 단추 두 줄을 먼저 놓고 남은 자리에 온도·풍량을 놓습니다.
+        float bh = 50 * u, gap = 9 * u, x0 = Math.max(24 * u, w / 2 - 520 * u), x1 = w - x0;
+        float y2 = h - 14 * u - bh, y1 = y2 - gap - bh;
+        String[] ml = {"얼굴", "얼굴+발", "발", "발+앞유리", "앞유리"};
+        float bw = (x1 - x0 - 4 * gap) / 5;
+        for (int i = 0; i < 5; i++)
+            button(c, x0 + i * (bw + gap), y1, bw, bh, ml[i], "mode" + (i + 1), d.mode != null && d.mode == i + 1, COOL);
+        String[] tl = {"AUTO", "A/C", "내기", "외기", "앞유리 김서림", "시트·핸들 자동", "공조 끄기"};
+        String[] tk = {"auto", "ac", "intake1", "intake0", "defrost", "seatauto", "off"};
+        boolean[] on = {d.auto, d.ac, d.intake != null && d.intake == 1, d.intake != null && d.intake == 2, d.defrost, d.seatAuto != null && d.seatAuto, d.fan != null && d.fan == 0};
+        bw = (x1 - x0 - 6 * gap) / 7;
+        for (int i = 0; i < 7; i++)
+            button(c, x0 + i * (bw + gap), y2, bw, bh, tl[i], tk[i], on[i], i == 2 || i == 3 ? COOL : WARM);
+
+        float top = 48 * u, cy = top + (y1 - top) / 2, lx = x0 + 150 * u, rx = x1 - 150 * u, mid = w / 2;
+        String t = tempText(d.drT);
+        text(c, t, lx, cy + 14 * u, 62, thin, W_TXT, Paint.Align.CENTER);
+        text(c, "운전석", lx, cy + 36 * u, 12, medium, MUTED, Paint.Align.CENTER);
+        round(c, lx - 122 * u, cy, false, "temp-");
+        round(c, lx + 122 * u, cy, true, "temp+");
+
+        int lv = d.fan == null ? -1 : d.fan;
+        text(c, lv < 0 ? "풍량 --" : lv == 0 ? "꺼짐" : lv == 10 ? "풍량 AUTO" : "풍량 " + (lv - 1), mid, cy - 14 * u, 28, light, W_TXT, Paint.Align.CENTER);
+        float segW = 11 * u, sg = 5 * u, total = 8 * segW + 7 * sg, sx = mid - total / 2, sy = cy + 36 * u;
+        for (int i = 0; i < 8; i++) {
+            float hh = (12 + i * 3) * u;
+            fill(lv - 1 > i && lv <= 9 ? COOL : 0x1FFFFFFF);
+            c.drawRoundRect(new RectF(sx + i * (segW + sg), sy - hh, sx + i * (segW + sg) + segW, sy), 2 * u, 2 * u, p);
+        }
+        round(c, mid - 106 * u, cy + 16 * u, false, "fan-");
+        round(c, mid + 106 * u, cy + 16 * u, true, "fan+");
+
+        text(c, tempText(d.dual ? d.psT : d.drT), rx, cy + 4 * u, 44, thin, 0x8CF5F7FA, Paint.Align.CENTER);
+        text(c, d.sync ? "동승석 · SYNC (보기만)" : "동승석 (보기만)", rx, cy + 25 * u, 12, medium, MUTED, Paint.Align.CENTER);
+        boolean sh = d.steerHeat != null && d.steerHeat;
+        text(c, "핸들열선 " + (d.steerHeat == null ? "--" : sh ? "켜짐" : "꺼짐"), rx, cy + 50 * u, 15, medium, sh ? WARM : MUTED, Paint.Align.CENTER);
+    }
+
+    private static String tempText(Double t) {
+        if (t == null || t < 10 || t > 35) return "--";
+        String s = VehicleState.trim(t);
+        return (s.indexOf('.') < 0 ? s + ".0" : s) + "°";
+    }
+
+    private void button(Canvas c, float x, float y, float w, float h, String label, String key, boolean on, int col) {
+        RectF r = new RectF(x, y, x + w, y + h);
+        boolean down = key.equals(pressed);
+        fill(down ? 0x40FFFFFF : on ? (col & 0x00FFFFFF) | 0x38000000 : 0x14FFFFFF);
+        c.drawRoundRect(r, 10 * u, 10 * u, p);
+        stroke(on ? col : 0x24FFFFFF, 1.2f);
+        c.drawRoundRect(r, 10 * u, 10 * u, p);
+        text(c, label, x + w / 2, y + h / 2 + 5.5f * u, 15, medium, on ? W_TXT : 0xB3F5F7FA, Paint.Align.CENTER);
+        hit(key, x, y, x + w, y + h);
+    }
+
+    private void round(Canvas c, float x, float y, boolean plus, String key) {
+        float r = 25 * u;
+        fill(key.equals(pressed) ? 0x40FFFFFF : 0x14FFFFFF);
+        c.drawCircle(x, y, r, p);
+        stroke(0x2EFFFFFF, 1.2f);
+        c.drawCircle(x, y, r, p);
+        stroke(W_TXT, 2);
+        c.drawLine(x - 9 * u, y, x + 9 * u, y, p);
+        if (plus) c.drawLine(x, y - 9 * u, x, y + 9 * u, p);
+        hit(key, x - r * 1.15f, y - r * 1.15f, x + r * 1.15f, y + r * 1.15f);
     }
 
     private void seat(Canvas c, float x, float cy, int st, String name, String key, boolean flip) {
@@ -283,13 +358,13 @@ final class ClimatePanel extends View {
             c.drawPath(b, p);
             c.restore();
         }
-        String n = lv < 0 ? "--" : lv == 0 ? "OFF" : autoLv ? "AUTO" : String.valueOf(lv);
+        String n = lv < 0 ? "--" : lv == 0 ? "OFF" : autoLv ? "AUTO" : String.valueOf(lv - 1); // 차 값 2~9 = 화면 1~8단
         text(c, n, x + 14 * u, top + 14 * u, lv >= 0 && lv <= 9 ? 40 : 22, thin, W_TXT, Paint.Align.CENTER);
         // segments
         float sy = cy + 22 * u, segW = 9 * u, sg = 4 * u, total = 8 * segW + 7 * sg, sx = x - total / 2;
         for (int i = 0; i < 8; i++) {
             float hh = (8 + i * 2) * u;
-            fill(lv > i && lv <= 9 ? COOL : 0x1FFFFFFF);
+            fill(lv - 1 > i && lv <= 9 ? COOL : 0x1FFFFFFF);
             c.drawRoundRect(new RectF(sx + i * (segW + sg), sy - hh, sx + i * (segW + sg) + segW, sy), 2 * u, 2 * u, p);
         }
         if ("fan".equals(d.hl)) glowRing(c, x, sy - 10 * u, total + 20 * u, 30 * u);
@@ -473,13 +548,20 @@ final class ClimatePanel extends View {
     public boolean onTouchEvent(MotionEvent e) {
         if (e.getAction() == MotionEvent.ACTION_DOWN) {
             pressed = find(e.getX(), e.getY());
+            invalidate();
             return true;
         }
         if (e.getAction() == MotionEvent.ACTION_UP) {
             String k = find(e.getX(), e.getY());
-            if (k != null && k.equals(pressed) && listener != null) listener.onAction(k);
+            if (!d.controls && listener != null) listener.onAction("open"); // 보기만 하는 팝업: 누르면 조작 화면
+            else if (k != null && k.equals(pressed) && listener != null) listener.onAction(k);
             pressed = null;
+            invalidate();
             return true;
+        }
+        if (e.getAction() == MotionEvent.ACTION_CANCEL) {
+            pressed = null;
+            invalidate();
         }
         return true; // panel swallows touches so nothing reaches the screen below
     }

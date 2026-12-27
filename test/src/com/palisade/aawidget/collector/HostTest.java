@@ -56,7 +56,19 @@ public class HostTest {
         eq("[]", s.warnings(), "경고 (창문 열림은 경고 아님, 1.0.3)");
         {
             VehicleState c = VehicleState.parse("v=1;datcFan=2;datcMode=3;datcAuto=0;datcAc=1;datcIntake=2;datcDrT=23.0;obdHiBeam=0;obdLoBeam=1");
-            eq("A/C · 풍량 2 · 발 · 외기 · 23°", c.climate(), "공조 상태 (1.0.3)");
+            // 1.5.1 공조 조작: 표에 있는 값만 보냄
+            for (String[] x : new String[][]{{"temp 2", "28,2"}, {"temp 18", "28,18"}, {"temp 32", "28,32"}, {"temp 1", null}, {"temp 33", null},
+                    {"fan 2", "5,2"}, {"fan 9", "5,9"}, {"fan 1", null}, {"fan 10", null}, {"mode 5", "6,5"}, {"mode 0", null}, {"mode 6", null},
+                    {"auto 1", "8,1"}, {"auto 0", null}, {"ac 0", "9,0"}, {"ac 2", null}, {"defrost 1", "10,1"}, {"intake 0", "11,0"},
+                    {"off 0", "51,0"}, {"off 1", null}, {"seatauto 1", "-1,1"}, {"seatauto 2", "-1,2"}, {"seatauto 0", null}, {"seatauto 3", null}, {"trunk 1", null}, {"seatdrv 6", null}, {"hazard 0 1", null}, {"temp -5", null}, {"", null}, {null, null}}) {
+                int[] r = ClimateControl.parse(x[0]);
+                eq(x[1], r == null ? null : r[0] + "," + r[1], "공조 명령 " + x[0]);
+            }
+            eq(1, VehicleState.parse("v=1;steerHeat=1,0").steerHeat(), "핸들 열선 켜짐 (1.5.1)");
+            eq(0, VehicleState.parse("v=1;steerHeat=0,1").steerHeat(), "핸들 열선 0 (1.5.1)");
+            eq(null, VehicleState.parse("v=1;steerHeat=255,0").steerHeat(), "핸들 열선 모르는 값 (1.5.1)");
+            eq(null, VehicleState.parse("v=1").steerHeat(), "핸들 열선 안 옴 (1.5.1)");
+            eq("A/C · 풍량 1 · 발 · 외기 · 23°", c.climate(), "공조 상태 (1.0.3)");
             // 1.4.4: OBD TPMS 가 없는 차는 헤드유닛 순정 값으로 (psi·kPa 크기로 구분, 0 은 버림)
             eq("36.0", VehicleState.parse("v=1;huTpP=36/36/35/35").v.get("obdTpFl"), "순정 TPMS psi");
             eq("35.0", VehicleState.parse("v=1;huTpP=248/248/241/241").v.get("obdTpRr"), "순정 TPMS kPa");
@@ -64,7 +76,7 @@ public class HostTest {
             eq(false, VehicleState.parse("v=1;obdTpmsVia=none;huTpP=36/36/35/35").tpmsNone(), "순정 TPMS 있으면 숨기지 않음");
             eq("40.0", VehicleState.parse("v=1;obdTpFl=40.0;huTpP=36/36/35/35").v.get("obdTpFl"), "OBD 값 먼저");
             eq("[운전석 열선2, 조수석 통풍1]", VehicleState.parse("v=1;datcFan=2;drvSeat=7;astSeat=3;rlSeat=2").seatHeat().toString(), "공조 팝업 시트 (1.0.3)");
-            eq("A/C · 풍량 2 · 발 · 외기 · 23°", VehicleState.parse("v=1;datcFan=2;datcMode=3;datcAc=1;datcIntake=2;datcDrT=23.0;drvSeat=7").climate(), "공조 팝업에 시트 없음 (1.3.8)");
+            eq("A/C · 풍량 1 · 발 · 외기 · 23°", VehicleState.parse("v=1;datcFan=2;datcMode=3;datcAc=1;datcIntake=2;datcDrT=23.0;drvSeat=7").climate(), "공조 팝업에 시트 없음 (1.3.8)");
             eq("스포츠", VehicleState.parse("v=1;dm=1;dmBcm=0;dmCur=1").driveMode(), "드라이브 모드 dm 우선 (1.2.5)");
             Main.dmLast = null; Main.dmBcmSeen = null; Main.dmCurSeen = null;
             eq("0", Main.pickDriveMode("0", null), "모드: 조회값만");
@@ -87,10 +99,10 @@ public class HostTest {
                 Main.pollRead(r);
                 eq("true", String.valueOf(r.dead), "멈춘 조회 5초 전엔 쉼 (1.4.7)");
             }
-            eq("풍량 2 · 내기 · 23°", VehicleState.parse("v=1;datcFan=2;datcIntake=1;datcDrT=23.0").climate(), "내기 = 1 (1.2.3)");
-            eq("풍량 2 · 운전석 23° · 동승석 21°", VehicleState.parse("v=1;datcFan=2;datcDrT=23.0;datcPsT=21.0;datcSync=0").climate(), "동승석 온도 (1.2.3)");
-            eq("풍량 2 · 운전석 23° · 동승석 23° · SYNC", VehicleState.parse("v=1;datcFan=2;datcDrT=23.0;datcPsT=23.0;datcSync=1").climate(), "SYNC (1.2.3)");
-            eq("풍량 2 · 23°", VehicleState.parse("v=1;datcFan=2;datcDrT=23.0;datcPsT=255.0").climate(), "동승석 비어 있음 (1.2.3)");
+            eq("풍량 1 · 내기 · 23°", VehicleState.parse("v=1;datcFan=2;datcIntake=1;datcDrT=23.0").climate(), "내기 = 1 (1.2.3)");
+            eq("풍량 1 · 운전석 23° · 동승석 21°", VehicleState.parse("v=1;datcFan=2;datcDrT=23.0;datcPsT=21.0;datcSync=0").climate(), "동승석 온도 (1.2.3)");
+            eq("풍량 1 · 운전석 23° · 동승석 23° · SYNC", VehicleState.parse("v=1;datcFan=2;datcDrT=23.0;datcPsT=23.0;datcSync=1").climate(), "SYNC (1.2.3)");
+            eq("풍량 1 · 23°", VehicleState.parse("v=1;datcFan=2;datcDrT=23.0;datcPsT=255.0").climate(), "동승석 비어 있음 (1.2.3)");
             eq("풍량 AUTO · 얼굴·앞유리", VehicleState.parse("v=1;datcFan=10;datcMode=7").climate(), "풍량 AUTO·방향 7 (1.2.5 순정 상수)");
             eq(null, VehicleState.parse("v=1;datcFan=15").small("fanLevel", 0), "풍량 무효 15 (1.2.5)");
             eq("운전석 통풍2", VehicleState.parse("v=1;drvSeat=0;drvSeatOpt=0;vrDrvSeat=4;vrDrvOpt=0").seats(), "VR 좌석 알림 우선 (1.2.5)");

@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit;
  */
 public class Main {
 
-    static final String VERSION = "1.5.0";
+    static final String VERSION = "1.5.1";
     static final int DIAG_PORT = 47821;
     static final int EVENT_PORT = 47822; // 설정 화면의 "이벤트 기록": 순정 서비스 알림을 3분 동안 기록
     static final int PORT = 47820;
@@ -439,6 +439,14 @@ public class Main {
             }, "aawidget-climate");
             cl.setDaemon(true);
             cl.start();
+            // 1.5.1: 공조 조작 (위젯에서 누를 때만 한 번 보냄)
+            Thread cc = new Thread(new Runnable() {
+                public void run() {
+                    ClimateControl.serve();
+                }
+            }, "aawidget-climatectl");
+            cc.setDaemon(true);
+            cc.start();
             // 1.3.4: 순정 전체 신호(AllSignals)와 차량 제어(VehicleControl)는 형 요청으로 더 이상 시작하지 않습니다.
             int tick = 0;
             long offSince = 0;

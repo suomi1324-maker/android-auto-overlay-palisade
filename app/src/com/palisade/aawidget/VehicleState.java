@@ -348,6 +348,14 @@ public final class VehicleState {
         return v != null ? v : i(key);
     }
 
+    /** 1.5.1: 핸들 열선 (순정 알림 "핸들,뒷유리"의 첫 값). 1 켜짐, 0 꺼짐 또는 아직 안 온 기본값, null 모름. */
+    public Integer steerHeat() {
+        String r = v.get("steerHeat");
+        if (r == null) return null;
+        String x = r.split(",")[0].trim();
+        return "1".equals(x) ? Integer.valueOf(1) : "0".equals(x) ? Integer.valueOf(0) : null;
+    }
+
     Integer seatOpt(String key) {
         Integer v = "drvSeatOpt".equals(key) ? i("vrDrvOpt") : "astSeatOpt".equals(key) ? i("vrAstOpt") : null;
         return v != null ? v : i(key);
@@ -957,11 +965,12 @@ public final class VehicleState {
     /**
      * 풍량 (순정 DATCConstants.DatcBlowerLevel: 0 꺼짐, 1~9 단계, 10 AUTO, 11~15 예약·무효).
      * 1.2.5: 전엔 10 이상도 "풍량 10" 처럼 숫자로 보였습니다.
+     * 1.5.1: 순정 공조 화면은 받은 값에서 1을 빼서 그립니다 (2~9 → 1~8단). 전엔 한 단 크게 보였습니다.
      */
     static String fanText(Integer f) {
         if (f == null || f < 0) return null;
         if (f == 0) return "풍량 꺼짐";
-        if (f <= 9) return "풍량 " + f;
+        if (f <= 9) return "풍량 " + (f - 1);
         if (f == 10) return "풍량 AUTO";
         return null;
     }

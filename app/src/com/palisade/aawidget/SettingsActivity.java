@@ -168,7 +168,7 @@ public class SettingsActivity extends Activity {
 
     private void buildVehicle() {
         LinearLayout p = pages[0];
-        sectionHead(p, "차량 · OBD", "차종과 OBD 어댑터를 정합니다. 차에는 읽기만 하고 아무것도 바꾸지 않아요.");
+        sectionHead(p, "차량 · OBD", "차종과 OBD 어댑터를 정합니다. 차에는 읽기만 해요 (공조 조작만 빼고).");
 
         // 차종 · 엔진
         modelBtn = chipBtn("");
@@ -1364,8 +1364,8 @@ public class SettingsActivity extends Activity {
         // 1.4.6: 비상등 팝업 (순정 BCM 알림, 시험)
         addPosRows(card(popupBox, 2, "비상등 (시험)", "비상등을 켜면 양쪽 화살표가 깜빡입니다", popupSwitch(OverlayService.K_TURN_POP, true)), "turn");
         LinearLayout ac = card(popupBox, 2, "공조", "풍량 · 바람 방향 · AUTO · A/C 가 바뀌면 4초", popupSwitch(OverlayService.K_AC_POP, true));
-        final boolean personal = PERSONAL_SIGNALS;
-        final int lay = prefs.getInt(OverlayService.K_AC_LAYOUT, personal ? 1 : 0);
+        card(popupBox, 2, "공조 조작", "위젯의 공조·에어컨 칸이나 공조 팝업을 누르면 조작 화면이 열립니다. 누를 때만 차에 보냅니다", popupSwitch(OverlayService.K_AC_CTL, true));
+        final int lay = prefs.getInt(OverlayService.K_AC_LAYOUT, 0);
         LinearLayout layRow = row();
         String[] lays = {"띠", "반 화면", "전체 화면"};
         for (int i = 0; i < 3; i++) {
@@ -1381,7 +1381,7 @@ public class SettingsActivity extends Activity {
             lp.rightMargin = dp(6);
             layRow.addView(b, lp);
         }
-        addStack(ac, "모양", personal ? "개인빌드: 팝업 안에서 온도·풍량·시트·핸들 열선·A/C·김서림 조절" : null, layRow);
+        addStack(ac, "모양", null, layRow);
         if (lay == 1) {
             final int edge = prefs.getInt(OverlayService.K_AC_EDGE, 0);
             LinearLayout er = row();
